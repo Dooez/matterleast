@@ -1,0 +1,136 @@
+name: Memory Regression Analysis
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/memory-regression.yml'
+      - 'scripts/memory-regression.py'
+      - 'tests/test_memory_regression.py'
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Baseline revision
+        default: v2.7
+        required: true
+      intermediate:
+        description: Optional intermediate revision
+        default: v3.0
+        required: false
+      candidate:
+        description: Candidate revision
+        default: v3.1
+        required: true
+      startup_only:
+        description: Build and measure only the desktop executable
+        type: boolean
+        default: false
+      heaptrack:
+        description: Also profile selected QtTest workloads (separate runs)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BASELINE: ${{ github.event_name == 'pull_request' && 'v2.7' || inputs.baseline }}
+      INTERMEDIATE: ${{ github.event_name == 'pull_request' && 'v3.0' || inputs.intermediate }}
+      CANDIDATE: ${{ github.event_name == 'pull_request' && 'v3.1' || inputs.candidate }}
+      STARTUP_ONLY: ${{ inputs.startup_only }}
+      PROFILE: ${{ inputs.heaptrack }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify benchmark runner
+        run: python3 -m unittest discover -s tests -p test_memory_regression.py -v
+      - name: Install common toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config git libssl-dev libhunspell-dev \
+            qt6-base-dev qt6-svg-dev qt6-multimedia-dev qt6-websockets-dev \
+            qtkeychain-qt6-dev libqt6sql6-sqlite libqca-qt6-dev libqca-qt6-plugins \
+            libxss-dev libxcb-cursor0 xvfb xauth xdotool heaptrack
+      - name: Build all revisions in the same environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ml-builds" memory-results
+          root="$RUNNER_TEMP/ml-builds"
+          refs=("$BASELINE")
+          if [[ -n "$INTERMEDIATE" ]]; then refs+=("$INTERMEDIATE"); fi
+          refs+=("$CANDIDATE")
+          args=()
+          targets=(matterleast login-bootstrap-test thread-tabs-integration-test long-list-widget-test message-formatter-test)
+          testing=ON
+          case_args=()
+          if [[ "$STARTUP_ONLY" == "true" ]]; then
+            if [[ "$PROFILE" == "true" ]]; then
+              echo "::error::Heaptrack workloads require the integration tests"
+              exit 1
+            fi
+            targets=(matterleast)
+            testing=OFF
+            case_args=(--case startup)
+          fi
+          for ref in "${refs[@]}"; do
+            sha=$(git rev-parse --verify --end-of-options "$ref^{commit}")
+            index=${#args[@]}
+            source="$root/src-$index"
+            build="$root/build-$index"
+            git worktree add --detach "$source" "$sha"
+            printf '%s\t%s\n' "$ref" "$sha" >> memory-results/revisions.tsv
+            cmake -S "$source" -B "$build" -G Ninja \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo -DQT_6=ON -DBUILD_TESTING="$testing" \
+              '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -g1 -DNDEBUG' \
+              '-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O2 -g1 -DNDEBUG' \
+              -DBUILD_MULTIMEDIA=ON -DMATTERLEAST_ENABLE_AI=OFF \
+              -DMATTERLEAST_USE_KEYCHAIN=OFF -DMATTERLEAST_BUNDLED_QCA=ON
+            cmake --build "$build" --parallel 3 --target "${targets[@]}"
+            # Keep linked executables and libraries (including their debug info),
+            # but discard intermediate objects: three full build trees are large.
+            find "$build" -type f -name '*.o' -delete
+            args+=(--build "$sha" "$build")
+          done
+          {
+            qmake6 -query QT_VERSION
+            c++ --version
+            uname -a
+          } > memory-results/environment.txt
+          xvfb-run -a -s "-screen 0 1280x900x24" \
+            python3 scripts/memory-regression.py "${args[@]}" "${case_args[@]}" --output memory-results
+          if [[ "$PROFILE" == "true" ]]; then
+            for build in "$root"/build-*; do
+              for case in startupOnlyMaterializesSelectedTabAndVisibleDock coldThreadsOpenInSuccessiveTabs; do
+                profile=$(mktemp -d)
+                mkdir -m 700 "$profile/runtime"
+                HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
+                  XDG_CACHE_HOME="$profile/cache" XDG_RUNTIME_DIR="$profile/runtime" \
+                  QT_QPA_PLATFORM=offscreen QT_STYLE_OVERRIDE=Fusion QT_SCALE_FACTOR=1 \
+                  heaptrack -o "$PWD/memory-results/$(basename "$build")-$case" \
+                  "$build/tests/thread-tabs-integration-test" "$case"
+                rm -rf "$profile"
+              done
+            done
+          fi
+      - name: Publish comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-regression
+          path: memory-results/
+          if-no-files-found: warn
+      - name: Job summary
+        if: always()
+        run: |
+          if [[ -f memory-results/report.md ]]; then
+            cat memory-results/revisions.tsv >> "$GITHUB_STEP_SUMMARY"
+            printf '\n\n' >> "$GITHUB_STEP_SUMMARY"
+            cat memory-results/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -178,3 +178,12 @@
 - [x] Stable release packaging: add Ubuntu 26.10 amd64 runtime, debug-symbol and SDK DEBs, using distribution Qt 6 in the official Ubuntu 26.10 container on the 26.04 runner. Release opts in to the existing DEB matrix; nightly and regular CI retain their existing targets. Release asset verification requires all three packages. First container build and package verification remain pending.
 
 - #582 CI follow-up: the dependency-lock test correctly rejected the unnecessary libssl-dev package in the Ubuntu 26.10 container bootstrap. Remove it; distribution QCA uses its prebuilt provider, and no OpenSSL headers are needed. Keep the existing dependency contract test unchanged. Fresh CI pending.
+
+## Desktop memory regression (2.7 → 3.x)
+
+- [x] Add manual comparison workflow and isolated Linux desktop startup / selected QtTest sampling; separate optional heaptrack pass.
+- [x] Add sampler unit tests, require the selected QtTest workload to actually pass, and trigger the dedicated comparison only on benchmark-related PR changes or manual dispatch.
+- [x] First v2.7/v3.0/v3.1 workflow completed successfully; no twofold increase reproduced in startup and selected integration workloads.
+- [x] Add kernel per-process peak RSS, explicit short-sample coverage, run-to-run ranges, startup latency, binary identity/build metadata and standalone executable comparison.
+- [ ] Validate the extended runner on CI.
+- [ ] Optional if a real-session regression warrants it: synthetic server plus revision-independent desktop driver for login, history volume, channel/thread cycles, release and reconnect checkpoints; narrow confirmed regression by commit.
