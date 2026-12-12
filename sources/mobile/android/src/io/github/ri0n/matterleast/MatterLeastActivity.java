@@ -13,6 +13,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
@@ -34,11 +35,14 @@ import java.util.List;
 import java.util.Set;
 import org.qtproject.qt.android.bindings.QtActivity;
 
-public class MatterLeastActivity extends QtActivity {
+public class MatterLeastActivity extends QtActivity implements CallsConnectionService.CallScreenObserver {
     private static final int DOWNLOAD_FOLDER_REQUEST = 411;
     private static final String DOWNLOAD_PREFS = "download_folder";
     private static final String DOWNLOAD_URI = "uri";
     private boolean mediaImmersive = false;
+    private boolean callScreenAwake = false;
+    private boolean resumed = false;
+    private PowerManager.WakeLock callProximityLock;
     private Integer navigationColor;
     private Integer statusColor;
     private boolean darkBars = true;
@@ -105,6 +109,73 @@ public class MatterLeastActivity extends QtActivity {
         activity.statusColor = status;
         activity.darkBars = dark;
         activity.applySystemBarTheme();
+    }
+
+    // Window-scoped only: no wake lock, no turning on a locked screen.
+    // A queued Qt request must not retain the flag on a paused Activity.
+    public static void setCallScreenAwake(Context context, boolean enabled) {
+        if (!(context instanceof MatterLeastActivity))
+            return;
+        MatterLeastActivity activity = (MatterLeastActivity) context;
+        activity.callScreenAwake = enabled;
+        activity.updateCallScreenPolicy();
+    }
+
+    @Override
+    public void updateCallScreenPolicy() {
+        final boolean visibleCall = resumed && callScreenAwake;
+        Window window = getWindow();
+        if (window != null) {
+            if (visibleCall)
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        // Android handles display blanking and touch rejection. Never acquire
+        // a proximity lock for an unknown route, speaker or external headset.
+        if (!visibleCall || !CallsConnectionService.isActiveEarpieceCall()) {
+            releaseCallProximityLock();
+            return;
+        }
+        if (callProximityLock == null) {
+            PowerManager power = getSystemService(PowerManager.class);
+            if (power == null || !power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK))
+                return;
+            callProximityLock = power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                    "MatterLeast:CallProximity");
+            callProximityLock.setReferenceCounted(false);
+        }
+        if (!callProximityLock.isHeld()) {
+            try {
+                callProximityLock.acquire();
+            } catch (RuntimeException failed) {
+                android.util.Log.w("MatterLeast", "Call proximity lock unavailable", failed);
+                callProximityLock = null;
+            }
+        }
+    }
+
+    private void releaseCallProximityLock() {
+        // Immediate release on routing/lifecycle changes; do not keep the
+        // screen blank waiting for a distant sensor after the call ends.
+        if (callProximityLock != null && callProximityLock.isHeld())
+            callProximityLock.release();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        resumed = true;
+        CallsConnectionService.observeCallScreen(this);
+        updateCallScreenPolicy();
+    }
+
+    @Override
+    public void onPause() {
+        resumed = false;
+        CallsConnectionService.stopObservingCallScreen(this);
+        updateCallScreenPolicy();
+        super.onPause();
     }
 
     // Only the video presentation requests immersive mode. Revealed bars
@@ -407,6 +478,11 @@ public class MatterLeastActivity extends QtActivity {
 
     @Override
     public void onDestroy() {
+        resumed = false;
+        callScreenAwake = false;
+        CallsConnectionService.stopObservingCallScreen(this);
+        updateCallScreenPolicy();
+        callProximityLock = null;
         removeKeyboardObserver();
         CallsWebView.activityDestroyed(this);
         super.onDestroy();

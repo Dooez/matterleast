@@ -9,6 +9,7 @@ import android.os.OutcomeReceiver;
 import android.telecom.CallAudioState;
 import android.telecom.CallEndpoint;
 import android.telecom.CallEndpointException;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import android.content.ComponentName;
@@ -32,6 +33,33 @@ public final class CallsConnectionService extends ConnectionService {
     private static final String TOKEN = "io.github.ri0n.matterleast.CALL_TOKEN";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Entry current;
+    interface CallScreenObserver {
+        void updateCallScreenPolicy();
+    }
+
+    private static WeakReference<CallScreenObserver> screenObserver = new WeakReference<>(null);
+
+    // Observer registration and delivery are confined to the Android main
+    // thread; read the current entry at delivery time, never a queued route.
+    static void observeCallScreen(CallScreenObserver observer) {
+        screenObserver = new WeakReference<>(observer);
+    }
+
+    static void stopObservingCallScreen(CallScreenObserver observer) {
+        if (screenObserver.get() == observer) screenObserver.clear();
+    }
+
+    private static void callScreenChanged() {
+        MAIN.post(() -> {
+            CallScreenObserver observer = screenObserver.get();
+            if (observer != null) observer.updateCallScreenPolicy();
+        });
+    }
+
+    static synchronized boolean isActiveEarpieceCall() {
+        return current != null && current.phase == Phase.ACTIVE
+                && current.connection != null && current.connection.earpiece;
+    }
 
     private enum Phase { RINGING, JOINING, ACTIVE }
 
@@ -315,6 +343,7 @@ public final class CallsConnectionService extends ConnectionService {
                 current.phase = Phase.ACTIVE;
                 CallNotifications.cancelNotification(current.context, token);
                 if (current.connection != null) current.connection.setActive();
+                callScreenChanged();
             }
         });
     }
@@ -356,6 +385,7 @@ public final class CallsConnectionService extends ConnectionService {
     private static void end(Entry entry, int cause) {
         if (current != entry) return;
         current = null;
+        callScreenChanged();
         IncomingCallActivity.close(entry.token);
         CallNotifications.cancelNotification(entry.context, entry.token);
         if (entry.connection != null) {
@@ -398,6 +428,7 @@ public final class CallsConnectionService extends ConnectionService {
 
         private List<CallEndpoint> endpoints = new ArrayList<>();
         private CallEndpoint selectedEndpoint;
+        private boolean earpiece; // Unknown route is never treated as earpiece.
 
         CallConnection(Entry entry) { this.entry = entry; }
 
@@ -406,7 +437,28 @@ public final class CallsConnectionService extends ConnectionService {
         }
 
         @Override public void onCallEndpointChanged(CallEndpoint endpoint) {
-            selectedEndpoint = endpoint;
+            synchronized (CallsConnectionService.class) {
+                if (current != entry || entry.connection != this) return;
+                selectedEndpoint = endpoint;
+                updateEarpiece(endpoint != null && endpoint.getEndpointType() == CallEndpoint.TYPE_EARPIECE);
+            }
+        }
+
+        @Override @SuppressWarnings("deprecation")
+        public void onCallAudioStateChanged(CallAudioState state) {
+            super.onCallAudioStateChanged(state);
+            if (Build.VERSION.SDK_INT >= 34) return;
+            synchronized (CallsConnectionService.class) {
+                if (current != entry || entry.connection != this) return;
+                updateEarpiece(state != null && state.getRoute() == CallAudioState.ROUTE_EARPIECE);
+            }
+        }
+
+        // Called with the service monitor held, by the matching connection.
+        private void updateEarpiece(boolean value) {
+            if (earpiece == value) return;
+            earpiece = value;
+            callScreenChanged();
         }
 
         void showEndpoints(Activity activity) {
