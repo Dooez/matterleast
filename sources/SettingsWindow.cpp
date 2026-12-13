@@ -37,6 +37,7 @@
 #include <QVBoxLayout>
 
 #include "options/ApplicationSettings.h"
+#include "ui/OverlayScrollBarManager.h"
 #include "settings-form/WidgetsRenderer.h"
 #include "ui_SettingsWindow.h"
 
@@ -72,7 +73,7 @@ public:
         if (selected)
             painter->fillRect(item.rect, item.palette.brush(QPalette::Highlight));
         else
-            style->drawPrimitive(QStyle::PE_PanelItemViewItem, &item, painter, item.widget);
+            painter->fillRect(item.rect, item.palette.brush(QPalette::AlternateBase));
 
         painter->setFont(item.font);
         const auto alignment = QStyle::visualAlignment(item.direction, Qt::AlignLeft | Qt::AlignVCenter);
@@ -128,6 +129,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) :
     QDialog(parent),
     ui(new Ui::SettingsWindow)
 {
+    OverlayScrollBarManager::useNativeScrollBars(*this);
     ui->setupUi(this);
     ApplicationSettingsFeatures features;
     features.desktop = true;
@@ -152,6 +154,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) :
     // Use a palette role rather than a copied color: the navigation panel
     // must follow live appearance previews and native system themes.
     sections_->setBackgroundRole(QPalette::AlternateBase);
+    sections_->setAutoFillBackground(true);
     sections_->viewport()->setBackgroundRole(QPalette::AlternateBase);
     sections_->viewport()->setAutoFillBackground(true);
     pages_ = new QStackedWidget(body);
