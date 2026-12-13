@@ -57,7 +57,7 @@ One selected remote participant creates/opens a DM. Two or more use `POST /chann
 
 ## Adding channel members
 
-The channel-member list shows names, presence and a separate custom-status column (emoji and text).
+The channel-member list shows names and custom status (emoji and text) on the first line, presence on the avatar, and role and direct removal actions on the second line. Clicking the avatar opens the profile without changing selection.
 Custom-status profile updates refresh existing rows; expired statuses are suppressed when rendered. Do not display other users' `last_viewed_at`:
 Mattermost sanitizes this private field, and its placeholder is not a meaningful viewing date.
 
@@ -72,14 +72,14 @@ authoritative if permissions change while the dialog is open.
 `UserSearchDialog::Mode::ChannelMembers` reuses the conversation picker's participant chips and
 multi-person selection. It merges bounded team-user searches with `not_in_channel_id` and
 `in_channel_id`, so existing members outside the paged member-list cache are also classified.
-A **Channel membership** column distinguishes **Already in channel** (not selectable) from
+The secondary row text distinguishes **Already in channel** (not selectable) from
 **Not in channel**. Successful additions retain their result rows with the updated membership status.
 Local DM/GM discovery and conversation creation actions do not participate in this mode. It has no GM participant-count limit.
 DM/GM membership is intentionally not changed by this action.
 
-The Role column offers Member / Channel admin selection for materialized rows
+The role link offers Member / Channel admin selection for materialized rows
 when `canManageChannelRoles()` grants permission. Guest and System admin labels
-remain read-only in the column; the existing role context actions retain their
+remain read-only; a separate channel-role link preserves the permitted system administrator membership action. Role controls retain their
 semantics. A pending mutation disables the editor and retains the canonical
 role until the server responds and membership is refreshed. Permission changes
 and successful role changes update only materialized rows, not the paged list.
@@ -127,3 +127,5 @@ Quick picker acceptance coverage uses the existing loopback member-server fixtur
 Desktop Channels-toolbar discovery follows the same explicit account scope as Quick in merged Views: per-account DM/GM and team joining, per-account/team public directory. Offline or hidden accounts cannot dispatch discovery; singleton Views retain the active team. Joining from a merged View must not change its scope.
 
 Channel member directory uses `GET /users?in_channel=...&page=...&per_page=...`: Mattermost orders this endpoint by username by default; `sort=display_name` is rejected for channels (it is supported for groups), and `POST /users/search` has no sort field. Resolve the same page's membership records in a single `/channels/{id}/members/ids` batch, refreshing existing roles for an ordinary page; presence remains independent. Keep server ordering across pages. A complete single-page channel (up to 50) and the bounded search projection (up to 100 matches, both immediate cached and remote) share a case-insensitive locale-aware display-name fallback with a user-ID tie-break; skip sorting when already ordered. Never collect every page to sort a large channel. Search's cached preview is bounded to the same result limit. The existing loopback member-directory test now distinguishes username from display name and verifies both search stages and the multi-page server order. CI and live-server retest pending.
+
+Directory dialogs put channel/team identity in the native window title and counters alongside the bottom filter label. The first row line uses natural name width, then the status emoji and text in remaining space; there is no reserved status column. Removal remains server-authorized for all target roles, with no client-side system-admin exception.

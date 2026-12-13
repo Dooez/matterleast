@@ -4,9 +4,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Popup {
+DirectoryPopupBase {
     id: popup
-    popupType: Popup.Item
     objectName: "directoryPopup"
     property BackLayer backLayer: BackLayer {
         surface: popup
@@ -18,11 +17,8 @@ Popup {
     }
     required property var controller
     readonly property var directory: controller.directory
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 16, 560)
-    height: Math.min(parent.height - 32, 620)
-    modal: true
-    focus: true
+    preferredWidth: 560
+    preferredHeight: 620
     padding: 10
     property var teams: []
     property var pendingCreation: null
@@ -103,14 +99,6 @@ Popup {
             color: MobileTheme.secondaryText
             wrapMode: Text.WordWrap
         }
-        TextField {
-            id: search
-            Layout.fillWidth: true
-
-            enabled: popup.directory.mode !== 0 && !popup.directory.mutating
-            placeholderText: qsTr("Search")
-            onTextEdited: popup.directory.search(text)
-        }
         Label {
             Layout.fillWidth: true
             visible: text.length > 0
@@ -121,9 +109,11 @@ Popup {
         }
         QuickLongList {
             id: list
+            objectName: "directoryViewport"
 
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             listModel: popup.directory
             rowDelegate: Item {
                 id: item
@@ -137,52 +127,116 @@ Popup {
                     anchors.fill: parent
                     anchors.margins: 6
                     spacing: 8
+                    DirectoryAvatar {
+                        controller: popup.controller
+                        accountId: popup.directory.accountId
+                        userId: popup.directory.mode === 2 ? String(item.rowData.id || "") : ""
+                        label: String(item.rowData.title || "")
+                        presence: String(item.rowData.presence || "")
+                        onProfileRequested: function(account, user) { popup.profileRequested(user) }
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         spacing: 2
-                        TapHandler {
-                            enabled: popup.directory.mode === 2 && !!item.rowData.id
-                            gesturePolicy: TapHandler.DragThreshold
-                            onTapped: popup.profileRequested(String(item.rowData.id))
-                        }
-                        Label {
+                        DirectoryTitle {
                             Layout.fillWidth: true
-                            text: String(item.rowData.title || "")
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.bold: true
+                            Layout.minimumWidth: 0
+                            name: String(item.rowData.title || "")
+                            statusText: String(item.rowData.statusText || "")
+                            hasEmoji: !!item.rowData.emoji
+                            statusEmoji: hasEmoji ? popup.controller.accountEmojiPresentation(popup.directory.accountId,
+                                String(item.rowData.emoji), popup.controller.emojiRevision) : ({})
+                            profileClickable: popup.directory.mode === 2 && !!item.rowData.id
+                            onProfileRequested: popup.profileRequested(String(item.rowData.id))
                         }
-                        Label {
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: String(item.rowData.detail || "")
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            color: MobileTheme.secondaryText
+                            spacing: 6
+                            Label {
+                                visible: popup.directory.mode === 1
+                                text: item.rowData.count >= 0 ? qsTr("%1 members").arg(item.rowData.count) : ""
+                                font.pixelSize: 12
+                                color: MobileTheme.secondaryText
+                            }
+                            Label {
+                                visible: popup.directory.mode === 2 && !item.rowData.editable
+                                text: String(item.rowData.role || "")
+                                font.pixelSize: 13
+                                color: MobileTheme.secondaryText
+                            }
+                            DirectoryInlineAction {
+                                visible: popup.directory.mode === 1
+                                text: item.rowData.joined ? qsTr("Open") : qsTr("Join")
+                                enabled: !popup.directory.mutating
+                                onClicked: popup.directory.activate(item.rowKey, String(item.rowData.id))
+                            }
+                            DirectoryInlineAction {
+                                visible: popup.directory.mode === 2 && !!item.rowData.channelRoleAction
+                                enabled: !item.rowData.pending
+                                text: (item.rowData.editable ? String(item.rowData.role || "") : qsTr("Channel role")) + " ⌄"
+                                onClicked: {
+                                    roleMenu.targetKey = item.rowKey
+                                    roleMenu.targetId = String(item.rowData.id)
+                                    roleMenu.wasAdmin = !!item.rowData.admin
+                                    roleMenu.open()
+                                }
+                                Menu {
+                                    id: roleMenu
+                                    property string targetKey
+                                    property string targetId
+                                    property bool wasAdmin
+                                    MenuItem {
+                                        text: qsTr("Member")
+                                        checkable: true
+                                        checked: !roleMenu.wasAdmin
+                                        onTriggered: popup.directory.setAdmin(roleMenu.targetKey, roleMenu.targetId, false)
+                                    }
+                                    MenuItem {
+                                        text: qsTr("Channel admin")
+                                        checkable: true
+                                        checked: roleMenu.wasAdmin
+                                        onTriggered: popup.directory.setAdmin(roleMenu.targetKey, roleMenu.targetId, true)
+                                    }
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: popup.directory.mode === 1 && !!item.rowData.detail
+                                text: String(item.rowData.detail || "")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: MobileTheme.secondaryText
+                                font.pixelSize: 12
+                            }
+                            DirectoryInlineAction {
+                                visible: popup.directory.mode === 2
+                                enabled: !item.rowData.removalPending
+                                text: qsTr("Remove")
+                                symbol: "trash"
+                                onClicked: popup.directory.removeMember(item.rowKey, String(item.rowData.id))
+                            }
+                            Item { Layout.fillWidth: true; visible: popup.directory.mode === 2 }
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            text: popup.directory.mode === 1
-                                  ? (item.rowData.count >= 0 ? qsTr("%1 members").arg(item.rowData.count) : "")
-                                  : String(item.rowData.role || "")
-                            color: MobileTheme.secondaryText
-                            font.pixelSize: 12
-                        }
-                    }
-                    Button {
-                        visible: popup.directory.mode === 1
-                        text: item.rowData.joined ? qsTr("Open") : qsTr("Join")
-                        enabled: !popup.directory.mutating
-                        onClicked: popup.directory.activate(item.rowKey, String(item.rowData.id))
-                    }
-                    Button {
-                        visible: popup.directory.mode === 2 && !!item.rowData.editable
-                        enabled: !item.rowData.pending
-                        text: item.rowData.admin ? qsTr("Make member") : qsTr("Make admin")
-                        onClicked: popup.directory.setAdmin(item.rowKey, String(item.rowData.id), !item.rowData.admin)
                     }
                 }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: MobileTheme.divider
+                }
             }
+        }
+        TextField {
+            id: search
+            objectName: "directoryBottomFilter"
+            Layout.fillWidth: true
+
+            enabled: popup.directory.mode !== 0 && !popup.directory.mutating
+            placeholderText: qsTr("Search")
+            onTextEdited: popup.directory.search(text)
         }
         RowLayout {
             Layout.fillWidth: true
@@ -204,7 +258,7 @@ Popup {
                 onClicked: popup.beginCreation()
             }
             Button {
-
+                visible: !popup.directory.mutating && !!popup.directory.status
                 text: qsTr("Retry")
                 enabled: popup.directory.mode !== 0 && !popup.directory.busy
                 onClicked: popup.directory.retry()

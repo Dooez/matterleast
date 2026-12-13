@@ -3,6 +3,7 @@
 #pragma once
 
 #include "long-list/VirtualListModel.h"
+#include "DirectoryStatusWatch.h"
 #include <QPointer>
 
 namespace Mattermost {
@@ -52,6 +53,7 @@ public:
     Q_INVOKABLE bool validName(const QString& name) const;
     Q_INVOKABLE void createChannel(const QString& displayName, const QString& name, const QString& purpose, const QString& topic, bool privateChannel);
     Q_INVOKABLE void setAdmin(const QString& key, const QString& id, bool admin);
+    Q_INVOKABLE void removeMember(const QString& key, const QString& id);
 signals:
     void changed();
     void channelSelected(const QString& accountId, const QString& channelId);
@@ -63,6 +65,7 @@ private:
     void countChanged(int count);
     void finished(int first, int last);
     QVariantMap payload(int index) const;
+    DirectoryStatusWatch _statusWatch;
     Mode _mode = None;
     QPointer<Account> _owner;
     QPointer<BackendTeam> _team;

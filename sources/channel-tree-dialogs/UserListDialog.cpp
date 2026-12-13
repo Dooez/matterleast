@@ -33,6 +33,10 @@
 #include <QDebug>
 #include <QEvent>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QImageReader>
+#include "ui/EmojiRaster.h"
+#include <QPainter>
 #include <QMenu>
 #include <QPalette>
 #include <QScrollBar>
@@ -43,24 +47,20 @@
 #include "backend/types/BackendUser.h"
 #include "info-dialogs/UserProfileDialog.h"
 #include "ui/AvatarUtils.h"
+#include "DirectoryListWidgets.h"
+#include "backend/types/UserCustomStatus.h"
+#include "backend/emoji/EmojiInfo.h"
+#include "backend/emoji/EmojiRegistry.h"
 #include "ui_FilterListDialog.h"
 
 namespace Mattermost {
 namespace {
 
-constexpr int UserListAvatarSize = 24;
-constexpr int UserListPresenceBadgeSize = 6;
 
-QIcon userListIcon(const BackendUser* user, const QColor& background)
+QIcon userListIcon(const BackendUser* user, const QPalette& palette)
 {
-    if (!user || user->avatar.isNull()) {
-        return {};
-    }
-    return QIcon(AvatarUtils::withStatus(avatarPixmap(user->avatar),
-                                         UserListAvatarSize,
-                                         user->status,
-                                         UserListPresenceBadgeSize,
-                                         background));
+    if (!user) return {};
+    return directoryAvatarIcon(avatarPixmap(user->avatar), user->getDisplayName(), user->status, palette);
 }
 
 } // namespace
@@ -151,7 +151,7 @@ UserListDialog::~UserListDialog ()
 
 const BackendUser* UserListDialog::getSelectedUser ()
 {
-	auto selection = ui->tableWidget->selectedItems();
+	auto selection = itemList()->selectedItems();
 
 	if (selection.size() == 0) {
 		return nullptr;
@@ -164,19 +164,6 @@ void UserListDialog::setProfileBackend(Backend* backend, Account* account)
 {
     profileBackend = backend;
     profileAccount = account;
-    if (!profileBackend || avatarViewportTrackingInstalled) {
-        return;
-    }
-
-    avatarViewportTrackingInstalled = true;
-    connect(ui->tableWidget->verticalScrollBar(), &QScrollBar::valueChanged,
-            this, [this](int) { ensureVisibleAvatars(); });
-    connect(ui->filterLineEdit, &QLineEdit::textChanged,
-            this, [this](const QString&) {
-        // FilterListDialog updates row visibility in the same signal turn.
-        // Defer until that work has completed, then fetch only the new viewport.
-        QTimer::singleShot(0, this, [this] { ensureVisibleAvatars(); });
-    });
 }
 
 void UserListDialog::changeEvent(QEvent* event)
@@ -194,79 +181,65 @@ void UserListDialog::changeEvent(QEvent* event)
     }
 }
 
-void UserListDialog::create (const FilterListDialogConfig& cfg, const std::set<UserListEntry>& users, const QStringList& columnNames)
+void UserListDialog::create(const FilterListDialogConfig& cfg,
+                            const std::set<UserListEntry>& users, const QStringList&)
 {
-	FilterListDialog::create (cfg);
+    FilterListDialog::create(cfg);
     clearVisualConnections();
     dataToItemMap.clear();
+    auto* list = static_cast<DirectoryItemList*>(itemList());
+    list->clear();
+    list->profileRequested = [this](QListWidgetItem& item) {
+        if (const auto* user = item.data(Qt::UserRole).value<BackendUser*>()) showUserProfile(*user);
+    };
+    list->removeRequested = [this](QListWidgetItem& item) {
+        if (const auto* user = item.data(Qt::UserRole).value<BackendUser*>()) removeDirectoryUser(*user);
+    };
+    if (profileBackend && !avatarViewportTrackingInstalled) {
+        avatarViewportTrackingInstalled = true;
+        connect(list->verticalScrollBar(), &QScrollBar::valueChanged,
+                this, [this](int) { ensureVisibleAvatars(); });
+        connect(ui->filterLineEdit, &QLineEdit::textChanged, this, [this] {
+            QTimer::singleShot(0, this, [this] { ensureVisibleAvatars(); });
+        });
+    }
 
-    // A QTableWidget keeps per-row hidden state even after clearContents().
-    // Server-backed user search rebuilds this table asynchronously, so carrying
-    // visibility by row index into the next result set can make fresh users
-    // silently disappear. Drop the old rows before materializing the new set.
-    ui->tableWidget->setRowCount(0);
-    ui->tableWidget->clearContents();
-
-	//2 columns: name (with image) and status
-	ui->tableWidget->setColumnCount (columnNames.size());
-	for (int i = 0; i < columnNames.size(); ++i) {
-		ui->tableWidget->setHorizontalHeaderItem(i, new QTableWidgetItem(columnNames[i]));
-
-		if (i > 0) {
-			ui->tableWidget->horizontalHeader()->setSectionResizeMode (i, QHeaderView::ResizeToContents);
-		}
-	}
-
-	ui->tableWidget->setRowCount (static_cast<int>(users.size()));
-	int usersCount = 0;
-
-	for (const UserListEntry& entry: users) {
+    for (const UserListEntry& entry : users) {
         const BackendUser* user = entry.dataPointer;
-        const QColor avatarBackground = ui->tableWidget->palette().color(QPalette::Base);
-		QTableWidgetItem* nameItem = new QTableWidgetItem (
-            userListIcon(user, avatarBackground), entry.fields[0]);
-		nameItem->setData (Qt::UserRole, QVariant::fromValue (const_cast<BackendUser*> (user)));
-
-		ui->tableWidget->setItem (usersCount, 0, nameItem);
-		dataToItemMap[user] = nameItem;
-
-		/**
-		 * Mark entries for already existing users, so that they can be distinguished. They will be still selectable.
-		 */
-		if (entry.disabledItem) {
-			nameItem->setForeground (QBrush (QColor (150,150,150)));
-			nameItem->setToolTip (entry.fields[0] + cfg.disabledItemTooltip);
-		}
-
-		/**
-		 * Highlight entry (for example, for users with admin roles)
-		 */
-		if (entry.highlight) {
-			QFont font (nameItem->font());
-			font.setBold(true);
-			nameItem->setFont(font);
-		}
-
-		for (int fi = 1; fi < columnNames.size(); ++fi) {
-			ui->tableWidget->setItem (usersCount, fi, new QTableWidgetItem (entry.fields[fi]));
-		}
-
-        if (user) {
-            visualConnections.push_back(connect(
-                user, &BackendUser::onAvatarChanged, this,
-                [this, user] { refreshUserVisual(user); }));
-            visualConnections.push_back(connect(
-                user, &BackendUser::onStatusChanged, this,
-                [this, user] { refreshUserVisual(user); }));
+        if (!user) continue;
+        auto* item = new QListWidgetItem(entry.fields[UserListEntry::userName], list);
+        item->setData(Qt::UserRole, QVariant::fromValue(const_cast<BackendUser*>(user)));
+        item->setData(DirectoryProfileRole, true);
+        item->setData(DirectoryMetaRole, QStringLiteral("@") + user->username
+            + (entry.highlight ? tr(" · Team admin") : QString()));
+        dataToItemMap[user] = item;
+        if (entry.disabledItem) {
+            item->setForeground(list->palette().brush(QPalette::Disabled, QPalette::Text));
+            item->setToolTip(cfg.disabledItemTooltip);
         }
-
-		++usersCount;
-	}
-
-	ui->tableWidget->setIconSize(QSize (UserListAvatarSize, UserListAvatarSize));
-	ui->tableWidget->horizontalHeader()->setSectionResizeMode (0, QHeaderView::Stretch);
-
-	setItemCountLabel (static_cast<uint32_t>(usersCount));
+        if (entry.highlight) {
+            QFont font = item->font();
+            font.setBold(true);
+            item->setFont(font);
+        }
+        refreshUserVisual(user);
+        visualConnections.push_back(connect(user, &BackendUser::onAvatarChanged, this,
+            [this, user] { refreshUserVisual(user); }));
+        visualConnections.push_back(connect(user, &BackendUser::onStatusChanged, this,
+            [this, user] { refreshUserVisual(user); }));
+        visualConnections.push_back(connect(user, &BackendUser::onCustomStatusChanged, this,
+            [this, user] { refreshUserVisual(user); }));
+    }
+    if (profileAccount) {
+        visualConnections.push_back(connect(&profileAccount->emojiRegistry(), &EmojiRegistry::customEmojiAdded,
+            this, [this](const QString& name) {
+                for (const auto* user : dataToItemMap.keys()) {
+                    if (UserCustomStatus::name(*user) == name) refreshUserVisual(user);
+                }
+            }));
+    }
+    setItemCountLabel(static_cast<uint32_t>(list->count()));
+    applyFilter(ui->filterLineEdit->text());
     QTimer::singleShot(0, this, [this] { ensureVisibleAvatars(); });
 }
 
@@ -280,58 +253,68 @@ void UserListDialog::clearVisualConnections()
 
 void UserListDialog::refreshUserVisual(const BackendUser* user)
 {
-    if (!user || !ui || !ui->tableWidget) {
-        return;
-    }
-
+    if (!user) return;
     auto it = dataToItemMap.constFind(user);
-    if (it == dataToItemMap.cend() || !it.value()) {
-        return;
-    }
-
-    QTableWidgetItem* nameItem = it.value();
-    const QIcon icon = userListIcon(user, ui->tableWidget->palette().color(QPalette::Base));
-    if (!icon.isNull() || user->avatar.isNull())
-        nameItem->setIcon(icon);
-
-    const int row = nameItem->row();
-    if (row >= 0 && ui->tableWidget->columnCount() > UserListEntry::userStatus) {
-        if (QTableWidgetItem* statusItem = ui->tableWidget->item(
-                row, UserListEntry::userStatus)) {
-            statusItem->setText(user->status);
+    if (it == dataToItemMap.cend() || !it.value()) return;
+    auto* item = it.value();
+    item->setIcon(userListIcon(user, itemList()->palette()));
+    const QString name = UserCustomStatus::name(*user);
+    QString status;
+    QIcon statusIcon;
+    if (!name.isEmpty()) {
+        const auto emoji = profileAccount ? profileAccount->emojiRegistry().resolveByName(name)
+                                          : EmojiInfo::resolveBuiltInByName(name);
+        const QString imagePath = emoji ? EmojiRegistry::presentationImagePath(*emoji) : QString();
+        if (!imagePath.isEmpty()) {
+            const QString path = EmojiRaster::sourcePath(imagePath);
+            QImageReader reader(path);
+            reader.setDecideFormatFromContent(true);
+            const auto size = reader.size();
+            if (size.isValid()) reader.setScaledSize(size.scaled(QSize(24, 24), Qt::KeepAspectRatio));
+            const auto image = reader.read();
+            if (!image.isNull()) statusIcon = QIcon(QPixmap::fromImage(image));
+        }
+        if (statusIcon.isNull()) {
+            status = emoji && imagePath.isEmpty() && !emoji->unicodeString.contains(QStringLiteral("<img"), Qt::CaseInsensitive)
+                ? emoji->unicodeString : QStringLiteral(":%1:").arg(name);
         }
     }
+    const auto statusText = UserCustomStatus::text(*user);
+    if (!status.isEmpty() && !statusText.isEmpty()) status += QLatin1Char(' ');
+    status += statusText;
+    item->setData(DirectoryStatusRole, status);
+    item->setData(DirectoryStatusIconRole, statusIcon);
 }
 
 void UserListDialog::ensureVisibleAvatars()
 {
-    if (!profileBackend || !ui || !ui->tableWidget || !ui->tableWidget->viewport()) {
-        return;
-    }
-
-    const QRect viewportRect = ui->tableWidget->viewport()->rect();
-    auto* avatars = profileAccount ? AvatarService::forAccount(*profileAccount) : nullptr;
+    if (!profileBackend || !profileAccount || dataToItemMap.isEmpty()) return;
+    auto* list = itemList();
+    auto* avatars = AvatarService::forAccount(*profileAccount);
     if (!avatars) return;
-    for (int row = 0; row < ui->tableWidget->rowCount(); ++row) {
-        if (ui->tableWidget->isRowHidden(row)) {
-            continue;
-        }
-
-        QTableWidgetItem* item = ui->tableWidget->item(row, 0);
-        if (!item || !ui->tableWidget->visualItemRect(item).intersects(viewportRect)) {
-            continue;
-        }
-
-        BackendUser* user = item->data(Qt::UserRole).value<BackendUser*>();
-        if (user) {
-            avatars->ensureAvatar(*user);
-        }
+    const QRect viewport = list->viewport()->rect();
+    auto* first = list->itemAt(QPoint(1, 1));
+    int row = first ? list->row(first) : 0;
+    for (; row < list->count(); ++row) {
+        auto* item = list->item(row);
+        if (item->isHidden()) continue;
+        const QRect bounds = list->visualItemRect(item);
+        if (bounds.top() > viewport.bottom()) break;
+        if (!bounds.intersects(viewport)) continue;
+        auto* user = item->data(Qt::UserRole).value<BackendUser*>();
+        if (user) avatars->ensureAvatar(*user);
     }
 }
 
 void UserListDialog::setItemCountLabel (uint32_t count)
 {
 	ui->usersCountLabel->setText(QString::number(count) + (count == 1 ? " user" : " users"));
+}
+
+void UserListDialog::showUserProfile(const BackendUser& user)
+{
+    if (profileAccount) UserProfileDialog::showTransient(*profileAccount, user, this);
+    else UserProfileDialog::showTransient(user, this);
 }
 
 void UserListDialog::addContextMenuActions (QMenu& menu, const QVariant& selectedItemData)
@@ -344,11 +327,7 @@ void UserListDialog::addContextMenuActions (QMenu& menu, const QVariant& selecte
 	}
 
 	menu.addAction ("View Profile", [this, user] {
-        if (profileAccount) {
-            UserProfileDialog::showTransient(*profileAccount, *user, ui->tableWidget);
-        } else {
-            UserProfileDialog::showTransient(*user, ui->tableWidget);
-        }
+        showUserProfile(*user);
 	});
 }
 
@@ -361,9 +340,9 @@ void UserListDialog::removeRowByData (const BackendUser& user)
 		return;
 	}
 
-	qDebug() << "Remove item " << it.key() << " " << it.value() << " row " << it.value()->row();
-	ui->tableWidget->removeRow (it.value()->row());
+	delete itemList()->takeItem(itemList()->row(it.value()));
 	dataToItemMap.erase (it);
+    applyFilter(ui->filterLineEdit->text());
 }
 
 } /* namespace Mattermost */

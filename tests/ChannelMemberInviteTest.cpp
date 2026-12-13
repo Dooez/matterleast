@@ -8,6 +8,7 @@
 #include <QDialog>
 #include <QContextMenuEvent>
 #include <QComboBox>
+#include <QAbstractButton>
 #include <QApplication>
 #include <QTimer>
 #include <QLabel>
@@ -17,7 +18,8 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStandardPaths>
-#include <QTableWidget>
+#include <QListWidget>
+#include "channel-tree-dialogs/DirectoryListWidgets.h"
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUrl>
@@ -43,6 +45,7 @@
 #include "mobile/MobileDirectoryModel.h"
 #include "channel-tree-dialogs/UserSearchDialog.h"
 #include "channel-tree-dialogs/ViewChannelMembersListDialog.h"
+#include "info-dialogs/UserProfileDialog.h"
 
 using namespace Mattermost;
 
@@ -522,14 +525,11 @@ private slots:
         dialog.resize(800, 520);
         dialog.show();
 
-        auto* header = dialog.findChild<QLabel*>(
-            QStringLiteral("memberRoleHeader"));
-        QVERIFY(header);
-        QCOMPARE(header->text(), QStringLiteral("Role"));
+        QVERIFY(!dialog.findChild<QLabel*>(QStringLiteral("memberRoleHeader")));
 
         const auto labels = [&dialog] {
             QStringList result;
-            const auto roles = dialog.findChildren<QLabel*>(
+            const auto roles = dialog.findChildren<QAbstractButton*>(
                 QStringLiteral("memberRole"));
             for (const auto* label : roles) {
                 result.append(label->text());
@@ -543,7 +543,8 @@ private slots:
         };
         QTRY_COMPARE(labels(), expected);
         QTRY_VERIFY(dialog.property("channelRolePermissionReady").toBool());
-        QVERIFY(!dialog.findChild<QComboBox*>(QStringLiteral("memberRoleEditor")));
+        for (auto* role : dialog.findChildren<QAbstractButton*>(QStringLiteral("memberRole")))
+            QVERIFY(!role->isEnabled());
         QCOMPARE(server.roleBatchRequests, 1); // One batch for the ordered user page.
         const auto admin = channel->members.constFind(QStringLiteral("person00"));
         QVERIFY(admin != channel->members.cend());
@@ -551,7 +552,7 @@ private slots:
         const auto guest = channel->members.constFind(QStringLiteral("person01"));
         QVERIFY(guest != channel->members.cend());
         QCOMPARE(guest.value().roles, QStringLiteral("channel_guest"));
-        // The original custom status column is still present.
+        // Custom status remains part of the member row.
         QVERIFY(dialog.findChild<QLabel*>(QStringLiteral("memberCustomStatus")));
     }
 
@@ -583,9 +584,9 @@ private slots:
         QTRY_COMPARE(server.roleBatchRequests, 2);
         QCOMPARE(server.roleBatchIds,
                  QJsonArray {QStringLiteral("person04")});
-        QTRY_VERIFY(dialog.findChild<QLabel*>(
+        QTRY_VERIFY(dialog.findChild<QAbstractButton*>(
             QStringLiteral("memberRole")));
-        QTRY_COMPARE(dialog.findChild<QLabel*>(
+        QTRY_COMPARE(dialog.findChild<QAbstractButton*>(
                          QStringLiteral("memberRole"))->text(),
                      QStringLiteral("Channel admin"));
         QVERIFY(channel->members.contains(QStringLiteral("person04")));
@@ -625,7 +626,7 @@ private slots:
         QCOMPARE(canEdit, allowed);
     }
 
-    void channelMemberContextMenuChangesAdminRole()
+    void channelMemberInlineActionsChangeAdminRole()
     {
         MemberServer server;
         server.roleFixture = true;
@@ -654,7 +655,7 @@ private slots:
             return nullptr;
         };
         const auto roleFor = [&dialog](const QString& id) -> QString {
-            for (QLabel* role : dialog.findChildren<QLabel*>(
+            for (QAbstractButton* role : dialog.findChildren<QAbstractButton*>(
                      QStringLiteral("memberRole"))) {
                 if (role->parentWidget()
                     && role->parentWidget()->property(
@@ -666,67 +667,50 @@ private slots:
         };
         QTRY_VERIFY(rowFor(QStringLiteral("person03")));
         QCOMPARE(roleFor(QStringLiteral("person03")), QStringLiteral("Member"));
-        const auto comboFor = [&rowFor](const QString& id) -> QComboBox* {
+        const auto roleButtonFor = [&rowFor](const QString& id) -> QAbstractButton* {
             QWidget* row = rowFor(id);
-            return row ? row->findChild<QComboBox*>(QStringLiteral("memberRoleEditor")) : nullptr;
+            return row ? row->findChild<QAbstractButton*>(QStringLiteral("memberRole")) : nullptr;
         };
-        QTRY_VERIFY(comboFor(QStringLiteral("person03")));
-        QTRY_VERIFY(rowFor(QStringLiteral("person01")));
-        QVERIFY(!comboFor(QStringLiteral("person01")));
-        QTRY_VERIFY(rowFor(QStringLiteral("person02")));
-        QVERIFY(!comboFor(QStringLiteral("person02")));
-        QCOMPARE(comboFor(QStringLiteral("person03"))->currentData().toBool(), false);
+        QTRY_VERIFY(roleButtonFor(QStringLiteral("person03")) && roleButtonFor(QStringLiteral("person03"))->isEnabled());
+        QTRY_VERIFY(roleButtonFor(QStringLiteral("person01")));
+        QVERIFY(!roleButtonFor(QStringLiteral("person01"))->isEnabled());
+        QTRY_VERIFY(roleButtonFor(QStringLiteral("person02")));
+        QVERIFY(!roleButtonFor(QStringLiteral("person02"))->isEnabled());
 
-        const auto popupActionFor = [&](const QString& userId,
-                                        const QString& name,
-                                        bool trigger) {
-            QWidget* row = rowFor(userId);
-            if (!row) {
-                return false;
-            }
-            bool found = false;
-            QTimer::singleShot(0, &dialog, [&] {
-                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
-                if (!menu) {
-                    return;
-                }
-                for (QAction* action : menu->actions()) {
-                    if (action->objectName() == name) {
-                        found = true;
-                        if (trigger) {
-                            action->trigger();
-                        }
-                        break;
-                    }
-                }
-                menu->close();
-            });
-            const QPoint local = row->rect().center();
-            QContextMenuEvent event(QContextMenuEvent::Mouse,
-                                    local, row->mapToGlobal(local));
-            QApplication::sendEvent(row, &event);
-            return found;
-        };
+        auto* row = rowFor(QStringLiteral("person03"));
+        auto* avatar = row->findChild<QToolButton*>(QStringLiteral("memberAvatar"));
+        QVERIFY(avatar);
+        QVERIFY(row->findChild<QAbstractButton*>(QStringLiteral("removeChannelMember")));
+        QTest::mouseClick(avatar, Qt::LeftButton);
+        QTRY_VERIFY(dialog.findChild<UserProfileDialog*>());
+        dialog.findChild<UserProfileDialog*>()->close();
+        QVERIFY(!rowFor(QStringLiteral("person01"))->findChild<QAbstractButton*>(QStringLiteral("memberChannelRole"))->isVisible());
+        QVERIFY(rowFor(QStringLiteral("person02"))->findChild<QAbstractButton*>(QStringLiteral("memberChannelRole"))->isVisible());
 
-        QVERIFY(popupActionFor(QStringLiteral("person03"),
-                              QStringLiteral("makeChannelAdminAction"), false));
-        QTest::keyClick(comboFor(QStringLiteral("person03")), Qt::Key_Down);
+        QTest::keyClick(roleButtonFor(QStringLiteral("person03")), Qt::Key_Space);
+        QTRY_VERIFY(qobject_cast<QMenu*>(QApplication::activePopupWidget()));
+        auto* roleMenu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        auto* adminAction = roleMenu->findChild<QAction*>(QStringLiteral("selectChannelAdmin"));
+        QVERIFY(adminAction);
+        adminAction->trigger();
+        roleMenu->close();
         QTRY_COMPARE(server.roleMutations, 1);
         QTRY_COMPARE(roleFor(QStringLiteral("person03")),
                      QStringLiteral("Channel admin"));
         QVERIFY(channel->members.constFind(QStringLiteral("person03")).value().isAdmin);
-        QTRY_VERIFY(comboFor(QStringLiteral("person03"))->currentData().toBool());
+        QTRY_VERIFY(roleButtonFor(QStringLiteral("person03"))->isEnabled());
 
-        QVERIFY(popupActionFor(QStringLiteral("person03"),
-                              QStringLiteral("makeChannelMemberAction"), true));
+        QTest::keyClick(roleButtonFor(QStringLiteral("person03")), Qt::Key_Space);
+        QTRY_VERIFY(qobject_cast<QMenu*>(QApplication::activePopupWidget()));
+        roleMenu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        auto* memberAction = roleMenu->findChild<QAction*>(QStringLiteral("selectChannelMember"));
+        QVERIFY(memberAction);
+        memberAction->trigger();
+        roleMenu->close();
         QTRY_COMPARE(server.roleMutations, 2);
         QTRY_COMPARE(roleFor(QStringLiteral("person03")), QStringLiteral("Member"));
         QVERIFY(!channel->members.constFind(QStringLiteral("person03")).value().isAdmin);
-        QTRY_VERIFY(!comboFor(QStringLiteral("person03"))->currentData().toBool());
-
-        // A guest's system role cannot be changed in a channel-specific menu.
-        QVERIFY(!popupActionFor(QStringLiteral("person01"),
-                               QStringLiteral("makeChannelAdminAction"), false));
+        QTRY_VERIFY(roleButtonFor(QStringLiteral("person03"))->isEnabled());
 
         // Server rejection must not update the locally displayed role.
         server.denyRoleChange = true;
@@ -797,6 +781,22 @@ private slots:
         QVERIFY(picker.active());
         picker.search(QStringLiteral("person"));
         QTRY_COMPARE(picker.rows().size(), 9);
+        auto* profile = backend.getStorage().getUserById(QStringLiteral("person00"));
+        QVERIFY(profile);
+        const auto rowForUser = [&picker] {
+            for (const auto& value : picker.rows()) {
+                const auto row = value.toMap();
+                if (row.value("id").toString() == QStringLiteral("person00")) return row;
+            }
+            return QVariantMap{};
+        };
+        profile->status = QStringLiteral("away");
+        emit profile->onStatusChanged();
+        profile->props.customStatus.text = QStringLiteral("Synthetic status");
+        profile->props.customStatus.expiresAt = QStringLiteral("0001-01-01T00:00:00Z");
+        emit profile->onCustomStatusChanged();
+        QTRY_COMPARE(rowForUser().value("presence").toString(), QStringLiteral("away"));
+        QTRY_COMPARE(rowForUser().value("statusText").toString(), QStringLiteral("Synthetic status"));
         picker.toggle(QStringLiteral("person03"));
         QCOMPARE(picker.selected().size(), 0);
         picker.toggle(QStringLiteral("person00"));
@@ -865,22 +865,21 @@ private slots:
         QVERIFY(channel->members.isEmpty());
         QPointer<UserSearchDialog> picker = UserSearchDialog::showChannelMemberPicker(backend, *channel);
         auto* edit = picker->findChild<QLineEdit*>("filterLineEdit");
-        auto* table = picker->findChild<QTableWidget*>("tableWidget");
+        auto* table = picker->findChild<QListWidget*>("listWidget");
         auto* add = picker->findChild<QPushButton*>("addSelectedMembersButton");
         QTest::keyClicks(edit, "person");
-        QTRY_COMPARE(table->rowCount(), 9);
-        QCOMPARE(table->columnCount(), 3);
-        QCOMPARE(table->item(3, 0)->text(), QStringLiteral("person03"));
-        QCOMPARE(table->item(3, 2)->text(), QStringLiteral("Already in channel"));
-        table->selectRow(3);
-        emit table->cellDoubleClicked(3, 0);
+        QTRY_COMPARE(table->count(), 9);
+        QCOMPARE(table->item(3)->text(), QStringLiteral("person03"));
+        QCOMPARE(table->item(3)->data(DirectoryMetaRole).toString(), QStringLiteral("Already in channel"));
+        table->setCurrentRow(3);
+        emit table->itemActivated(table->item(3));
         QVERIFY(!add->isEnabled());
         picker->accept();
         QVERIFY(server.additions.isEmpty());
         QVERIFY(picker);
-        table->selectRow(4);
+        table->setCurrentRow(4);
         QVERIFY(add->isEnabled());
-        QCOMPARE(table->item(4, 2)->text(), QStringLiteral("Not in channel"));
+        QCOMPARE(table->item(4)->data(DirectoryMetaRole).toString(), QStringLiteral("Not in channel"));
         picker->reject();
     }
 
@@ -896,10 +895,10 @@ private slots:
         QPointer<UserSearchDialog> picker = UserSearchDialog::showChannelMemberPicker(backend, *channel);
         QSignalSpy accepted(picker, &QDialog::accepted);
         auto* edit = picker->findChild<QLineEdit*>("filterLineEdit");
-        auto* table = picker->findChild<QTableWidget*>("tableWidget");
+        auto* table = picker->findChild<QListWidget*>("listWidget");
         auto* add = picker->findChild<QPushButton*>("addSelectedMembersButton");
         QTest::keyClicks(edit, "person");
-        QTRY_COMPARE(table->rowCount(), 9);
+        QTRY_COMPARE(table->count(), 9);
         QCOMPARE(server.search.value("team_id").toString(), QStringLiteral("team"));
         QCOMPARE(server.searches.size(), 2);
         bool searchedMembers = false;
@@ -911,8 +910,8 @@ private slots:
         QVERIFY(searchedMembers);
         QVERIFY(searchedNonMembers);
         for (int row = 0; row < 9; ++row) {
-            table->selectRow(row);
-            emit table->cellDoubleClicked(row, 0);
+            table->setCurrentRow(row);
+            emit table->itemActivated(table->item(row));
         }
         QVERIFY(add->isEnabled()); // Channels do not inherit the GM size limit.
         add->click();
@@ -922,12 +921,11 @@ private slots:
         QCOMPARE(accepted.size(), 0);
         QCOMPARE(channel->members.size(), 3);
         QCOMPARE(server.additions.size(), 4);
-        QCOMPARE(table->rowCount(), 9);
-        QCOMPARE(table->columnCount(), 3);
+        QCOMPARE(table->count(), 9);
         for (int row = 0; row < 9; ++row) {
-            QCOMPARE(table->item(row, 2)->text(), row < 3
+            QCOMPARE(table->item(row)->data(DirectoryMetaRole).toString(), row < 3
                 ? QStringLiteral("Already in channel") : QStringLiteral("Not in channel"));
-            QCOMPARE(bool(table->item(row, 0)->flags() & Qt::ItemIsSelectable), row >= 3);
+            QCOMPARE(bool(table->item(row)->flags() & Qt::ItemIsSelectable), row >= 3);
         }
         server.failUser.clear();
         add->click();
@@ -952,15 +950,15 @@ private slots:
         QPointer<UserSearchDialog> picker = UserSearchDialog::showConversationPicker(account);
         QVERIFY(picker);
         auto* edit = picker->findChild<QLineEdit*>("filterLineEdit");
-        auto* table = picker->findChild<QTableWidget*>("tableWidget");
+        auto* table = picker->findChild<QListWidget*>("listWidget");
         auto* create = picker->findChild<QPushButton*>("newConversationButton");
         QVERIFY(create);
         QVERIFY(!picker->findChild<QPushButton*>("addSelectedMembersButton"));
         QTest::keyClicks(edit, "person");
-        QTRY_COMPARE(table->rowCount(), 9);
+        QTRY_COMPARE(table->count(), 9);
         for (int row = 0; row < 8; ++row) {
-            table->selectRow(row);
-            emit table->cellDoubleClicked(row, 0);
+            table->setCurrentRow(row);
+            emit table->itemActivated(table->item(row));
         }
         QVERIFY(!create->isEnabled());
         QVERIFY(!create->toolTip().isEmpty());
@@ -968,7 +966,7 @@ private slots:
         picker->reject();
     }
 
-    void customStatusColumnUpdatesAndEscapesUserText()
+    void inlineCustomStatusUpdatesAndEscapesUserText()
     {
         MemberServer server;
         QVERIFY(server.start());
@@ -991,8 +989,22 @@ private slots:
         QVERIFY(label->text().contains("&lt;focus&gt;"));
         QVERIFY(!label->text().contains(":coffee:"));
         QCOMPARE(label->toolTip(), QStringLiteral("<focus>"));
+        auto* name = label->parentWidget()->findChild<QLabel*>(QStringLiteral("memberName"));
+        QVERIFY(name);
+        QTRY_VERIFY(label->isVisible());
+        QTRY_COMPARE(label->geometry().left(), name->geometry().right()
+            + 1 + name->fontMetrics().horizontalAdvance(QStringLiteral("00")));
+        QVERIFY(name->width() <= name->sizeHint().width());
+        auto* heading = dialog.findChild<QLabel*>(QStringLiteral("selectUserLabel"));
+        auto* count = dialog.findChild<QLabel*>(QStringLiteral("usersCountLabel"));
+        auto* filterLabel = dialog.findChild<QLabel*>(QStringLiteral("filterUsersLabel"));
+        QVERIFY(heading && count && filterLabel);
+        QVERIFY(!heading->isVisible());
+        QCOMPARE(count->mapTo(&dialog, QPoint()).y(), filterLabel->mapTo(&dialog, QPoint()).y());
+        QVERIFY(dialog.windowTitle().contains(channel->display_name));
         setStatus(QJsonObject {{"text", "Updated"}});
-        QCOMPARE(label->text(), QStringLiteral("Updated"));
+        QVERIFY(label->text().contains(QStringLiteral(">Updated</span>")));
+        QCOMPARE(label->toolTip(), QStringLiteral("Updated"));
         setStatus(QJsonObject {{"text", "Expired"}, {"expiresAt", "2020-01-01T00:00:00.000Z"}});
         QVERIFY(label->text().isEmpty());
         setStatus(QJsonObject {});

@@ -9,6 +9,7 @@
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendTeam.h"
 #include "backend/types/BackendUser.h"
+#include "backend/types/UserCustomStatus.h"
 #include <QTimer>
 
 namespace Mattermost {
@@ -49,6 +50,7 @@ int MobileDirectoryModel::logicalIndex(const QString& key) const
 
 void MobileDirectoryModel::resetProjection()
 {
+    _statusWatch.reset();
     ++_generation;
     _lastDemand = {};
     _requestPending = false;
@@ -139,6 +141,11 @@ void MobileDirectoryModel::openMembers(Account& owner, BackendChannel& channel)
     connect(source, &ChannelMemberDirectory::roleChangeFailed, this, [this](const QString& error) {
         _error = error; emit changed();
     });
+    connect(source, &ChannelMemberDirectory::removalChanged, this, [this] { scheduleRefresh(); });
+    connect(source, &ChannelMemberDirectory::removalFailed, this, [this](const QString& error) {
+        _error = error.isEmpty() ? tr("Could not remove the member.") : error;
+        emit changed();
+    });
     connect(source, &ChannelMemberDirectory::retired, this, &MobileDirectoryModel::clear);
     source->start();
     emit changed();
@@ -196,8 +203,10 @@ QVariantMap MobileDirectoryModel::payload(int index) const
         }
         return {{"id", user->id}, {"title", user->getDisplayName()},
             {"detail", QStringLiteral("@") + user->username}, {"presence", user->status},
+            {"emoji", UserCustomStatus::name(*user)}, {"statusText", UserCustomStatus::text(*user)},
             {"role", label}, {"admin", role.admin}, {"editable", role.editable},
-            {"pending", role.pending}};
+            {"pending", role.pending}, {"channelRoleAction", role.contextAction},
+            {"removalPending", _members->removalPending(user->id)}};
     }
     return {};
 }
@@ -209,6 +218,7 @@ void MobileDirectoryModel::refresh()
     if (_geometry.size() != logicalCount()) return;
     const auto desired = desiredRange();
     QVector<Row> rows;
+    QSet<const BackendUser*> users;
     bool missing = false;
     for (int i : materializationIndices(desired)) {
         auto data = payload(i);
@@ -216,8 +226,12 @@ void MobileDirectoryModel::refresh()
             missing |= desired.contains(i);
             continue;
         }
+        if (_members) {
+            if (const auto* user = _members->userAt(i)) users.insert(user);
+        }
         rows.append({QString::number(i), _geometry.prefixHeight(i), std::move(data)});
     }
+    _statusWatch.update(users, [this] { scheduleRefresh(); });
     reconcile(rows);
     if (!desired.isValid() || _requestPending || !missing || desired == _lastDemand)
         return;
@@ -312,7 +326,13 @@ void MobileDirectoryModel::setAdmin(const QString& key, const QString& id, bool 
     if (!_members || _members->userIdAt(logicalIndex(key)) != id || id.isEmpty())
         return;
     const auto role = _members->roleState(id);
-    if (role.editable && !role.pending && role.admin != admin)
+    if (role.contextAction && !role.pending && role.admin != admin)
         _members->setMemberRole(id, admin);
 }
+void MobileDirectoryModel::removeMember(const QString& key, const QString& id)
+{
+    if (!_members || id.isEmpty() || _members->userIdAt(logicalIndex(key)) != id) return;
+    _members->removeMember(id);
+}
+
 }

@@ -1676,6 +1676,50 @@ ListModel {
                 app.exit(1);
                 return;
             }
+            // The fixed search field must remain below the viewport and above
+            // the simulated Android IME, including an already resized window.
+            for (const auto& pair : {
+                     qMakePair(QStringLiteral("directoryPopup"), QStringLiteral("directoryBottomFilter")),
+                     qMakePair(QStringLiteral("userPickerPopup"), QStringLiteral("userPickerBottomFilter")),
+                     qMakePair(QStringLiteral("userGroupsPopup"), QStringLiteral("groupsBottomFilter"))}) {
+                auto* directory = window->findChild<QObject*>(pair.first);
+                if (!directory || !QMetaObject::invokeMethod(directory, "open")) {
+                    qWarning() << "Directory smoke: could not open" << pair.first;
+                    app.exit(1);
+                    return;
+                }
+                auto* content = directory->property("contentItem").value<QQuickItem*>();
+                auto* filterField = findVisual(content, pair.second);
+                const qreal keyboardTop = mainWindow->height() - 180;
+                window->setProperty("keyboardTop", keyboardTop);
+                if (!filterField || !waitFor([&] {
+                        return filterField->isVisible()
+                            && filterField->mapToScene(QPointF(0, filterField->height())).y() <= keyboardTop + 1
+                            && content->mapToScene(QPointF(0, content->height())).y() <= keyboardTop + 1;
+                    })) {
+                    qWarning() << "Directory smoke: filter obscured by IME" << pair.first;
+                    app.exit(1);
+                    return;
+                }
+                const int originalHeight = mainWindow->height();
+                mainWindow->resize(mainWindow->width(), originalHeight - 180);
+                if (!waitFor([&] {
+                        return filterField->isVisible()
+                            && filterField->mapToScene(QPointF(0, filterField->height())).y() <= keyboardTop + 1
+                            && content->mapToScene(QPointF(0, content->height())).y() <= keyboardTop + 1;
+                    })) {
+                    qWarning() << "Directory smoke: resized-window filter obscured" << pair.first;
+                    app.exit(1);
+                    return;
+                }
+                window->setProperty("keyboardTop", -1);
+                mainWindow->resize(mainWindow->width(), originalHeight);
+                QMetaObject::invokeMethod(directory, "close");
+                if (!waitFor([&] { return !directory->property("visible").toBool(); })) {
+                    app.exit(1);
+                    return;
+                }
+            }
             auto* settingsAction = window->findChild<QObject*>(QStringLiteral("applicationSettingsAction"));
             auto* settingsPopup = window->findChild<QObject*>(QStringLiteral("applicationSettingsPopup"));
             auto* form = qobject_cast<SettingsForm::Form*>(window->property("settingsForm").value<QObject*>());

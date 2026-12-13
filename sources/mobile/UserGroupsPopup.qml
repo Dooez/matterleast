@@ -3,13 +3,13 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Popup {
+DirectoryPopupBase {
     id: popup
     objectName: "userGroupsPopup"
-    popupType: Popup.Item
     required property var controller
     readonly property var groupsModel: controller.userGroups
     property var accounts: []
+    signal profileRequested(string account, string user)
     property bool mentionEdited: false
     property bool mentionOnly: false
     property BackLayer backLayer: BackLayer {
@@ -53,19 +53,10 @@ Popup {
         accounts = []
         mentionOnly = false
     }
-    anchors.centerIn: parent
-    width: Math.min(540, parent.width - 24)
-    height: Math.min(650, parent.height - 24)
-    modal: true
-    focus: true
+    preferredWidth: 540
+    preferredHeight: 650
     closePolicy: groupsModel.saving ? Popup.NoAutoClose : Popup.CloseOnPressOutside
     padding: 12
-    background: Rectangle {
-        radius: 14
-        color: MobileTheme.surface
-        border.color: MobileTheme.divider
-        border.width: 1
-    }
     contentItem: ColumnLayout {
         Label {
             Layout.fillWidth: true
@@ -78,6 +69,7 @@ Popup {
             visible: !popup.groupsModel.editing
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             BackComboBox {
                 id: accountBox
                 Layout.fillWidth: true
@@ -90,24 +82,27 @@ Popup {
                     popup.controller.openUserGroups(String(popup.accounts[currentIndex].id))
                 }
             }
-            TextField {
-                id: groupSearch
-                Layout.fillWidth: true
-                enabled: popup.groupsModel.active
-                placeholderText: qsTr("Search groups")
-                onTextEdited: popup.groupsModel.searchGroups(text)
-            }
             ListView {
                 id: groupList
+                objectName: "groupsViewport"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 0
                 clip: true
+                reuseItems: true
                 model: popup.groupsModel.groups
                 delegate: ItemDelegate {
                     required property var modelData
                     width: groupList.width
                     enabled: !popup.groupsModel.busy
-                    contentItem: ColumnLayout {
+                    contentItem: RowLayout {
+                        DirectoryAvatar {
+                            controller: popup.controller
+                            symbol: "members"
+                        }
+                        ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Label {
                             Layout.fillWidth: true
                             text: String(modelData.label) + (modelData.archived ? qsTr(" (archived)") : "")
@@ -121,6 +116,7 @@ Popup {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                         }
+                        }
                     }
                     onClicked: if (popup.groupsModel.openGroup(String(modelData.id))) popup.loadFields()
                 }
@@ -131,6 +127,14 @@ Popup {
                 visible: !popup.groupsModel.busy && !popup.groupsModel.groups.length && !popup.groupsModel.error.length
                 text: popup.groupsModel.active ? qsTr("No matching groups.") : qsTr("Choose a connected server.")
                 wrapMode: Text.Wrap
+            }
+            TextField {
+                id: groupSearch
+                objectName: "groupsBottomFilter"
+                Layout.fillWidth: true
+                enabled: popup.groupsModel.active
+                placeholderText: qsTr("Search groups")
+                onTextEdited: popup.groupsModel.searchGroups(text)
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -151,6 +155,7 @@ Popup {
             visible: popup.groupsModel.editing
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             TextField {
                 id: groupName
                 Layout.fillWidth: true
@@ -182,48 +187,96 @@ Popup {
                 id: memberList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 0
                 clip: true
                 model: popup.groupsModel.members
-                delegate: ItemDelegate {
+                delegate: RowLayout {
                     required property var modelData
                     width: memberList.width
-                    enabled: popup.groupsModel.canEdit && !popup.groupsModel.busy
-                    contentItem: Label {
-                        text: String(modelData.label) + (popup.groupsModel.canEdit ? "   ×" : "")
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
+                    DirectoryAvatar {
+                        controller: popup.controller
+                        accountId: popup.groupsModel.accountId
+                        userId: String(modelData.id)
+                        label: String(modelData.label)
+                        onProfileRequested: function(account, user) { popup.profileRequested(account, user) }
                     }
-                    onClicked: popup.groupsModel.toggleMember(String(modelData.id))
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: String(modelData.label)
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                        }
+                        RowLayout {
+                            Label {
+                                Layout.fillWidth: true
+                                text: "@" + String(modelData.username)
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: MobileTheme.secondaryText
+                            }
+                            DirectoryInlineAction {
+                                visible: popup.groupsModel.canEdit
+                                enabled: !popup.groupsModel.busy
+                                text: qsTr("Remove")
+                                symbol: "trash"
+                                onClicked: popup.groupsModel.toggleMember(String(modelData.id))
+                            }
+                        }
+                    }
                 }
                 ScrollBar.vertical: ScrollBar {}
-            }
-            TextField {
-                id: memberSearch
-                Layout.fillWidth: true
-                visible: popup.groupsModel.canEdit
-                enabled: !popup.groupsModel.saving
-                placeholderText: qsTr("Search people to add")
-                onTextEdited: popup.groupsModel.searchUsers(text)
             }
             ListView {
                 id: candidateList
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(180, contentHeight)
+                Layout.minimumHeight: 0
                 visible: popup.groupsModel.canEdit && count > 0
                 clip: true
                 model: popup.groupsModel.candidates
-                delegate: ItemDelegate {
+                delegate: RowLayout {
                     required property var modelData
                     width: candidateList.width
-                    enabled: !popup.groupsModel.saving
-                    contentItem: Label {
-                        text: "+  " + modelData.label + " (@" + modelData.username + ")"
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
+                    DirectoryAvatar {
+                        controller: popup.controller
+                        accountId: popup.groupsModel.accountId
+                        userId: String(modelData.id)
+                        label: String(modelData.label)
+                        onProfileRequested: function(account, user) { popup.profileRequested(account, user) }
                     }
-                    onClicked: popup.groupsModel.toggleMember(String(modelData.id))
+                    ItemDelegate {
+                        Layout.fillWidth: true
+                        enabled: !popup.groupsModel.saving
+                        contentItem: ColumnLayout {
+                            Label {
+                                Layout.fillWidth: true
+                                text: String(modelData.label)
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "@" + String(modelData.username)
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: MobileTheme.secondaryText
+                            }
+                        }
+                        onClicked: popup.groupsModel.toggleMember(String(modelData.id))
+                    }
                 }
                 ScrollBar.vertical: ScrollBar {}
+            }
+            TextField {
+                id: memberSearch
+                objectName: "groupMemberBottomFilter"
+                Layout.fillWidth: true
+                visible: popup.groupsModel.canEdit
+                enabled: !popup.groupsModel.saving
+                placeholderText: qsTr("Search people to add")
+                onTextEdited: popup.groupsModel.searchUsers(text)
             }
             RowLayout {
                 Layout.fillWidth: true

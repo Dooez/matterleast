@@ -3,9 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Popup {
+DirectoryPopupBase {
     id: popup
-    popupType: Popup.Item
     objectName: "userPickerPopup"
     property BackLayer backLayer: BackLayer {
         surface: popup
@@ -13,11 +12,9 @@ Popup {
     required property var controller
     readonly property var picker: controller.userPicker
     property var accounts: []
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 16, 560)
-    height: Math.min(parent.height - 24, 650)
-    modal: true
-    focus: true
+    signal profileRequested(string account, string user)
+    preferredWidth: 560
+    preferredHeight: 650
     padding: 10
     function showConversations() {
         accounts = controller.pickerAccounts()
@@ -58,13 +55,6 @@ Popup {
                 popup.controller.openConversationPicker(popup.accounts[index].id)
             }
         }
-        TextField {
-            id: search
-            Layout.fillWidth: true
-            enabled: popup.picker.active && !popup.picker.busy
-            placeholderText: qsTr("Search people or conversations")
-            onTextEdited: popup.picker.search(text)
-        }
         ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: 42
@@ -95,8 +85,10 @@ Popup {
         }
         ListView {
             id: results
+            objectName: "userPickerViewport"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             clip: true
             reuseItems: true
             model: popup.picker.rows
@@ -108,26 +100,50 @@ Popup {
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 4
+                    spacing: 8
+                    DirectoryAvatar {
+                        controller: popup.controller
+                        accountId: popup.picker.accountId
+                        userId: row.modelData.group ? "" : String(row.modelData.id || "")
+                        label: String(row.modelData.label || "")
+                        presence: String(row.modelData.presence || "")
+                        symbol: row.modelData.group ? "members" : ""
+                        onProfileRequested: function(account, user) { popup.profileRequested(account, user) }
+                    }
                     ItemDelegate {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.fillHeight: true
+                        padding: 0
                         enabled: !popup.picker.busy && !row.modelData.disabled
                         highlighted: !!row.modelData.selected
                         contentItem: ColumnLayout {
                             spacing: 0
-                            Label {
+                            DirectoryTitle {
                                 Layout.fillWidth: true
-                                text: String(row.modelData.label || "")
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
+                                Layout.minimumWidth: 0
+                                name: String(row.modelData.label || "")
+                                statusText: String(row.modelData.statusText || "")
+                                hasEmoji: !!row.modelData.emoji
+                                statusEmoji: hasEmoji ? popup.controller.accountEmojiPresentation(popup.picker.accountId,
+                                    String(row.modelData.emoji), popup.controller.emojiRevision) : ({})
                             }
-                            Label {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: row.modelData.disabled ? qsTr("Already in channel") : String(row.modelData.detail || "")
-                                textFormat: Text.PlainText
-                                color: MobileTheme.secondaryText
-                                elide: Text.ElideRight
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: row.modelData.disabled ? qsTr("Already in channel") : String(row.modelData.detail || "")
+                                    textFormat: Text.PlainText
+                                    color: MobileTheme.secondaryText
+                                    elide: Text.ElideRight
+                                }
+                                DirectoryInlineAction {
+                                    visible: !!row.modelData.open
+                                    enabled: !popup.picker.busy
+                                    text: qsTr("Open")
+                                    onClicked: popup.picker.openExisting(String(row.modelData.conversation))
+                                }
                             }
                         }
                         onClicked: {
@@ -135,15 +151,23 @@ Popup {
                             else popup.picker.toggle(String(row.modelData.id))
                         }
                     }
-                    Button {
-                        visible: !!row.modelData.open
-                        enabled: !popup.picker.busy
-                        text: qsTr("Open")
-                        onClicked: popup.picker.openExisting(String(row.modelData.conversation))
-                    }
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: MobileTheme.divider
                 }
             }
             ScrollBar.vertical: ScrollBar {}
+        }
+        TextField {
+            id: search
+            objectName: "userPickerBottomFilter"
+            Layout.fillWidth: true
+            enabled: popup.picker.active && !popup.picker.busy
+            placeholderText: qsTr("Search people or conversations")
+            onTextEdited: popup.picker.search(text)
         }
         RowLayout {
             Layout.fillWidth: true

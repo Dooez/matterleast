@@ -26,6 +26,7 @@
 
 #include <array>
 #include <set>
+#include <functional>
 
 #include <QMetaObject>
 #include <QPointer>
@@ -35,7 +36,7 @@
 #include "FilterListDialog.h"
 
 class QEvent;
-class QTableWidgetItem;
+class QListWidgetItem;
 
 namespace Mattermost {
 
@@ -60,9 +61,11 @@ public:
     void setProfileBackend(Backend* backend, Account* account = nullptr);
 protected:
     void changeEvent(QEvent* event) override;
+    void showUserProfile(const BackendUser& user);
+    virtual void removeDirectoryUser(const BackendUser&) {}
     void create (const FilterListDialogConfig& cfg, const std::set<UserListEntry>& users, const QStringList& columnNames);
 
-    QMap<const BackendUser*, QTableWidgetItem*> dataToItemMap;
+    QMap<const BackendUser*, QListWidgetItem*> dataToItemMap;
     Backend* profileBackend = nullptr;
     QPointer<Account> profileAccount;
 
@@ -91,10 +94,12 @@ public:
 	UserListEntry (const BackendUser* user, bool disabledItem = false);
 	bool operator < (const UserListEntry& other) const
 	{
-		return fields[userName] < other.fields[userName];
+		if (fields[userName] != other.fields[userName])
+            return fields[userName] < other.fields[userName];
+        return std::less<const BackendUser*>{}(dataPointer, other.dataPointer);
 	}
 public:
-	const BackendUser*		dataPointer;
+	const BackendUser*		dataPointer = nullptr;
 
 	std::array<QString, 4> 	fields;
 	bool					disabledItem;

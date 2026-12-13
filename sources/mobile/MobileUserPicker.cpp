@@ -7,12 +7,14 @@
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendTeam.h"
 #include "backend/types/BackendUser.h"
+#include "backend/types/UserCustomStatus.h"
 #include <QScopedValueRollback>
 #include <QTimer>
 
 namespace Mattermost {
 MobileUserPicker::MobileUserPicker(QObject* parent) : QObject(parent) {}
 MobileUserPicker::~MobileUserPicker() = default;
+QString MobileUserPicker::accountId() const { return _owner ? _owner->id() : QString(); }
 bool MobileUserPicker::active() const { return _source && _source->active() && _owner && _session; }
 
 QVariantList MobileUserPicker::selected() const
@@ -30,6 +32,7 @@ QVariantList MobileUserPicker::selected() const
 
 void MobileUserPicker::clear()
 {
+    _statusWatch.reset();
     ++_generation;
     _batch.reset(); // stops the unsent suffix of an invitation batch
     if (_source) {
@@ -108,12 +111,14 @@ void MobileUserPicker::rebuild()
     QScopedValueRollback<bool> guard(_rebuilding, true);
     const auto projection = _source->project(_selected, _disabled);
     QVariantList rows;
+    QSet<const BackendUser*> users;
     _candidates.clear();
     _groups.clear();
     _openable.clear();
     for (const auto& candidate : projection.users) {
         const auto* user = candidate.user;
         if (!user || user->delete_at) continue;
+        users.insert(user);
         const bool disabled = candidate.disabled || _disabled.contains(user->id);
         if (!disabled) _candidates.insert(user->id);
         const auto actions = UserDiscovery::actions(_selected, candidate.conversationId,
@@ -122,6 +127,8 @@ void MobileUserPicker::rebuild()
         if (open) _openable.insert(candidate.conversationId);
         rows.append(QVariantMap{{"id", user->id}, {"label", user->getDisplayName()},
             {"detail", QStringLiteral("@") + user->username}, {"group", false},
+            {"presence", user->status}, {"emoji", UserCustomStatus::name(*user)},
+            {"statusText", UserCustomStatus::text(*user)},
             {"selected", _selected.contains(user->id)}, {"disabled", disabled},
             {"conversation", candidate.conversationId}, {"open", open}});
     }
@@ -135,6 +142,7 @@ void MobileUserPicker::rebuild()
                 {"conversation", group.id}, {"open", actions.open}});
         }
     }
+    _statusWatch.update(users, [this] { rebuild(); });
     _rows = std::move(rows);
     emit changed();
 }
