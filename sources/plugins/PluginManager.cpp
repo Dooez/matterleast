@@ -1,6 +1,7 @@
 #include "PluginManager.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -297,6 +298,14 @@ AccountManager& PluginManager::accounts() const
     return runtime_->accounts();
 }
 
+void PluginManager::setWindowVisibilityHost(
+    std::unique_ptr<MatterLeast::PluginApi::WindowVisibilityAccessingHost> host)
+{
+    Q_ASSERT(plugins_.empty());
+    if (plugins_.empty())
+        visibilityHost_ = std::move(host);
+}
+
 void PluginManager::initializePlugins()
 {
     loadStandardPlugins();
@@ -498,7 +507,7 @@ bool PluginManager::loadPluginFile(const QString& filePath)
     }
 #endif
     auto host = std::make_unique<PluginHost>(
-        loadPath, *conversationHost_, callsHost_.get());
+        loadPath, *conversationHost_, callsHost_.get(), visibilityHost_.get());
     if (!host->hasValidMetadata()) {
         return false;
     }

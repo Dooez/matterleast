@@ -221,3 +221,10 @@
 - [ ] Verify CI, multi-account real-server bulk read and physical touch scrolling.
 
 - [x] Normalize Activity double-check geometry and enabled/disabled contrast in Widgets and Quick; add raster aspect/DPR and palette-state regression.
+
+## Seasonal Snow animation cost
+
+- [x] Replace continuous sizes and per-frame vector drawing with three radii and a lazy 60-degree sprite cache at final DPR.
+- [x] Use a dedicated alpha backing store for snow on Qt 6.8+ Wayland so the timer can submit sparse damage without repainting the main widget tree. The QWidget renderer covers other platforms. Both use a live 15–30 FPS setting with a 15 FPS default. See [Seasonal Snow](docs/seasonal-snow.md).
+- [x] Pause on Hidden or Occluded through the shared event-driven window visibility host/accessor. Resume on Visible or Unknown with the sprite cache retained. Keep opt-in visibility and animation diagnostics.
+- [ ] Verify coverage and visibility transitions across X11, Wayland compositors and Win32, including full overlap and workspace changes.

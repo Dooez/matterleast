@@ -1,29 +1,43 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QBackingStore>
 #include <QDate>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QPainter>
+#include <QPaintEvent>
+#include <QRegion>
 #include <QPalette>
 #include <QPointer>
 #include <QHash>
+#include <QLoggingCategory>
 #include <QRandomGenerator>
+#include <QSurfaceFormat>
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
+#include <QWindow>
 
 #include "SnowSeason.h"
 #include "SnowSettings.h"
+#include "SnowSprites.h"
 #include "plugins/api/MainWindowOverlayInterface.h"
 #include "plugins/api/PluginInterface.h"
 #include "plugins/api/PluginSettingsInterface.h"
+#include "plugins/api/WindowVisibilityAccessor.h"
+#include "plugins/api/WindowVisibilityAccessingHost.h"
 
 namespace {
 
-constexpr int FrameIntervalMs = 33;
+Q_LOGGING_CATEGORY(snowLog, "matterleast.seasonal.snow", QtWarningMsg)
+Q_LOGGING_CATEGORY(snowPerfLog, "matterleast.seasonal.snow.perf", QtWarningMsg)
 constexpr double Pi = 3.14159265358979323846;
+using namespace MatterLeast::SeasonalSnow;
+using MatterLeast::PluginApi::WindowVisibility;
+using MatterLeast::PluginApi::WindowVisibilityAccessingHost;
 
 double randomBetween(double lower, double upper)
 {
@@ -33,7 +47,8 @@ double randomBetween(double lower, double upper)
 struct Snowflake {
     double baseX = 0;
     double y = 0;
-    double radius = 0;
+    int sizeIndex = 0;
+    double x = 0;
     double speed = 0;
     double angle = 0;
     double spin = 0;
@@ -44,8 +59,62 @@ struct Snowflake {
 
 class SnowOverlay final : public QWidget
 {
+    // A Wayland subsurface with its own backing store keeps snow damage away
+    // from the QWidget hierarchy. The widget remains the fallback renderer.
+    class Surface final : public QWindow
+    {
+    public:
+        Surface(QWindow* parent, SnowOverlay& overlay)
+            : QWindow(parent), _overlay(overlay), _store(this)
+        {
+            setObjectName(QStringLiteral("seasonalSnowSurface"));
+            setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput
+                     | Qt::WindowDoesNotAcceptFocus);
+            auto alphaFormat = format();
+            alphaFormat.setAlphaBufferSize(8);
+            setFormat(alphaFormat);
+        }
+
+        void render(QRegion dirty)
+        {
+            if (!isExposed() || size().isEmpty())
+                return;
+            const bool sizeChanged = _store.size() != size();
+            if (sizeChanged)
+                _store.resize(size());
+            if (_overlay.syncSprites() || sizeChanged)
+                dirty = QRect(QPoint(), size());
+
+            _store.beginPaint(dirty);
+            {
+                QPainter painter(_store.paintDevice());
+                // Clear old sprites in this surface's alpha buffer.
+                painter.setCompositionMode(QPainter::CompositionMode_Source);
+                for (const auto& part : dirty)
+                    painter.fillRect(part, Qt::transparent);
+                painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                painter.setClipRegion(dirty);
+                _overlay.paintSprites(painter, dirty);
+            }
+            _store.endPaint();
+            _store.flush(dirty);
+        }
+
+    protected:
+        void exposeEvent(QExposeEvent*) override
+        {
+            render(QRect(QPoint(), size()));
+        }
+
+    private:
+        SnowOverlay& _overlay;
+        QBackingStore _store;
+    };
+
 public:
-    explicit SnowOverlay(QWidget* host, int sizePercent, int intensityPercent)
+    explicit SnowOverlay(QWidget* host, int sizePercent, int intensityPercent,
+                         int framesPerSecond,
+                         WindowVisibilityAccessingHost* visibilityHost)
         : QWidget(host)
         , _host(host)
         , _calendarTimer(this)
@@ -55,12 +124,11 @@ public:
     {
         setObjectName(QStringLiteral("seasonalSnowOverlay"));
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
-        // This is a child QWidget sharing the main window's backing store,
-        // not a translucent top-level window. Let Qt propagate and repaint
-        // the content behind us; suppressing the system background would
-        // leave transparent clears as black on opaque native windows.
+        // The fallback shares the main window's backing store. Qt must
+        // repaint the background under the old positions before drawing snow.
         setAutoFillBackground(false);
         setFocusPolicy(Qt::NoFocus);
+        hide();
         setGeometry(host->rect());
         setProperty("snowflakeSizePercent", _sizePercent);
 
@@ -68,12 +136,19 @@ public:
         connect(&_calendarTimer, &QTimer::timeout, this, [this] {
             refreshSeason();
         });
-        _frameTimer.setInterval(FrameIntervalMs);
         _frameTimer.setTimerType(Qt::PreciseTimer);
-        connect(&_frameTimer, &QTimer::timeout, this, [this] {
-            advance();
-        });
+        setFrameRate(framesPerSecond);
+        connect(&_frameTimer, &QTimer::timeout, this, &SnowOverlay::advance);
 
+        const bool monitorEnabled = visibilityHost
+            && qEnvironmentVariable("MATTERLEAST_SNOW_VISIBILITY") != QLatin1String("0");
+        if (monitorEnabled) {
+            visibilityHost->observeWindow(host, this, [this](WindowVisibility visibility) {
+                _visibility = visibility;
+                refreshVisibility();
+            });
+        }
+        qCDebug(snowLog) << "Visibility monitor:" << monitorEnabled;
         host->installEventFilter(this);
         refreshSeason();
     }
@@ -85,15 +160,19 @@ public:
         if (_host) {
             _host->removeEventFilter(this);
         }
+        delete _surface.data();
     }
 
-    void applySettings(int sizePercent, int intensityPercent)
+    void applySettings(int sizePercent, int intensityPercent, int framesPerSecond)
     {
+        setFrameRate(framesPerSecond);
+        if (_sizePercent == sizePercent && _intensityPercent == intensityPercent)
+            return;
         _sizePercent = sizePercent;
         _intensityPercent = intensityPercent;
         setProperty("snowflakeSizePercent", _sizePercent);
         adjustPopulation();
-        update();
+        repaintSnow(rect());
     }
 
 protected:
@@ -107,17 +186,20 @@ protected:
         case QEvent::Resize:
             setGeometry(_host->rect());
             adjustPopulation();
-            raise();
+            if (_surface)
+                _surface->resize(size());
+            else
+                raise();
             break;
         case QEvent::Show:
         case QEvent::WindowStateChange:
-            // Changes of visibility and minimize state must not keep an
-            // animation timer alive when there is nothing to paint.
+        case QEvent::WinIdChange:
+            // Inspect visibility and the native parent after Qt's transition.
             QTimer::singleShot(0, this, [this] { refreshVisibility(); });
             break;
         case QEvent::Hide:
-            _frameTimer.stop();
-            _clock.invalidate();
+            stopAnimation();
+            delete _surface.data();
             break;
         default:
             break;
@@ -135,64 +217,81 @@ protected:
     void hideEvent(QHideEvent* event) override
     {
         QWidget::hideEvent(event);
-        _frameTimer.stop();
-        _clock.invalidate();
+        stopAnimation();
     }
 
-    void paintEvent(QPaintEvent*) override
+    void changeEvent(QEvent* event) override
     {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::PaletteChange && _surface)
+            _surface->render(rect());
+    }
+
+    void paintEvent(QPaintEvent* event) override
+    {
+        // A palette/DPR change can arrive on a partial paint; refresh the
+        // remaining old sprite bounds once, not on every animation frame.
+        if (syncSprites())
+            update();
+
         QPainter painter(this);
-        // Do not erase the shared backing store with transparent pixels:
-        // Qt composites this child over the other painted widgets. Normal
-        // background propagation on each update clears previous snowflakes.
-        painter.setRenderHint(QPainter::Antialiasing, true);
-
-        const bool dark = palette().color(QPalette::Window).lightness() < 130;
-        const QColor frost = dark ? QColor(235, 245, 255, 90)
-                                  : QColor(75, 100, 130, 66);
-        QPen pen(frost, 1.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-        painter.setPen(pen);
-
-        for (const Snowflake& flake : _flakes) {
-            const double radius = flake.radius
-                * MatterLeast::SeasonalSnow::radiusScale(_sizePercent);
-            const double x = flake.baseX
-                + flake.sway * std::sin(flake.phase);
-            painter.save();
-            painter.translate(x, flake.y);
-            painter.rotate(flake.angle);
-            // Six narrow arms with tiny side branches, slowly rotating.
-            for (int arm = 0; arm < 6; ++arm) {
-                painter.drawLine(QPointF(0, 0), QPointF(0, -radius));
-                const double branchY = -radius * 0.65;
-                const double branch = radius * 0.25;
-                painter.drawLine(QPointF(0, branchY),
-                                 QPointF(-branch, branchY - branch));
-                painter.drawLine(QPointF(0, branchY),
-                                 QPointF(branch, branchY - branch));
-                painter.rotate(60);
-            }
-            painter.restore();
-        }
+        paintSprites(painter, event->region());
     }
 
 private:
+    void repaintSnow(const QRegion& dirty)
+    {
+        if (_surface)
+            _surface->render(dirty);
+        else
+            update(dirty);
+    }
+
+    void paintSprites(QPainter& painter, const QRegion& dirty)
+    {
+        for (const Snowflake& flake : _flakes) {
+            const auto target = spriteRect(flake);
+            if (!dirty.intersects(target.toAlignedRect()))
+                continue;
+            painter.drawPixmap(target.topLeft(),
+                               _sprites.frame(flake.sizeIndex, spriteAngle(flake.angle)));
+        }
+    }
+
+    qreal spriteDpr() const
+    {
+        return _surface ? _surface->devicePixelRatio() : devicePixelRatioF();
+    }
+
+    bool syncSprites()
+    {
+        const bool dark = palette().color(QPalette::Window).lightness() < 130;
+        const QColor frost = dark ? QColor(235, 245, 255, 90)
+                                  : QColor(75, 100, 130, 66);
+        return _sprites.configure(_sizePercent, spriteDpr(), frost);
+    }
+
+    QRectF spriteRect(const Snowflake& flake) const
+    {
+        return _sprites.rect(flake.sizeIndex, QPointF(flake.x, flake.y));
+    }
+
     Snowflake createFlake(bool aboveViewport) const
     {
         Snowflake flake;
         flake.baseX = randomBetween(0, std::max(1, width()));
-        flake.radius = randomBetween(3.0, 6.5);
+        flake.sizeIndex = QRandomGenerator::global()->bounded(SpriteSizeCount);
         flake.y = aboveViewport
-            ? randomBetween(-80.0, -flake.radius
-                * MatterLeast::SeasonalSnow::radiusScale(_sizePercent))
+            ? randomBetween(-80.0, -baseRadius(flake.sizeIndex) * radiusScale(_sizePercent))
             : randomBetween(0, std::max(1, height()));
         flake.speed = randomBetween(18.0, 34.0); // pixels per second
-        flake.angle = randomBetween(0.0, 360.0);
+        flake.angle = randomBetween(0.0, 60.0);
         flake.spin = randomBetween(8.0, 22.0)
             * (randomBetween(0, 1) < 0.5 ? -1.0 : 1.0); // degrees/s
         flake.sway = randomBetween(3.0, 11.0);
         flake.phase = randomBetween(0, 2.0 * Pi);
         flake.phaseSpeed = randomBetween(0.35, 0.9);
+        flake.x = flake.baseX + flake.sway * std::sin(flake.phase);
         return flake;
     }
 
@@ -212,6 +311,29 @@ private:
         setProperty("snowflakeCount", desired);
     }
 
+    void setFrameRate(int framesPerSecond)
+    {
+        const int interval = qRound(1000.0 / framesPerSecond);
+        if (_frameTimer.interval() == interval)
+            return;
+        _frameTimer.setInterval(interval);
+        resetFrameStatistics();
+    }
+
+    void resetFrameStatistics()
+    {
+        _perfClock.invalidate();
+        _perfFrames = 0;
+        _perfDirtyPixels = 0;
+    }
+
+    void stopAnimation()
+    {
+        _frameTimer.stop();
+        _clock.invalidate();
+        resetFrameStatistics();
+    }
+
     void advance()
     {
         const qint64 elapsed = _clock.isValid() ? _clock.restart() : 0;
@@ -219,16 +341,59 @@ private:
             _clock.start();
         }
         const double seconds = std::min(0.1, elapsed / 1000.0);
+        const bool spritesChanged = syncSprites();
+        QRegion dirty;
         for (Snowflake& flake : _flakes) {
+            const auto previous = spriteRect(flake);
+            const int previousAngle = spriteAngle(flake.angle);
+            const int previousSize = flake.sizeIndex;
             flake.y += flake.speed * seconds;
             flake.angle += flake.spin * seconds;
+            if (flake.angle >= 60.0)
+                flake.angle -= 60.0;
+            else if (flake.angle < 0.0)
+                flake.angle += 60.0;
             flake.phase += flake.phaseSpeed * seconds;
-            if (flake.y > height() + flake.radius
-                * MatterLeast::SeasonalSnow::radiusScale(_sizePercent) * 2) {
+            flake.x = flake.baseX + flake.sway * std::sin(flake.phase);
+            if (flake.y > height() + baseRadius(flake.sizeIndex)
+                * radiusScale(_sizePercent) * 2) {
                 flake = createFlake(true);
             }
+
+            const auto next = spriteRect(flake);
+            if (previous == next && previousSize == flake.sizeIndex
+                && previousAngle == spriteAngle(flake.angle))
+                continue;
+            // Restore the old position even when a flake disappears or wraps.
+            dirty |= previous.toAlignedRect().intersected(rect());
+            dirty |= next.toAlignedRect().intersected(rect());
         }
-        update();
+        if (spritesChanged)
+            repaintSnow(rect());
+        else if (!dirty.isEmpty())
+            repaintSnow(dirty);
+
+        if (snowPerfLog().isDebugEnabled()) {
+            if (!_perfClock.isValid())
+                _perfClock.start();
+            ++_perfFrames;
+            if (spritesChanged)
+                _perfDirtyPixels += qint64(width()) * height();
+            else
+                for (const auto& part : dirty)
+                    _perfDirtyPixels += qint64(part.width()) * part.height();
+            const auto ms = _perfClock.elapsed();
+            if (ms >= 5000) {
+                const auto full = qint64(width()) * height();
+                qCDebug(snowPerfLog) << "fps:" << 1000.0 * _perfFrames / ms
+                    << "flakes:" << _flakes.size()
+                    << "mean dirty %:" << (full ? 100.0 * _perfDirtyPixels / (_perfFrames * full) : 0.0)
+                    << "dpr:" << spriteDpr();
+                _perfClock.restart();
+                _perfFrames = 0;
+                _perfDirtyPixels = 0;
+            }
+        }
     }
 
     void refreshSeason()
@@ -237,6 +402,8 @@ private:
         // It does not affect ordinary users or any persisted preferences.
         _inSeason = MatterLeast::SeasonalSnow::activeOn(QDate::currentDate())
             || qEnvironmentVariable("MATTERLEAST_SNOW_PREVIEW") == QLatin1String("1");
+        if (!_inSeason)
+            _sprites.clear();
         _calendarTimer.start(MatterLeast::SeasonalSnow::untilNextLocalMidnight(
             QDateTime::currentDateTime()));
         refreshVisibility();
@@ -247,29 +414,62 @@ private:
         const bool visible = _inSeason && _host && _host->isVisible()
             && !_host->isMinimized();
         if (!visible) {
-            if (isVisible()) hide();
-            _frameTimer.stop();
-            _clock.invalidate();
+            stopAnimation();
+            delete _surface.data();
+            if (isVisible())
+                hide();
             return;
         }
         setGeometry(_host->rect());
         adjustPopulation();
-        if (!isVisible()) show();
-        raise();
+
+        // Older Qt Wayland backends may ignore WindowTransparentForInput.
+        const bool useSubsurface = QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+            && QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+        QWindow* parent = useSubsurface ? _host->windowHandle() : nullptr;
+        if (_surface && _surface->parent() != parent)
+            delete _surface.data();
+        if (parent) {
+            if (isVisible())
+                hide();
+            if (!_surface) {
+                _surface = new Surface(parent, *this);
+                _surface->setGeometry(rect());
+                _surface->show();
+            }
+        } else {
+            if (!isVisible())
+                show();
+            raise();
+        }
+
+        if (_visibility == WindowVisibility::Occluded || _visibility == WindowVisibility::Hidden) {
+            if (_frameTimer.isActive())
+                qCDebug(snowLog) << "Frame timer paused by visibility monitor";
+            stopAnimation();
+            return;
+        }
         if (!_frameTimer.isActive()) {
             _clock.start();
             _frameTimer.start();
+            qCDebug(snowLog) << "Frame timer running";
         }
     }
 
     QPointer<QWidget> _host;
+    QPointer<Surface> _surface;
     QTimer _calendarTimer;
     QTimer _frameTimer;
     QElapsedTimer _clock;
     QVector<Snowflake> _flakes;
+    SnowSprites _sprites;
     int _sizePercent = MatterLeast::SeasonalSnow::DefaultSizePercent;
     int _intensityPercent = MatterLeast::SeasonalSnow::DefaultIntensityPercent;
     bool _inSeason = false;
+    WindowVisibility _visibility = WindowVisibility::Unknown;
+    QElapsedTimer _perfClock;
+    qint64 _perfFrames = 0;
+    qint64 _perfDirtyPixels = 0;
 };
 
 } // namespace
@@ -279,14 +479,21 @@ class SeasonalSnowPlugin final
     , public MatterLeast::PluginApi::PluginInterface
     , public MatterLeast::PluginApi::MainWindowOverlayInterface
     , public MatterLeast::PluginApi::PluginSettingsInterface
+    , public MatterLeast::PluginApi::WindowVisibilityAccessor
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID MATTERLEAST_PLUGIN_IID FILE "SeasonalSnowPlugin.json")
     Q_INTERFACES(MatterLeast::PluginApi::PluginInterface)
     Q_INTERFACES(MatterLeast::PluginApi::MainWindowOverlayInterface)
     Q_INTERFACES(MatterLeast::PluginApi::PluginSettingsInterface)
+    Q_INTERFACES(MatterLeast::PluginApi::WindowVisibilityAccessor)
 
 public:
+    void setWindowVisibilityAccessingHost(WindowVisibilityAccessingHost* host) override
+    {
+        _visibilityHost = host;
+    }
+
     QList<QVariantHash> settingDescriptors() const override
     {
         return {
@@ -311,6 +518,16 @@ public:
                 {QStringLiteral("maximum"), 250},
                 {QStringLiteral("step"), 25},
                 {QStringLiteral("suffix"), QStringLiteral("%")}
+            },
+            {
+                {QStringLiteral("key"), QStringLiteral("framesPerSecond")},
+                {QStringLiteral("title"), tr("Frame rate")},
+                {QStringLiteral("type"), QStringLiteral("integer")},
+                {QStringLiteral("default"), DefaultFramesPerSecond},
+                {QStringLiteral("minimum"), MinimumFramesPerSecond},
+                {QStringLiteral("maximum"), MaximumFramesPerSecond},
+                {QStringLiteral("step"), 5},
+                {QStringLiteral("suffix"), QStringLiteral(" FPS")}
             }
         };
     }
@@ -320,18 +537,23 @@ public:
         if (value.userType() != QMetaType::Int) {
             return false;
         }
-        const int percent = value.toInt();
+        const int setting = value.toInt();
         if (key == QLatin1String("sizePercent")) {
-            if (percent < 50 || percent > 300) return false;
-            _sizePercent = percent;
+            if (setting < 50 || setting > 300) return false;
+            _sizePercent = setting;
         } else if (key == QLatin1String("intensityPercent")) {
-            if (percent < 25 || percent > 250) return false;
-            _intensityPercent = percent;
+            if (setting < 25 || setting > 250) return false;
+            _intensityPercent = setting;
+        } else if (key == QLatin1String("framesPerSecond")) {
+            if (setting < MinimumFramesPerSecond || setting > MaximumFramesPerSecond)
+                return false;
+            _framesPerSecond = setting;
         } else {
             return false;
         }
         for (const auto& overlay : _overlays) {
-            if (overlay) overlay->applySettings(_sizePercent, _intensityPercent);
+            if (overlay)
+                overlay->applySettings(_sizePercent, _intensityPercent, _framesPerSecond);
         }
         return true;
     }
@@ -359,7 +581,7 @@ public:
         }
         if (_overlays.value(window)) return;
         _overlays.insert(window,
-            new SnowOverlay(window, _sizePercent, _intensityPercent));
+            new SnowOverlay(window, _sizePercent, _intensityPercent, _framesPerSecond, _visibilityHost));
         connect(window, &QObject::destroyed, this, [this, window] {
             _overlays.remove(window);
         });
@@ -367,8 +589,10 @@ public:
 
 private:
     QHash<QWidget*, QPointer<SnowOverlay>> _overlays;
+    WindowVisibilityAccessingHost* _visibilityHost = nullptr;
     int _sizePercent = MatterLeast::SeasonalSnow::DefaultSizePercent;
     int _intensityPercent = MatterLeast::SeasonalSnow::DefaultIntensityPercent;
+    int _framesPerSecond = DefaultFramesPerSecond;
     bool _enabled = false;
 };
 

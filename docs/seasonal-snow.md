@@ -20,28 +20,30 @@ temporary process-local test override, not a persistent setting.
 
 ## Presentation
 
-The overlay is a transparent `QWidget` child of the main window. It
-covers the window client area, including sidebars and current chat panes,
-but not separate native popups or detached thread windows.
+The overlay covers the main window client area, including sidebars and current
+chat panes. Separate native popups and detached thread windows have their own
+surfaces.
 
-- `WA_TransparentForMouseEvents` makes the entire layer click-through.
+- The layer is click-through. The QWidget renderer uses
+  `WA_TransparentForMouseEvents` and the Wayland surface sets
+  `WindowTransparentForInput` and `WindowDoesNotAcceptFocus`.
 - Sparse flakes (6–22 at 100% intensity, depending on window area) move at
   slightly different speeds (18–34 logical pixels/second) and rotate slowly
   (8–22 degrees/second). The plugin exposes live **Intensity** (25–250%),
   scaling the population with a safety cap.
 - **Snowflake size** defaults to 150% of the original 3–6.5 logical-pixel
-  radius (resulting radii 4.5–9.75). Users can choose 50–300%. Existing
+  radius (resulting radii 4.5–9.75). The three base radii are 3, 4.75 and 6.5.
+  Users can choose 50–300%. Existing
   flakes resize immediately without restarting or respawning.
 - Small translucent flakes and slight sideways oscillation minimize
   interference with chat text. Colors follow the current palette.
 - Animation pauses whenever the main window is minimized or hidden,
   and the overlay tracks window resizing.
-- Disabling/unloading the plugin deletes the overlay and removes its
-  parent event filter before the shared library is unloaded.
+- Disabling or unloading the plugin destroys both the overlay and its native
+  surface, and removes the parent event filter before the library unloads.
 
-Only `MainWindowOverlayInterface` has been added to the public plugin
-SDK. The host provides a `QWidget*` for the main window; the extension
-owns its visuals, timer and cleanup.
+Through `MainWindowOverlayInterface` the host provides a `QWidget*` for the main
+window. The plugin owns its visuals, timer and cleanup.
 
 ## Distribution
 
@@ -49,11 +51,92 @@ The desktop build generates `matterleast-seasonal-snow` as a native
 plugin and installs it into `<application directory>/plugins`, one of
 the existing PluginManager discovery locations. Like other native
 plugins, it can be turned off or back on under **Settings → Plugins**.
-Its settings extension provides snowflake size (default 150%) and intensity
-(default 100%) controls. Values are persisted by the host, restored on
-re-enable and updated immediately, including outside the active season.
+Its settings extension provides snowflake size (default 150%), intensity
+(default 100%) and a frame rate of 15–30 FPS (default 15). Values are persisted
+by the host, restored on re-enable and updated immediately, including outside
+the active season.
 No snow effect is produced on startup outside the season unless preview
 mode is explicitly enabled.
 
 The `seasonal-snow-test` tests date boundaries, daily scheduling, a
 live plugin instance, click-through behavior, resizing and unload.
+
+## Animation cost and sprite cache
+
+The six identical arms have a 60-degree rotational period. Each overlay lazily
+rasterizes at most 3 sizes × 60 one-degree frames (180 pixmaps), keyed by the
+current size setting, device pixel ratio and light/dark frost color. A change
+replaces the old cache; leaving the season releases it. Cached sprites are
+painted at their final device resolution without per-frame rotation or scaling.
+Two physical pixels of padding beyond the stroked radius keep an alpha border
+around the antialiased sprite.
+
+A precise timer drives both renderers at the selected frame rate. Changing the
+rate updates the timer interval and starts a fresh diagnostic sample. The elapsed
+animation clock and sprite positions carry over. Each frame clips the old and
+new bounds of changed sprites to the viewport. Paint visits only sprites
+intersecting this region. Resizing or changing theme, scale, snowflake size or
+intensity can repaint the entire overlay.
+
+On Wayland with Qt 6.8 or newer, a child `QWindow` has an independent alpha
+backing store. The plugin clears and redraws only the affected area of that
+store, so a snow frame leaves the main window's backing store and widgets
+idle. The subsurface needs its own window-sized shared-memory buffers. The
+plugin releases the surface on hide or minimize and recreates it on restore or
+native parent replacement. The QWidget renderer serves other platforms and
+older Qt Wayland versions. It uses Qt's normal background propagation to
+restore pixels at the old positions. [Qt Wayland input-region implementation](https://github.com/qt/qtwayland/blob/v6.8.3/src/client/qwaylandwindow.cpp#L433-L455)
+
+The optional [window visibility accessor](plugins.md#window-visibility-host)
+stops the frame timer on Hidden or Occluded, keeps sprites and positions, and
+restarts the elapsed clock on Visible or Unknown. Without the accessor, the
+main widget's hide and minimize events still stop the timer.
+
+## Measuring animation cost
+
+Set `MATTERLEAST_SNOW_VISIBILITY=0` for a comparison without the visibility
+subscription. Set `QT_LOGGING_RULES=matterleast.seasonal.snow.perf.debug=true`
+to log animation ticks per second, flake count, requested dirty area and DPR
+every five seconds. Measure submitted buffer commits separately from animation
+ticks. For an A/B run, keep the window size, theme, content and intensity the
+same, and allow the sprite cache to warm up before sampling.
+
+### KDE Wayland comparison
+
+The synthetic comparison used Qt 6.10.2 on Kubuntu 26.04, with a 2304 × 1008
+window containing a channel tree and rich-text rows, 22 flakes, DPR 1 and a
+target frame rate of 30 FPS.
+CPU is given as a percentage of one logical CPU. Samples used `perf stat`
+with `task-clock` after a 3.2 s warm-up. The frame rate comes from counting
+buffer commits in a separate `WAYLAND_DEBUG=client` run.
+
+| Revision | Client CPU | Buffer commits/s |
+| --- | ---: | ---: |
+| First sprite cache (`0aea00db`) | 11.7% | 30.3 |
+| Frame pacing experiment (`b1526953`) | 10–12% | 29.4 |
+| Dedicated snow surface | 3.1% | 30.3 |
+
+A `perf record` call graph on the shared QWidget store showed
+`QWidgetPrivate::drawWidget`, `QLabel::paintEvent`, `QTreeView::paintEvent`
+and `QTextEngine::shapeText`. The client used about 11.5% CPU with the chat
+on Wayland, 7.9% with the chat offscreen, and 3.3% with a flat Wayland
+window. In the chat profile, `QBackingStore::beginPaint` and
+`QBackingStore::flush` accounted for roughly 3.5% and 1.5% of client
+samples, respectively. Qt reused shared-memory buffers and sent
+`damage_buffer` rectangles with each commit. The native renderer sent
+about 0.38% of the window area as damage per frame and produced zero
+main-window commits during the sampled animation.
+[Qt 6.10.2 Wayland backing store](https://github.com/qt/qtbase/blob/v6.10.2/src/plugins/platforms/wayland/qwaylandshmbackingstore.cpp#L169-L196)
+
+In the same scenario, whole-process KWin CPU was about 13.3% with the
+first sprite cache and 16.5% with the snow surface, measured from
+`/proc`. The client's peak RSS was about 20 MiB higher. The separate
+surface therefore trades some compositor time and memory for less
+client CPU. The minimized sample stayed below 0.01% client CPU.
+
+### Tests
+
+The plugin test checks sprite reuse, unclipped pixels, DPR, live frame rate
+changes, sparse QWidget painting, pause and unload. Running the overlay
+lifecycle test on a Wayland session with Qt 6.8 or newer also checks the native
+surface's alpha format, input flags, geometry and destruction on hide and unload.
