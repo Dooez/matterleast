@@ -198,3 +198,10 @@
 
 - [x] Derive a shared row height from the largest decoration (DM avatar including presence badge clearance), action icons and normal/bold font metrics. Preserve hidden team rows, Activity divider and drag geometry. Extend the existing sidebar delegate regression test for normal and enlarged fonts, DM avatars, presence and unread states.
 - [ ] Verify CI and desktop rendering.
+
+## Corporate push delivery (#588)
+
+- [x] Record agreed deployment architecture and acceptance gates in [corporate push plan](docs/android/corporate-push.md); reuse configured lab and retain legacy FCM path.
+- [ ] P0: validate runtime Firebase initialization, cold delivery and supported multi-project behavior; probe Mattermost/Calls hook eligibility/order without delivery side effects.
+- [ ] P1–P2: implement server-owned direct FCM plugin and compatible client registration/verification only after feasibility gates; keep official push and Firebase-free builds independent.
+- [ ] P3–P4: physical-device acceptance and administrator/store documentation; evaluate UnifiedPush separately. No public relay or shared server credentials.
