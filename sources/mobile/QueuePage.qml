@@ -18,6 +18,7 @@ ColumnLayout {
         spacing: 4
         ToolButton {
             objectName: "markActivityReadButton"
+            background: null
             width: 44
             height: activityToolbar.height
             enabled: page.controller.unreadQueueCount > 0 && !page.controller.activityMarkReadBusy
@@ -69,8 +70,8 @@ ColumnLayout {
         id: queueView
         objectName: "mobileQueueList"
         // Match the conversation tree's touch scrolling.
-        maximumFlickVelocity: 6000
-        flickDeceleration: 1500
+        maximumFlickVelocity: MobileTheme.maximumFlickVelocity
+        flickDeceleration: MobileTheme.flickDeceleration
         flickableDirection: Flickable.VerticalFlick
         Layout.fillWidth: true
         Layout.fillHeight: true
