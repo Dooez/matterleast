@@ -2,9 +2,25 @@
 
 # MatterLeast
 
-MatterLeast is a native Mattermost desktop client built with Qt.
+MatterLeast is a native Mattermost client for desktop and Android, built with Qt.
 
 This repository is a maintained fork of [turok-m-a/mattermost-qt](https://github.com/turok-m-a/mattermost-qt), originally created by nuclear868. The application, executable and package are named `matterleast`. The Debian package explicitly conflicts with the old `mattermost-qt` package.
+
+## Screenshots
+
+### Desktop
+
+<p align="center">
+  <img src="docs/screenshots/desktop.png" alt="MatterLeast desktop with channels, message bubbles and an open thread" width="100%">
+</p>
+
+### Android
+
+<p align="center">
+  <img src="docs/screenshots/android-channels.png" alt="Android channel list" width="30%">
+  <img src="docs/screenshots/android-chat.png" alt="Android conversation with image attachments" width="30%">
+  <img src="docs/screenshots/android-activity.png" alt="Android Activity view" width="30%">
+</p>
 
 ## Motivation
 
