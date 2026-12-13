@@ -193,3 +193,8 @@
 - [x] Require standard and operator extra-CA ARM64 APKs in stable release packaging; keep regular CI/nightly unchanged and use variant-specific concurrency.
 - [x] Backfill only missing variants from an existing tag without replacing assets; verify uploaded digest and size.
 - [ ] Verify CI, signed extra-CA APK and publication for v3.1; verify normal stable release integration.
+
+## Desktop sidebar row height
+
+- [x] Derive a shared row height from the largest decoration (DM avatar including presence badge clearance), action icons and normal/bold font metrics. Preserve hidden team rows, Activity divider and drag geometry. Extend the existing sidebar delegate regression test for normal and enlarged fonts, DM avatars, presence and unread states.
+- [ ] Verify CI and desktop rendering.
