@@ -60,6 +60,13 @@ git -C "$work/qite-checkout" archive --format=tar --prefix=qite/ "$qite" | gzip 
 test ! -e "$src/qite"
 tar -xzf "$work/$qite_orig" -C "$src"
 cp -a "$recipe" "$src/debian"
+# The recipe is current, but the immutable published source may predate
+# translation support. Match the source capability, not the recipe revision.
+if [[ -f "$src/cmake/MatterLeastTranslations.cmake" ]]; then
+  if [[ "$major" == 5 ]]; then qt_build+=', qttools5-dev'; else qt_build+=', qt6-tools-dev'; fi
+else
+  sed -i '\|^usr/share/locale/\*/LC_MESSAGES/matterleast\.qm$|d' "$src/debian/matterleast.install"
+fi
 sed -i -e "s/@QT_BUILD@/$qt_build/" -e "s/@QT_RUNTIME@/$qt_runtime/" -e "s/@QT_RECOMMENDS@/$qt_recommends/" -e "s/@QT_SDK@/$sdk/" "$src/debian/control"
 sed -i -e "s/@QT6@/$qt6/" -e "s/@QT_MAJOR@/$major/" "$src/debian/rules"
 chmod +x "$src/debian/rules"
