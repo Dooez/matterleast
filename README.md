@@ -30,6 +30,7 @@ The official Mattermost desktop client is based on Electron and embeds the web a
 
 - Channels, direct messages and group messages.
 - Sending, receiving, editing and deleting messages.
+- Voice and video calls on desktop and Android through Mattermost Calls.
 - Threads in separate windows, including follow/unfollow support and restoration of the previous reading position.
 - File attachments, image previews and opening/downloading non-image attachments.
 - Emoji and reactions, including adding a reaction by clicking an existing reaction chip.
@@ -45,7 +46,7 @@ The official Mattermost desktop client is based on Electron and embeds the web a
 - Sparse/windowed channel and thread histories. Long conversations keep only a bounded number of materialized message widgets while older/newer regions are loaded on demand.
 - Viewport anchoring and sticky-bottom behavior designed to keep the reading position stable while history, images and message layouts change.
 
-The client is under active development and does not yet provide complete Mattermost feature parity. Voice/video calls and some less common server/plugin features are not implemented.
+The client is under active development and does not yet provide complete Mattermost feature parity. Sharing your screen during a call and some less common server/plugin features are not yet supported.
 
 ## Platforms and CI
 
