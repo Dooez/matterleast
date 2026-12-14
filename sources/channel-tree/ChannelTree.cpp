@@ -32,10 +32,14 @@
 #include <algorithm>
 #include <QAction>
 #include <QApplication>
+#include <QBuffer>
 #include <QCursor>
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QHeaderView>
+#include <QHelpEvent>
+#include <QLocale>
+#include <QToolTip>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -817,6 +821,73 @@ SidebarTreeNode* ChannelTree::createChannelItem(const QString& accountId, Sideba
     if (item)
         decorateChannelItem(*item, channel);
     return item;
+}
+
+QString ChannelTree::customStatusToolTip(const QModelIndex& index) const
+{
+    // The semantic row roles identify the user even when its emoji is not
+    // yet resolved or does not fit. Never route through the selected server.
+    const auto accountId = index.data(ItemAccountIdRole).toString();
+    const auto userId = index.data(SidebarItem::UserIdRole).toString();
+    const auto* account = accountId.isEmpty() ? nullptr : accountForId(accountId);
+    const auto* user = account && !userId.isEmpty()
+        ? account->storage()->getUserById(userId) : nullptr;
+    if (!user || UserCustomStatus::isExpired(*user))
+        return {};
+
+    const auto name = UserCustomStatus::name(*user);
+    const auto text = UserCustomStatus::text(*user).trimmed();
+    if (name.isEmpty() && text.isEmpty())
+        return {};
+
+    // Qt tooltips recognize rich text. Escape all server-provided content.
+    // Embed only the already-materialized, account-scoped sidebar pixmap.
+    // Never resolve an unknown emoji or load an arbitrary image on hover.
+    QString content;
+    if (!name.isEmpty()) {
+        if (index.data(SidebarItem::CustomStatusNameRole).toString() == name) {
+            const auto pixmap = index.data(SidebarItem::CustomStatusEmojiRole).value<QPixmap>();
+            QByteArray png;
+            QBuffer buffer(&png);
+            if (!pixmap.isNull() && buffer.open(QIODevice::WriteOnly) && pixmap.save(&buffer, "PNG")) {
+                content = QStringLiteral("<img src=\"data:image/png;base64,%1\" width=\"24\" height=\"24\">")
+                    .arg(QString::fromLatin1(png.toBase64()));
+            }
+        }
+        if (content.isEmpty())
+            content = QStringLiteral(":") + name.toHtmlEscaped() + QLatin1Char(':');
+    }
+    if (!text.isEmpty()) {
+        if (!content.isEmpty())
+            content += QStringLiteral("<br>");
+        auto escaped = text.toHtmlEscaped();
+        escaped.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
+        content += escaped;
+    }
+    const auto& expiresAt = user->props.customStatus.expiresAt;
+    if (!expiresAt.isEmpty() && !expiresAt.startsWith(QStringLiteral("0001-01-01"))) {
+        const auto deadline = QDateTime::fromString(expiresAt, Qt::ISODate);
+        if (deadline.isValid()) {
+            const auto local = QLocale().toString(deadline.toLocalTime(), QLocale::ShortFormat);
+            content += QStringLiteral("<br>") + tr("Until %1").arg(local).toHtmlEscaped();
+        }
+    }
+    return QStringLiteral("<p>%1</p>").arg(content);
+}
+
+bool ChannelTree::viewportEvent(QEvent* event)
+{
+    if (event->type() == QEvent::ToolTip && !sidebarDragActive) {
+        const auto* help = static_cast<QHelpEvent*>(event);
+        const auto index = indexAt(help->pos());
+        const auto tip = customStatusToolTip(index);
+        if (!tip.isEmpty()) {
+            QToolTip::showText(help->globalPos(), tip, viewport(), visualRect(index));
+            event->accept();
+            return true;
+        }
+    }
+    return SidebarTreeView::viewportEvent(event);
 }
 
 void ChannelTree::decorateChannelItem(SidebarTreeNode& row, BackendChannel& channel)

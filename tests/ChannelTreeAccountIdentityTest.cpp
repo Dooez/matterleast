@@ -5,6 +5,9 @@
 #include "channel-tree/ChannelIcons.h"
 #include <QApplication>
 #include <QImage>
+#include <QHelpEvent>
+#include <QLocale>
+#include <QToolTip>
 #include <QScopeGuard>
 #include "channel-tree/ChannelItemDelegate.h"
 #include "backend/Backend.h"
@@ -43,6 +46,81 @@ class ChannelTreeAccountIdentityTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void customStatusTooltipUsesLiveAccountScopedProfile()
+    {
+        AccountManager manager;
+        auto& first = AccountTestSession::createAccount(manager, QStringLiteral("a"));
+        auto& second = AccountTestSession::createAccount(manager, QStringLiteral("b"));
+        auto firstSession = AccountTestSession::create(first);
+        auto secondSession = AccountTestSession::create(second);
+        ChannelTree tree;
+        QVERIFY(tree.registerAccount(first));
+        QVERIFY(tree.registerAccount(second));
+        auto* peerA = first.storage()->addUser({{"id", "peer"}, {"username", "peer"}});
+        auto* peerB = second.storage()->addUser({{"id", "peer"}, {"username", "peer"}});
+        QVERIFY(peerA && peerB);
+        const auto deadline = QDateTime::currentDateTimeUtc().addDays(1);
+        peerA->props.customStatus.emoji = QStringLiteral(":coffee:");
+        peerA->props.customStatus.text = QStringLiteral("Status <b>A</b> & more");
+        peerA->props.customStatus.expiresAt = deadline.toString(Qt::ISODate);
+        peerB->props.customStatus.text = QStringLiteral("Status B");
+        peerB->props.customStatus.expiresAt = QStringLiteral("0001-01-01T00:00:00Z");
+        const auto makeRow = [&](const QString& account) {
+            auto* row = tree.appendNode();
+            row->setText(QStringLiteral("User"));
+            row->setData(SidebarItem::KindRole, int(SidebarItem::Channel));
+            row->setData(SidebarItem::IdRole, QStringLiteral("same-dm"));
+            row->setData(SidebarItem::AccountIdRole, account);
+            row->setData(SidebarItem::UserIdRole, QStringLiteral("peer"));
+            return tree.indexFromItem(row);
+        };
+        const QPersistentModelIndex a(makeRow(QStringLiteral("a")));
+        const QPersistentModelIndex b(makeRow(QStringLiteral("b")));
+        const auto expectedA = tree.customStatusToolTip(a);
+        QVERIFY(expectedA.contains(QStringLiteral(":coffee:")));
+        QVERIFY(expectedA.contains(QStringLiteral("Status &lt;b&gt;A&lt;/b&gt; &amp; more")));
+        QVERIFY(expectedA.contains(QLocale().toString(
+            QDateTime::fromString(peerA->props.customStatus.expiresAt, Qt::ISODate).toLocalTime(),
+            QLocale::ShortFormat).toHtmlEscaped()));
+        QCOMPARE(tree.customStatusToolTip(b), QStringLiteral("<p>Status B</p>"));
+
+        // A resolved emoji is embedded from the owning row, not fetched.
+        auto* rowA = tree.itemFromIndex(a);
+        QVERIFY(rowA);
+        QPixmap emoji(18, 18);
+        emoji.fill(Qt::green);
+        rowA->setData(SidebarItem::CustomStatusNameRole, QStringLiteral("coffee"));
+        rowA->setData(SidebarItem::CustomStatusEmojiRole, emoji);
+        const auto imageTip = tree.customStatusToolTip(a);
+        QVERIFY(imageTip.contains(QStringLiteral("data:image/png;base64,")));
+        QVERIFY(imageTip.contains(QStringLiteral("Status &lt;b&gt;A&lt;/b&gt; &amp; more")));
+        QVERIFY(!tree.customStatusToolTip(b).contains(QStringLiteral("data:image")));
+        rowA->setData(SidebarItem::CustomStatusEmojiRole, QVariant());
+
+        tree.resize(400, 200);
+        tree.show();
+        QCoreApplication::processEvents();
+        const auto rect = tree.visualRect(a);
+        QVERIFY(rect.isValid());
+        const auto pos = QPoint(rect.left() + 8, rect.center().y());
+        QHelpEvent event(QEvent::ToolTip, pos, tree.viewport()->mapToGlobal(pos));
+        QApplication::sendEvent(tree.viewport(), &event);
+        QCOMPARE(QToolTip::text(), expectedA);
+        QToolTip::hideText();
+
+        // Expiry and clear are evaluated on hover even if no new status event
+        // has been received. Other occurrences/accounts stay independent.
+        peerA->props.customStatus.expiresAt = deadline.addDays(-2).toString(Qt::ISODate);
+        QVERIFY(tree.customStatusToolTip(a).isEmpty());
+        QCOMPARE(tree.customStatusToolTip(b), QStringLiteral("<p>Status B</p>"));
+        peerA->props.customStatus.expiresAt.clear();
+        peerA->props.customStatus.text.clear();
+        QCOMPARE(tree.customStatusToolTip(a), QStringLiteral("<p>:coffee:</p>"));
+        peerA->props.customStatus.emoji.clear();
+        QVERIFY(tree.customStatusToolTip(a).isEmpty());
+        QVERIFY(tree.customStatusToolTip(QModelIndex()).isEmpty());
+    }
+
     void draftCountUpdatesEveryTeamOfTheOwningAccount()
     {
         AccountManager manager;
