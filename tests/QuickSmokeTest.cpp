@@ -28,6 +28,7 @@
 #include <QImage>
 #include <QThread>
 #include "backend/AccountManager.h"
+#include "backend/emoji/EmojiRegistry.h"
 #include "backend/ConversationsManager.h"
 #include "backend/SidebarTeamState.h"
 #include "backend/Backend.h"
@@ -189,6 +190,51 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
         || emojiFormat(pixelJumbo.value("html").toString()).font().pixelSize() != 64) {
         qWarning("Emoji smoke: jumbo formatting, shortcode, font units or non-jumbo contexts");
         return 1;
+    }
+    // Same shortcode on two servers must resolve to their own image. The
+    // first projection requests an unknown emoji; a later projection uses the
+    // newly registered image, never an arbitrary Markdown image URL.
+    {
+        QTemporaryDir emojiFiles;
+        if (!emojiFiles.isValid()) return 1;
+        const QString a = emojiFiles.filePath(QStringLiteral("a.png"));
+        const QString b = emojiFiles.filePath(QStringLiteral("b.png"));
+        QImage image(8, 8, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        if (!image.save(a)) return 1;
+        image.fill(Qt::blue);
+        if (!image.save(b)) return 1;
+        Mattermost::EmojiRegistry first, second;
+        const QString name = QStringLiteral("smoke_custom");
+        bool requested = false;
+        QObject::connect(&first, &Mattermost::EmojiRegistry::customEmojiRequested,
+            &first, [&](const QString& requestedName) { requested |= requestedName == name; });
+        const auto project = [&](Mattermost::EmojiRegistry& registry, const QString& text) {
+            return markdown.project(text, {}, pointFont, QColor(Qt::white), QColor(Qt::cyan),
+                {}, {}, &registry).value("html").toString();
+        };
+        const QString shortcode = QStringLiteral(":smoke_custom:");
+        if (!project(first, shortcode).contains(shortcode) || !requested) return 1;
+        first.addCustomEmoji(name, a);
+        second.addCustomEmoji(name, b);
+        const QString aUrl = QUrl::fromLocalFile(a).toString(QUrl::FullyEncoded);
+        const QString bUrl = QUrl::fromLocalFile(b).toString(QUrl::FullyEncoded);
+        const auto firstHtml = project(first, shortcode + QStringLiteral(" `") + shortcode
+            + QStringLiteral("` ![Untrusted](") + aUrl + QLatin1Char(')'));
+        const auto secondHtml = project(second, shortcode);
+        if (firstHtml.count(QStringLiteral("<img")) != 1 || !firstHtml.contains(aUrl)
+            || !firstHtml.contains(shortcode) || !firstHtml.contains(QStringLiteral("Untrusted"))
+            || secondHtml.count(QStringLiteral("<img")) != 1 || !secondHtml.contains(bUrl)
+            || secondHtml.contains(aUrl)) {
+            qWarning("Custom emoji smoke: account scope or Markdown image authorization");
+            return 1;
+        }
+        const auto split = markdown.project(shortcode + QStringLiteral("\n![File](/api/v4/files/a)"),
+            QVariantList{QVariantMap{{"id", "a"}}}, pointFont, QColor(Qt::white), QColor(Qt::cyan),
+            {}, {}, &first).value("parts").toList();
+        if (split.size() < 2 || !split.first().toMap().value("html").toString().contains(aUrl)
+            || split.last().toMap().value("mediaIndex").toInt() != 0)
+            return 1;
     }
     const auto tagHtml = markdown.render(QStringLiteral("#testing `#code`"),
         app.font(), QColor(Qt::white), QColor(Qt::cyan));
@@ -718,6 +764,44 @@ ListModel {
             if (!smokeBubble || smokeBubble->property("implicitHeight").toReal() <= 36) {
                 app.exit(1);
                 return;
+            }
+            // Exercise the actual QML dependency on the active registry:
+            // the existing delegate must update without being recreated or
+            // changing its message when the asynchronous image arrives.
+            {
+                QTemporaryDir emojiDir;
+                const QString path = emojiDir.filePath(QStringLiteral("late.png"));
+                QImage image(8, 8, QImage::Format_ARGB32);
+                image.fill(Qt::green);
+                auto* owner = runtime.accounts().account(QStringLiteral("b"));
+                QQmlComponent emojiComponent(&engine);
+                emojiComponent.loadFromModule(QStringLiteral("MatterLeast.Mobile"),
+                                               QStringLiteral("MessageBubble"));
+                const QString shortcode = QStringLiteral(":smoke_late_image:");
+                std::unique_ptr<QObject> emojiBubble(emojiComponent.createWithInitialProperties({
+                    {"width", 320}, {"outgoing", false}, {"message", shortcode},
+                    {"emojiController", QVariant::fromValue(static_cast<QObject*>(&controller))}
+                }));
+                const auto html = [&]() {
+                    const auto value = emojiBubble->property("markdownProjection");
+                    return (value.canConvert<QJSValue>()
+                        ? value.value<QJSValue>().toVariant().toMap() : value.toMap())
+                        .value("html").toString();
+                };
+                if (!emojiDir.isValid() || !image.save(path) || !owner || !emojiBubble
+                    || !html().contains(shortcode)) {
+                    qWarning("Custom emoji smoke: initial QML projection");
+                    app.exit(1);
+                    return;
+                }
+                owner->emojiRegistry().addCustomEmoji(QStringLiteral("smoke_late_image"), path);
+                if (!waitFor([&] {
+                    return html().contains(QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded));
+                })) {
+                    qWarning("Custom emoji smoke: QML did not refresh after registry notification");
+                    app.exit(1);
+                    return;
+                }
             }
             // Exercise the shared setting through the real form and existing
             // delegate; only the avatar-side corner and placement may change.
