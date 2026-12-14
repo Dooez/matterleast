@@ -57,6 +57,17 @@ class PruningTests(unittest.TestCase):
         plan = PRUNE.plan_cleanup(data, pointer(), [], NOW)
         self.assertEqual(plan["asset_ids"], [100, 101, 300, 301])
 
+    def test_prunes_calls_debs_with_their_build(self):
+        data = release()
+        for offset, suffix in enumerate(("ubuntu-24.04", "ubuntu-26.04", "debian-13")):
+            data["assets"] += [
+                {"id": 400 + offset * 10 + i,
+                 "name": f"matterleast-1.9-{build}-{suffix}-amd64-calls-gstreamer.deb"}
+                for i, build in enumerate(IDS)
+            ]
+        plan = PRUNE.plan_cleanup(data, pointer(), [], NOW)
+        self.assertEqual(plan["asset_ids"], [100, 101, 400, 401, 410, 411, 420, 421])
+
     def test_keep_older_current_build(self):
         plan = PRUNE.plan_cleanup(release(), pointer(IDS[0]), [], NOW)
         self.assertNotIn(100, plan["asset_ids"])

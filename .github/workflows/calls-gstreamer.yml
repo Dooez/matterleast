@@ -19,6 +19,8 @@ on:
       - 'plugins/CMakeLists.txt'
       - 'CMakeLists.txt'
       - '.github/workflows/calls-gstreamer.yml'
+      - 'scripts/check-calls-deb.sh'
+      - '.github/workflows/packages.yml'
   workflow_dispatch:
 
 permissions:
@@ -146,6 +148,7 @@ jobs:
           test -n "$sdk"
           bash scripts/check-plugin-sdk-package.sh deb "$sdk" build --manifest-only
           bash scripts/check-linux-package-layout.sh deb "$runtime" build
+          bash scripts/check-calls-deb.sh "$runtime" "$calls" build
           version=$(dpkg-deb -f "$runtime" Version)
           test "$(dpkg-deb -f "$calls" Version)" = "$version"
           core_depends=$(dpkg-deb -f "$runtime" Depends)
