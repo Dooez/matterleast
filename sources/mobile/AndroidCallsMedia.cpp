@@ -4,6 +4,7 @@
 #include "calls/CallsMediaMap.h"
 
 #include <QGuiApplication>
+#include <QDebug>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QJsonArray>
@@ -182,6 +183,13 @@ public:
             if (encoded.size() > 87400) return;
             const auto mapping = decodeRtcdVideoMediaMap(QByteArray::fromBase64(encoded));
             if (!mapping.isEmpty() && cb_.mediaMap) cb_.mediaMap(mapping);
+        } else if (type == QLatin1String("screenReceiveStats")) {
+            // Low-rate counters only, no SDP, JPEG content or user identity.
+            const auto stats = value.toObject();
+            qInfo().noquote() << "MatterLeast Calls screen receive:"
+                              << QJsonDocument(stats).toJson(QJsonDocument::Compact)
+                              << "Qt accepted:" << receivedScreenFrames_
+                              << "Qt rejected:" << rejectedScreenFrames_;
         } else if (type == QLatin1String("videoFrame")) {
             if (!cb_.videoFrame) return;
             const auto object = value.toObject();
@@ -194,8 +202,13 @@ public:
             }
             if (!videoFramesEnabled()) return;
             const auto image = QImage::fromData(QByteArray::fromBase64(encoded), "JPEG");
-            if (!image.isNull() && image.width() <= 1280 && image.height() <= 1280)
+            const bool screen = object.value(QStringLiteral("screen")).toBool();
+            if (!image.isNull() && image.width() <= 1280 && image.height() <= 1280) {
+                if (screen) ++receivedScreenFrames_;
                 cb_.videoFrame(mid, image);
+            } else if (screen) {
+                ++rejectedScreenFrames_;
+            }
         } else if (type == QLatin1String("hangup")) {
             if (cb_.hangup) cb_.hangup();
         } else if (type == QLatin1String("error")) {
@@ -256,6 +269,8 @@ private:
     QTimer deadline_;
     bool active_ = false;
     bool connected_ = false;
+    quint64 receivedScreenFrames_ = 0;
+    quint64 rejectedScreenFrames_ = 0;
 };
 
 void nativeEvent(JNIEnv*, jclass, jstring tokenValue, jstring eventValue)

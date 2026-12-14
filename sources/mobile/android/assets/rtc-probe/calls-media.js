@@ -14,6 +14,50 @@ function createCallsPeer(iceServers = [], silentPlayback = false, notify = null,
     // zero-copy renderer. Do not copy frames while the Activity is hidden.
     const canvas = document.createElement("canvas");
     let videoFrames = true, videoTimer = null, videoIndex = 0;
+    const maxFramePayload = 350000;
+    function encodeVideoFrame(video, maxExtent) {
+        // Detailed desktop content can exceed the JNI payload limit at
+        // quality 0.7 even though camera frames fit. Reduce JPEG quality,
+        // then dimensions, without changing the negotiated RTP resolution.
+        const scale = Math.min(1, maxExtent / Math.max(video.videoWidth, video.videoHeight));
+        let width = Math.max(1, Math.round(video.videoWidth * scale));
+        let height = Math.max(1, Math.round(video.videoHeight * scale));
+        for (let attempt = 0; attempt < 3; ++attempt) {
+            if (canvas.width !== width || canvas.height !== height) {
+                canvas.width = width;
+                canvas.height = height;
+            }
+            const context = canvas.getContext("2d");
+            if (!context) return "";
+            context.drawImage(video, 0, 0, width, height);
+            for (const quality of [0.7, 0.45]) {
+                const encoded = canvas.toDataURL("image/jpeg", quality).split(",")[1];
+                if (encoded && encoded.length <= maxFramePayload) return encoded;
+            }
+            width = Math.max(1, Math.round(width * 0.65));
+            height = Math.max(1, Math.round(height * 0.65));
+        }
+        return "";
+    }
+    function reportScreenReceive(entry) {
+        const now = performance.now();
+        if (entry.statsPending || now - entry.lastReport < 5000) return;
+        entry.lastReport = now;
+        entry.statsPending = true;
+        const sent = entry.sent, dropped = entry.dropped;
+        entry.receiver.getStats().then(stats => {
+            if (closed || !videos.includes(entry)) return;
+            for (const report of stats.values()) {
+                if (report.type !== "inbound-rtp" || report.kind !== "video") continue;
+                notify("screenReceiveStats", {mid: entry.transceiver.mid,
+                    packets: report.packetsReceived || 0, frames: report.framesDecoded || 0,
+                    keyframes: report.keyFramesDecoded || 0, pli: report.pliCount || 0,
+                    lost: report.packetsLost || 0, sent, dropped,
+                    ready: entry.player.readyState, time: entry.player.currentTime,
+                    paused: entry.player.paused, muted: entry.track.muted});
+            }
+        }).catch(() => {}).finally(() => { entry.statsPending = false; });
+    }
     function updateVideoTimer() {
         if (videoTimer !== null) {
             clearInterval(videoTimer);
@@ -23,23 +67,24 @@ function createCallsPeer(iceServers = [], silentPlayback = false, notify = null,
         // At most one frame per tick across all participants.
         videoTimer = setInterval(() => {
             const entry = videos[videoIndex++ % videos.length];
-            if (!entry || entry.track.muted || entry.track.readyState !== "live") return;
+            if (!entry) return;
+            const isScreen = entry.track.id.startsWith("screen_");
+            if (isScreen && entry.receiver) reportScreenReceive(entry);
+            if (entry.track.muted || entry.track.readyState !== "live") return;
             const video = entry.player;
             const mid = entry.transceiver.mid;
-            if (!mid || video.readyState < 2 || !video.videoWidth || !video.videoHeight
-                    || video.currentTime === entry.lastTime) return;
+            if (!mid || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+            const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
+            if (video.currentTime === entry.lastTime && frames === entry.lastFrames) return;
+            const encoded = encodeVideoFrame(video, isScreen ? 1280 : 640);
             entry.lastTime = video.currentTime;
-            // Screen text needs more detail than camera thumbnails; retain
-            // the existing encoded payload and sampling rate limits.
-            const maxExtent = entry.track.id.startsWith("screen_") ? 1280 : 640;
-            const scale = Math.min(1, maxExtent / Math.max(video.videoWidth, video.videoHeight));
-            canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-            canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-            const context = canvas.getContext("2d");
-            if (!context) return;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const encoded = canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
-            if (encoded && encoded.length <= 350000) notify("videoFrame", {mid, jpeg: encoded});
+            entry.lastFrames = frames;
+            if (encoded) {
+                if (isScreen) ++entry.sent;
+                notify("videoFrame", {mid, jpeg: encoded, screen: isScreen});
+            } else if (isScreen) {
+                ++entry.dropped;
+            }
         }, 100);
     }
     function clearVideo(entry) {
@@ -280,10 +325,17 @@ function createCallsPeer(iceServers = [], silentPlayback = false, notify = null,
         player.play().catch(error => {
             if (!isVideo) reportError(String(error));
         });
-        const entry = isVideo ? {player, track: e.track, transceiver: e.transceiver, lastTime: -1} : null;
+        const entry = isVideo ? {player, track: e.track, receiver: e.receiver,
+            transceiver: e.transceiver, lastTime: -1, lastFrames: -1,
+            lastReport: -5000, statsPending: false, sent: 0, dropped: 0} : null;
         if (entry) {
             videos.push(entry);
             e.track.addEventListener("mute", () => clearVideo(entry));
+            e.track.addEventListener("unmute", () => {
+                entry.lastTime = -1;
+                entry.lastFrames = -1;
+                if (player.paused) player.play().catch(() => {});
+            });
             updateVideoTimer();
         }
         e.track.addEventListener("ended", () => {

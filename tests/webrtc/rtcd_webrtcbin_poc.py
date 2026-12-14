@@ -34,6 +34,7 @@ from rtcd_signaling import (
 SINGLE_STAGE = os.environ.get("RTCD_SINGLE_STAGE", "1") == "1"
 VIDEO = CONFERENCE and os.environ.get("RTCD_VIDEO", "0") == "1"
 NATIVE_RECEIVER = VIDEO and os.environ.get("RTCD_NATIVE_RECEIVER", "0") == "1"
+SCREEN_SENDER = VIDEO and bool(os.environ.get("RTCD_WEBVIEW_PORT")) and PARTICIPANT == "bob"
 TIMEOUT_SECONDS = 150 if VIDEO else 90 if CONFERENCE else 45
 
 
@@ -58,6 +59,7 @@ class RTCDWebRTCPoC(RTCDSignaling):
         self.video_sink = None
         self.video_bin = None
         self.video_publishing = False
+        self.screen_registered = False
         self.video_stream_id = ""
         self.video_buffers = 0
         self.screen_tracks = 0
@@ -247,7 +249,8 @@ class RTCDWebRTCPoC(RTCDSignaling):
                     raise RuntimeError("desktop video offer has no MSID")
                 # RTCD processes this before the SDP, and the video pad
                 # remains gated until the conference requests publication.
-                self.send_rtc(9, {"videoStreamID": self.video_stream_id})
+                if not SCREEN_SENDER:
+                    self.send_rtc(9, {"videoStreamID": self.video_stream_id})
             self.send_rtc(2, {"type": "offer", "sdp": wire_sdp})
             self.offer_sent = True
             self.offer_count += 1
@@ -391,6 +394,12 @@ class RTCDWebRTCPoC(RTCDSignaling):
             return
         if self.pc.get_property("signaling-state") != GstWebRTC.WebRTCSignalingState.STABLE:
             return
+        # All test-owned outgoing transceivers are negotiated at startup
+        # (or in the second audio offer in SCTP-first mode). Removing an
+        # incoming screen track is an RTCD-owned renegotiation, not a reason
+        # to create another publisher offer. Mirror GstAudioEngine's policy.
+        if self.offer_sent and (not self.audio_added or self.audio_negotiated):
+            return
         # Gst streaming threads can signal negotiation-needed before the
         # audio branch has delivered its RTP caps. Never create an initial
         # SCTP-only offer in single-stage mode.
@@ -474,13 +483,16 @@ class RTCDWebRTCPoC(RTCDSignaling):
         return GLib.SOURCE_REMOVE
 
     def start_video(self):
-        ssrc = 0x49200001
+        ssrc = 0x49200002 if SCREEN_SENDER else 0x49200001
         # The native receiver must recover even when the first keyframe
         # preceded publication; do not hide a missing PLI with a 1s GOP.
         keyframe_distance = 3000 if NATIVE_RECEIVER else 15
+        size = "1280,height=720" if SCREEN_SENDER else "320,height=240"
+        if SCREEN_SENDER:
+            keyframe_distance = 30
         self.video_bin = Gst.parse_bin_from_description(
-            "videotestsrc is-live=true pattern=ball ! video/x-raw,width=320,height=240,framerate=15/1 ! "
-            "videoconvert ! vp8enc deadline=1 keyframe-max-dist=%d ! "
+            ("videotestsrc is-live=true pattern=ball ! video/x-raw,width=" + size + ",framerate=15/1 ! ")
+            + "videoconvert ! vp8enc deadline=1 keyframe-max-dist=%d ! "
             "rtpvp8pay name=pay pt=96 ssrc=%d ! "
             'capsfilter caps="application/x-rtp,media=(string)video,encoding-name=(string)VP8,'
             'clock-rate=(int)90000,payload=(int)96,ssrc=(uint)%d"'
@@ -492,7 +504,8 @@ class RTCDWebRTCPoC(RTCDSignaling):
         self.video_sink = self.pc.request_pad_simple("sink_%u")
         if self.video_sink is None:
             raise RuntimeError("no video sender pad")
-        self.video_sink.set_property("msid", "matterleast-test-video-alice")
+        self.video_sink.set_property("msid", "matterleast-test-screen-bob" if SCREEN_SENDER
+                                     else "matterleast-test-video-alice")
         if self.video_bin.get_static_pad("src").link(self.video_sink) != Gst.PadLinkReturn.OK:
             raise RuntimeError("could not link VP8 sender")
         if not self.video_bin.sync_state_with_parent():
@@ -674,7 +687,7 @@ class RTCDWebRTCPoC(RTCDSignaling):
             # Prepare both m-lines before that loop starts; the initial
             # offer waits for the audio sink's negotiated RTP caps.
             self.start_audio()
-            if VIDEO and PARTICIPANT == "alice":
+            if VIDEO and (PARTICIPANT == "alice" or SCREEN_SENDER):
                 self.start_video()
             if self.error is not None:
                 raise RuntimeError(self.error)
@@ -697,7 +710,18 @@ class RTCDWebRTCPoC(RTCDSignaling):
         if VIDEO:
             if (self.video_sink is not None and self.answer_received and self.video_stream_id
                     and (STATE_DIR / (PARTICIPANT + "-video-on")).exists()):
-                self.video_publishing = not (STATE_DIR / (PARTICIPANT + "-video-off")).exists()
+                if SCREEN_SENDER and not self.screen_registered:
+                    self.send_rtc(5, {"screenStreamID": self.video_stream_id})
+                    self.screen_registered = True
+                    # Let the test coordinator observe registration before
+                    # allowing RTP, as the production client does on echo.
+                    self.mark("screen-registered")
+                self.video_publishing = not (STATE_DIR / (PARTICIPANT + "-video-off")).exists() and (
+                    not SCREEN_SENDER or (STATE_DIR / (PARTICIPANT + "-screen-publish")).exists())
+                if SCREEN_SENDER and not self.video_publishing and (STATE_DIR / (PARTICIPANT + "-video-off")).exists():
+                    if not (STATE_DIR / (PARTICIPANT + "-screen-stopped")).exists():
+                        self.send_rtc(6, {})
+                        self.mark("screen-stopped")
                 if NATIVE_RECEIVER and not self.video_publishing:
                     self.mark("native-video-off")
             if self.video_buffers >= 10:
