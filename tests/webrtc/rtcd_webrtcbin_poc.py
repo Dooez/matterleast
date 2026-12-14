@@ -477,7 +477,7 @@ class RTCDWebRTCPoC(RTCDSignaling):
         return GLib.SOURCE_REMOVE
 
     def start_video(self):
-        ssrc = 0x49200001
+        ssrc = 0x49200002 if SCREEN_SENDER else 0x49200001
         # The native receiver must recover even when the first keyframe
         # preceded publication; do not hide a missing PLI with a 1s GOP.
         keyframe_distance = 3000 if NATIVE_RECEIVER else 15
@@ -712,6 +712,10 @@ class RTCDWebRTCPoC(RTCDSignaling):
                     self.mark("screen-registered")
                 self.video_publishing = not (STATE_DIR / (PARTICIPANT + "-video-off")).exists() and (
                     not SCREEN_SENDER or (STATE_DIR / (PARTICIPANT + "-screen-publish")).exists())
+                if SCREEN_SENDER and not self.video_publishing and (STATE_DIR / (PARTICIPANT + "-video-off")).exists():
+                    if not (STATE_DIR / (PARTICIPANT + "-screen-stopped")).exists():
+                        self.send_rtc(6, {})
+                        self.mark("screen-stopped")
                 if NATIVE_RECEIVER and not self.video_publishing:
                     self.mark("native-video-off")
             if self.video_buffers >= 10:

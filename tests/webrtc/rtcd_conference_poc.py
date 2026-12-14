@@ -213,6 +213,10 @@ def main():
                 bob.signal("screen-publish")
                 wait_for("Android received changing screen JPEGs across multiple seconds",
                          lambda: charlie.marker("screen-continuity").exists(), participants)
+                # Stop Bob's screen before the existing camera-off test:
+                # Alice's decoder buffer counter must measure Charlie alone.
+                bob.signal("video-off")
+                wait_for("Desktop screen stopped", lambda: bob.marker("screen-stopped").exists(), participants)
                 charlie.signal("video-prepare")
                 wait_for("Android captured camera without publishing",
                          lambda: charlie.marker("camera-ready").exists(), participants)
