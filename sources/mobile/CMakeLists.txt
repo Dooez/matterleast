@@ -169,6 +169,8 @@ if(ANDROID)
         <receiver android:name=\"io.github.ri0n.matterleast.FcmPushService$VerifiedCallReceiver\" android:exported=\"false\" />
     </application>" _manifest "${_manifest}")
         file(WRITE "${_android_package}/AndroidManifest.xml" "${_manifest}")
+        # QAndroidService in AndroidColdCallVerifier.cpp is a private Qt API.
+        # Keep this dependency scoped to FCM builds and the bundled Qt version.
         find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
         target_link_libraries(matterleast-mobile PRIVATE Qt6::CorePrivate)
         target_sources(matterleast-mobile PRIVATE AndroidPush.h AndroidColdCallVerifier.cpp AndroidColdCallVerifier.h)
