@@ -29,8 +29,13 @@
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QImage>
+#include <QHash>
 #include <QMetaObject>
 #include <QMouseEvent>
+#include <QRegion>
+#include <map>
+#include "qite.h"
+#include "qiteanimation.h"
 #include <QPainter>
 #include <QPolygonF>
 #include <QPalette>
@@ -162,6 +167,314 @@ QImage fittedInlineImage(QImage image, const QTextBrowser& browser)
     return image;
 }
 
+class AnimatedEmojiFrame final : public QWidget
+{
+public:
+    explicit AnimatedEmojiFrame(QWidget* parent) : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("animatedEmojiFrame"));
+        setAttribute(Qt::WA_OpaquePaintEvent);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+
+    void setFrame(const QPixmap& frame)
+    {
+        frame_ = frame;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.drawPixmap(rect(), frame_, frame_.rect());
+    }
+
+private:
+    QPixmap frame_;
+};
+
+// QITE supplies the fixed-size inline object and its paint rectangle.
+class AnimatedEmojiController final : public InteractiveTextElementController
+{
+public:
+    explicit AnimatedEmojiController(InteractiveText* interactive)
+        : InteractiveTextElementController(interactive, interactive)
+    {
+        auto* editor = itc->textEdit();
+        editor->installEventFilter(this);
+        editor->viewport()->installEventFilter(this);
+        // Let the next document paint resolve the exact inline position after
+        // reflow. In particular, elementRect() computes baseline alignment.
+        connect(itc, &InteractiveText::viewportChanged, this, &AnimatedEmojiController::removeFrameWidgets);
+        connect(editor->document()->documentLayout(), &QAbstractTextDocumentLayout::update,
+                this, &AnimatedEmojiController::removeFrameWidgets);
+        connect(editor, &QTextEdit::selectionChanged, this, [this, editor] {
+            if (editor->textCursor().hasSelection())
+                removeFrameWidgets();
+        });
+    }
+
+    ~AnimatedEmojiController() override { clear(); }
+
+    void clear()
+    {
+        releaseSubscriptions();
+        entries_.clear();
+    }
+
+    void registerMeasurement(QTextDocument& measurement)
+    {
+        measurement.documentLayout()->registerHandler(objectType, this);
+    }
+
+    void replaceImages(QTextDocument& document, const EmojiRegistry* registry)
+    {
+        clear();
+        if (!registry)
+            return;
+
+        struct Replacement {
+            int position;
+            int length;
+            QTextImageFormat image;
+            QByteArray format;
+        };
+        QVector<Replacement> replacements;
+        for (auto block = document.begin(); block.isValid(); block = block.next()) {
+            for (auto it = block.begin(); !it.atEnd(); ++it) {
+                const auto fragment = it.fragment();
+                if (!fragment.isValid() || !fragment.charFormat().isImageFormat())
+                    continue;
+                const auto image = fragment.charFormat().toImageFormat();
+                if (!image.hasProperty(MessageFormatter::RegistryEmojiSourceProperty)
+                    || !registry->isCustomEmojiPath(image.name()))
+                    continue;
+                const auto format = EmojiRaster::animationFormat(image.name());
+                if (!format.isEmpty())
+                    replacements.push_back({fragment.position(), fragment.length(), image, format});
+            }
+        }
+
+        QHash<QString, QImage> fallbacks;
+        for (const auto& replacement : replacements) {
+            const QString source = EmojiRaster::sourcePath(replacement.image.name());
+            const QSize size(qRound(replacement.image.width()), qRound(replacement.image.height()));
+            if (size.isEmpty())
+                continue;
+            const QString key = source + QLatin1Char('\n') + QString::number(size.width())
+                + QLatin1Char('x') + QString::number(size.height());
+            auto first = fallbacks.value(key);
+            if (first.isNull()) {
+                QImageReader reader(source, replacement.format);
+                const QImage decoded = reader.read();
+                if (decoded.isNull())
+                    continue;
+                first = decoded.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                fallbacks.insert(key, first);
+            }
+            // A fragment can hold several adjacent equal image objects.
+            // Share the fallback pixels within this document too.
+            for (int i = 0; i < replacement.length; ++i) {
+                const auto id = itc->nextId();
+                Entry entry;
+                entry.source = source;
+                entry.format = replacement.format;
+                entry.size = size;
+                entry.first = first;
+                entries_.emplace(id, std::move(entry));
+
+                QTextCharFormat format(replacement.image);
+                format.setObjectType(objectType);
+                format.setProperty(InteractiveTextFormat::Id, id);
+                QTextCursor cursor(&document);
+                cursor.setPosition(replacement.position + i);
+                cursor.setPosition(replacement.position + i + 1, QTextCursor::KeepAnchor);
+                cursor.setCharFormat(format);
+            }
+        }
+    }
+
+    bool empty() const { return entries_.empty(); }
+
+    QSizeF intrinsicSize(QTextDocument*, int, const QTextFormat& format) override
+    {
+        return QSizeF(format.doubleProperty(QTextFormat::ImageWidth),
+                      format.doubleProperty(QTextFormat::ImageHeight));
+    }
+
+    void drawITE(QPainter* painter, const QRectF& rect, int, const QTextFormat& format) override
+    {
+        const auto id = InteractiveTextFormat::id(format);
+        const auto found = entries_.find(id);
+        if (found == entries_.end())
+            return;
+        auto& entry = found->second;
+        const QPixmap frame = scheduler_ && entry.subscription
+            ? scheduler_->pixmap(entry.subscription) : QPixmap();
+        if (frame.isNull())
+            painter->drawImage(rect, entry.first);
+        else
+            painter->drawPixmap(rect, frame, QRectF(frame.rect()));
+
+        auto* editor = itc ? itc->textEdit() : nullptr;
+        if (!editor || painter->device() != editor->viewport())
+            return;
+        entry.documentRect = rect;
+        if (frame.isNull())
+            entry.subscription = 0;
+        if (entry.syncQueued || entry.unavailable)
+            return;
+        if (entry.subscription
+            && (entry.frameWidget || entry.hasTransparentFrames || editor->textCursor().hasSelection()))
+            return;
+        if (!visible(entry))
+            return;
+        entry.syncQueued = true;
+        QTimer::singleShot(0, this, [this, id] { syncFrame(id); });
+    }
+
+protected:
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() == QEvent::Hide)
+            releaseSubscriptions();
+        return InteractiveTextElementController::eventFilter(object, event);
+    }
+
+    void hideEvent(QTextCursor& selected) override
+    {
+        const auto found = entries_.find(InteractiveTextFormat::id(selected.charFormat()));
+        if (found != entries_.end())
+            release(found->second);
+    }
+
+private:
+    struct Entry {
+        QString source;
+        QByteArray format;
+        QSize size;
+        QImage first;
+        QRectF documentRect;
+        QPointer<AnimatedEmojiFrame> frameWidget;
+        ITEAnimationScheduler::Subscription subscription = 0;
+        bool syncQueued = false;
+        bool unavailable = false;
+        bool hasTransparentFrames = false;
+    };
+
+    void removeFrameWidgets()
+    {
+        for (auto& item : entries_)
+            delete item.second.frameWidget.data();
+    }
+
+    void release(Entry& entry)
+    {
+        delete entry.frameWidget.data();
+        if (scheduler_ && entry.subscription)
+            scheduler_->unsubscribe(entry.subscription);
+        entry.subscription = 0;
+    }
+
+    void releaseSubscriptions()
+    {
+        for (auto& item : entries_)
+            release(item.second);
+    }
+
+    QRectF frameRect(const Entry& entry) const
+    {
+        const auto* editor = itc ? itc->textEdit() : nullptr;
+        if (!editor)
+            return {};
+        return entry.documentRect.translated(-editor->horizontalScrollBar()->value(),
+                                             -editor->verticalScrollBar()->value());
+    }
+
+    bool visible(const Entry& entry) const
+    {
+        // The viewport's visible region excludes its opaque children.
+        if (entry.frameWidget)
+            return !entry.frameWidget->visibleRegion().isEmpty();
+        const auto* editor = itc ? itc->textEdit() : nullptr;
+        return editor && editor->viewport()->isVisible()
+            && editor->viewport()->visibleRegion().intersects(frameRect(entry).toAlignedRect());
+    }
+
+    void frameChanged(Entry& entry)
+    {
+        if (entry.frameWidget) {
+            const QPixmap frame = scheduler_->pixmap(entry.subscription);
+            if (!frame.hasAlphaChannel()) {
+                entry.frameWidget->setFrame(frame);
+                return;
+            }
+            // An opaque widget cannot restore the pixels behind a transparent
+            // frame. Keep mixed-opacity sources in the document after this.
+            entry.hasTransparentFrames = true;
+            delete entry.frameWidget.data();
+        }
+        itc->textEdit()->viewport()->update(frameRect(entry).toAlignedRect());
+    }
+
+    void subscribe(InteractiveTextFormat::ElementId id, Entry& entry)
+    {
+        scheduler_ = &ITEAnimationScheduler::instance();
+        entry.subscription = scheduler_->subscribe(entry.source, entry.format, entry.size,
+            this,
+            [this, id] {
+                const auto found = entries_.find(id);
+                if (found != entries_.end() && itc)
+                    frameChanged(found->second);
+            },
+            [this, id] {
+                const auto found = entries_.find(id);
+                if (found == entries_.end())
+                    return false;
+                if (visible(found->second))
+                    return true;
+                delete found->second.frameWidget.data();
+                found->second.subscription = 0;
+                return false;
+            });
+        entry.unavailable = !entry.subscription;
+    }
+
+    void syncFrame(InteractiveTextFormat::ElementId id)
+    {
+        const auto found = entries_.find(id);
+        if (found == entries_.end())
+            return;
+        auto& entry = found->second;
+        entry.syncQueued = false;
+        if (!visible(entry))
+            return;
+        if (!entry.subscription)
+            subscribe(id, entry);
+        if (!entry.subscription)
+            return;
+
+        auto* editor = itc->textEdit();
+        const QPixmap frame = scheduler_->pixmap(entry.subscription);
+        entry.hasTransparentFrames |= frame.hasAlphaChannel();
+        if (!entry.hasTransparentFrames && !editor->textCursor().hasSelection()) {
+            // Like the video player, an opaque child can dirty its own pixels
+            // without repainting the text browser or its ancestors.
+            if (!entry.frameWidget)
+                entry.frameWidget = new AnimatedEmojiFrame(editor->viewport());
+            entry.frameWidget->setGeometry(frameRect(entry).toRect());
+            entry.frameWidget->setFrame(frame);
+            entry.frameWidget->show();
+        } else {
+            editor->viewport()->update(frameRect(entry).toAlignedRect());
+        }
+    }
+
+    QPointer<ITEAnimationScheduler> scheduler_;
+    std::map<InteractiveTextFormat::ElementId, Entry> entries_;
+};
+
 class WrappedRichText final : public QTextBrowser
 {
 public:
@@ -265,6 +578,8 @@ public:
             || measuredDpiX_ != dpiX || measuredDpiY_ != dpiY) {
             std::unique_ptr<QTextDocument> measurement(document()->clone());
             measurement->documentLayout()->setPaintDevice(viewport());
+            if (animatedEmoji_)
+                animatedEmoji_->registerMeasurement(*measurement);
             measurement->setTextWidth(limit);
             // Force the complete layout before querying the ideal width.
             measurement->documentLayout()->documentSize();
@@ -362,6 +677,27 @@ private:
         const auto mode = jumboEmoji ? EmojiPresentation::Mode::Jumbo : EmojiPresentation::Mode::Inline;
         EmojiPresentation::applyUnicode(*document(), mode);
         EmojiPresentation::apply(*document(), mode, _emojiRegistry);
+        if (_emojiRegistry) {
+            // Only allocate QITE for a document that actually has an
+            // animated registry image.
+            bool hasAnimation = false;
+            for (auto block = document()->begin(); block.isValid() && !hasAnimation; block = block.next()) {
+                for (auto it = block.begin(); !it.atEnd(); ++it) {
+                    const auto fragment = it.fragment();
+                    if (fragment.isValid() && fragment.charFormat().isImageFormat()
+                        && fragment.charFormat().hasProperty(MessageFormatter::RegistryEmojiSourceProperty)
+                        && _emojiRegistry->isCustomEmojiPath(fragment.charFormat().toImageFormat().name())
+                        && !EmojiRaster::animationFormat(fragment.charFormat().toImageFormat().name()).isEmpty()) {
+                        hasAnimation = true;
+                        break;
+                    }
+                }
+            }
+            if (hasAnimation && !animatedEmoji_)
+                animatedEmoji_ = new AnimatedEmojiController(new InteractiveText(this));
+            if (animatedEmoji_)
+                animatedEmoji_->replaceImages(*document(), _emojiRegistry);
+        }
         applyWrapMode();
         scheduleHeightUpdate();
     }
@@ -419,6 +755,7 @@ private:
     int measuredDpiX_ = -1;
     int measuredDpiY_ = -1;
     EmojiRegistry* _emojiRegistry = nullptr;
+    AnimatedEmojiController* animatedEmoji_ = nullptr;
 };
 
 struct MessageSegment {

@@ -265,3 +265,41 @@ The QtCore `EmojiMessagePolicy` classifier is shared by Widgets and Quick: a non
 The shared settings keep classic-smiley rendering under Appearance → Emoji; typing conversion and emoji insertion defaults (skin tone and gender) are in Composer → Emoji. Persisted keys are unchanged.
 
 Quick message Markdown uses the selected account's retained registry and explicitly depends on its emoji revision as well as its identity: late resolution must reproject existing delegates even when the registry object has not changed. A formatter-only image property distinguishes registry-generated emoji from arbitrary Markdown image URLs (including a URL that points to the same cache file). Inline images use the shared font-relative dimensions and local raster helper. Quick always supplies a verified PNG thumbnail, even for a native-size image with a misleading cache suffix; an unavailable or undecodable image preserves its shortcode. The packaged image-backed emoji has the same resource path as on desktop. Authorized post attachments remain separate gallery delegates. Composer preview uses the same registry, without Jumbo sizing. The raw message and headless/console model remain unchanged. The Quick smoke test checks late resolution in the actual QML delegate and rendered pixels, not just serialized HTML.
+
+## Animated custom emoji (development)
+
+Animation is classified by the decoded file format and frame count, never by
+its historical cache extension. Static images continue through the existing
+PNG/raster presentation path. Widgets use the existing pinned QITE core even
+when optional Multimedia is disabled. The inline object owns a constant
+intrinsic size, and frame changes leave document contents and height alone.
+The QITE handler is also registered on the temporary reading-width measurement
+document.
+
+An opaque frame uses the same rendering approach as inline video. An
+input-transparent QWidget inside the text viewport paints the frame in the
+shared backing store. Frame updates dirty the child directly, skipping the
+text and message background paints. Reflow clears the child so the next
+viewport paint supplies the new inline rectangle. Selection uses the
+document painter for the glyph, and a source that shows an alpha frame keeps
+using the document painter for the life of that inline object so the frame
+blends with the message background. These document paints are clipped to the
+dirty frame rectangles during playback.
+
+A single QITE GUI-thread scheduler owns the decoders and frame deadlines.
+One source identity shares its decoder, and one current QPixmap is cached
+per actively requested output size. A single-shot timer is armed for the
+earliest due frame using monotonic time and the per-frame GIF delay.
+Only due animations decode; each subscriber updates its own frame rect.
+No history of decoded frames is kept. Visibility is checked before decoding,
+and hide/destruction explicitly remove subscriptions. An unused output size
+or a source with no remaining subscribers releases its cache immediately. Quick emoji glyphs instantiate AnimatedImage only for
+multi-frame files while the item is visible and intersects its clipping
+ancestors, and retain the static image fallback.
+
+This is the first implementation slice: Quick inline Markdown and desktop
+reaction/picker animation still need the same visibility and resource-lifetime
+contract. Do not merge the feature as complete until these are implemented and
+verified. Desktop regression coverage includes simultaneous opaque frames,
+transparent frame compositing, selection, wrapping and clipping. Playback
+keeps the document's size and content stable across successive frames.

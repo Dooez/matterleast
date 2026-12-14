@@ -14,6 +14,10 @@
 #include <QImage>
 #include <QLayout>
 #include <QMouseEvent>
+#include <QMovie>
+#include <QPaintEvent>
+#include "AnimatedEmojiFixture.h"
+#include "qiteanimation.h"
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -1041,6 +1045,128 @@ int i;
         QVERIFY2(jumboFormat.width() > inlineWidth * 2.8,
                  "An emoji-only custom emoji should render at roughly 4em too");
         QCOMPARE(jumboFormat.verticalAlignment(), QTextCharFormat::AlignMiddle);
+    }
+
+    void animatedEmojiRepaintsOnlyItsFrame_data()
+    {
+        QTest::addColumn<bool>("transparent");
+        QTest::addColumn<int>("count");
+        QTest::newRow("opaque") << false << 1;
+        QTest::newRow("many-opaque") << false << 24;
+        QTest::newRow("transparent") << true << 1;
+    }
+
+    void animatedEmojiRepaintsOnlyItsFrame()
+    {
+        QFETCH(bool, transparent);
+        QFETCH(int, count);
+        if (!QMovie::supportedFormats().contains("gif"))
+            QSKIP("Qt GIF image plugin unavailable");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath(QStringLiteral("animated.gif"));
+        QVERIFY(AnimatedEmojiFixture::write(path, transparent));
+        EmojiRegistry registry;
+        registry.addCustomEmoji(QStringLiteral("animated_test"), path);
+
+        QWidget clip;
+        clip.resize(420, 200);
+        MessageContentWidget widget(&clip);
+        widget.setEmojiRegistry(&registry);
+        const QColor background(248, 223, 151);
+        QPalette palette = widget.palette();
+        palette.setColor(QPalette::Window, background);
+        widget.setPalette(palette);
+        widget.setAutoFillBackground(true);
+        widget.setMessage(QStringLiteral("Some words before the emoji in a line that can wrap %1after\n\nAnother line")
+                              .arg(QStringLiteral(":animated_test: ").repeated(count)));
+        clip.show();
+        showAndSettle(widget, QSize(420, 200));
+        auto* browser = widget.findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
+        QVERIFY(browser);
+        auto& scheduler = ITEAnimationScheduler::instance();
+        QTRY_COMPARE(scheduler.subscriptionCount(), count);
+        QCOMPARE(scheduler.activeAnimationCount(), 1);
+        QCOMPARE(scheduler.cachedPixmapCount(), 1);
+        const auto frameWidgets = [browser] {
+            return browser->viewport()->findChildren<QWidget*>(QStringLiteral("animatedEmojiFrame"));
+        };
+        QTRY_COMPARE(frameWidgets().size(), transparent ? 0 : count);
+        QTest::qWait(100);
+        class PaintProbe final : public QObject {
+        public:
+            QVector<QRect> regions;
+            bool eventFilter(QObject*, QEvent* event) override
+            {
+                if (event->type() == QEvent::Paint)
+                    regions.append(static_cast<QPaintEvent*>(event)->region().boundingRect());
+                return false;
+            }
+        } viewportProbe, frameProbe;
+        browser->viewport()->installEventFilter(&viewportProbe);
+        if (!transparent) {
+            auto* frame = frameWidgets().constFirst();
+            QVERIFY(frame->testAttribute(Qt::WA_OpaquePaintEvent));
+            QVERIFY(frame->testAttribute(Qt::WA_TransparentForMouseEvents));
+            QVERIFY(!browser->viewport()->childAt(frame->geometry().center()));
+            frame->installEventFilter(&frameProbe);
+        }
+        QSignalSpy contents(browser->document(), &QTextDocument::contentsChanged);
+        QSignalSpy sizes(browser->document()->documentLayout(),
+                         &QAbstractTextDocumentLayout::documentSizeChanged);
+        const auto before = browser->document()->size();
+        if (transparent) {
+            QTRY_VERIFY_WITH_TIMEOUT(viewportProbe.regions.size() >= 2, 2500);
+            for (const auto& rect : viewportProbe.regions)
+                QVERIFY(rect.width() <= 64 && rect.height() <= 64);
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(frameProbe.regions.size() >= 2, 2500);
+            QVERIFY(viewportProbe.regions.isEmpty());
+        }
+        QCOMPARE(contents.size(), 0);
+        QCOMPARE(sizes.size(), 0);
+        QCOMPARE(browser->document()->size(), before);
+        browser->viewport()->removeEventFilter(&viewportProbe);
+        if (transparent) {
+            const QRect damage = viewportProbe.regions.constFirst();
+            const auto pixels = widget.grab(QRect(browser->viewport()->mapTo(&widget, damage.topLeft()),
+                                                  damage.size())).toImage();
+            bool hasBackground = false;
+            for (int y = 0; y < pixels.height(); ++y) {
+                for (int x = 0; x < pixels.width(); ++x)
+                    hasBackground |= pixels.pixelColor(x, y) == background;
+            }
+            QVERIFY(hasBackground);
+            const auto center = pixels.pixelColor(pixels.width() / 2, pixels.height() / 2);
+            QVERIFY(center == QColor(Qt::red) || center == QColor(0, 100, 220));
+        } else if (count == 1) {
+            const auto pixels = frameWidgets().constFirst()->grab().toImage();
+            const auto center = pixels.pixelColor(pixels.width() / 2, pixels.height() / 2);
+            QVERIFY(center == QColor(Qt::red) || center == QColor(0, 128, 0));
+            const QPoint widePosition = frameWidgets().constFirst()->pos();
+            widget.resize(190, 200);
+            QTRY_VERIFY(frameWidgets().size() == 1 && frameWidgets().constFirst()->pos() != widePosition);
+            QCOMPARE(scheduler.subscriptionCount(), 1);
+
+            browser->selectAll();
+            QTRY_VERIFY(frameWidgets().isEmpty());
+            QCOMPARE(scheduler.subscriptionCount(), 1);
+            browser->setTextCursor(QTextCursor(browser->document()));
+            QTRY_COMPARE(frameWidgets().size(), 1);
+
+            widget.move(0, -widget.height());
+            QVERIFY(widget.isVisible());
+            QTRY_COMPARE(scheduler.subscriptionCount(), 0);
+            QVERIFY(frameWidgets().isEmpty());
+            widget.move(0, 0);
+            QTRY_COMPARE(scheduler.subscriptionCount(), 1);
+            QTRY_COMPARE(frameWidgets().size(), 1);
+        }
+        widget.hide();
+        QTRY_COMPARE(scheduler.subscriptionCount(), 0);
+        QCOMPARE(scheduler.activeAnimationCount(), 0);
+        QCOMPARE(scheduler.cachedPixmapCount(), 0);
+        QVERIFY(frameWidgets().isEmpty());
     }
 
     void jumboCustomEmojiDoesNotUpscalePastNativeBitmap()
