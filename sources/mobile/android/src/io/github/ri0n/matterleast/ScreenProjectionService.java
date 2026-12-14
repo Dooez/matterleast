@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.Image;
@@ -25,6 +26,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.WindowManager;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -141,20 +143,48 @@ public final class ScreenProjectionService extends Service {
             else
                 startForeground(NOTIFICATION, notification);
             final int result = intent.getIntExtra("result", 0);
-            final Intent grant = intent.getParcelableExtra("grant");
+            final Intent grant = captureGrant(intent);
             if (grant == null) throw new IllegalArgumentException("No capture grant");
-            DisplayMetrics metrics = new DisplayMetrics();
-            getSystemService(WindowManager.class).getDefaultDisplay().getRealMetrics(metrics);
-            density = metrics.densityDpi;
+            final Rect bounds = initialCaptureBounds();
             thread = new HandlerThread("MatterLeastScreenCapture");
             thread.start();
             worker = new Handler(thread.getLooper());
             running = true;
-            worker.post(() -> begin(result, grant, metrics.widthPixels, metrics.heightPixels));
+            worker.post(() -> begin(result, grant, bounds.width(), bounds.height()));
         } catch (RuntimeException error) {
             stopForReason("Could not start screen capture");
         }
         return START_NOT_STICKY;
+    }
+
+    @SuppressWarnings("deprecation") // Typed overload requires API 33.
+    private static Intent captureGrant(Intent intent) {
+        if (Build.VERSION.SDK_INT >= 33)
+            return intent.getParcelableExtra("grant", Intent.class);
+        return intent.getParcelableExtra("grant");
+    }
+
+    private Rect initialCaptureBounds() {
+        Display target = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        if (target == null) throw new IllegalStateException("No capture display");
+        Context displayContext = createDisplayContext(target);
+        density = displayContext.getResources().getConfiguration().densityDpi;
+        if (Build.VERSION.SDK_INT >= 30) {
+            // A Service has no window. Query the full display through a
+            // window context, not the size of the current app window.
+            Context windowContext = displayContext.createWindowContext(
+                    WindowManager.LayoutParams.TYPE_APPLICATION, null);
+            return windowContext.getSystemService(WindowManager.class)
+                    .getMaximumWindowMetrics().getBounds();
+        }
+        return legacyCaptureBounds(target);
+    }
+
+    @SuppressWarnings("deprecation") // Only used before WindowMetrics (API 30).
+    private static Rect legacyCaptureBounds(Display target) {
+        DisplayMetrics metrics = new DisplayMetrics();
+        target.getRealMetrics(metrics);
+        return new Rect(0, 0, metrics.widthPixels, metrics.heightPixels);
     }
 
     private void begin(int result, Intent grant, int width, int height) {

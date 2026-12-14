@@ -360,8 +360,11 @@ void MobileCalls::setScreenFrame(const QString& sessionId, const QImage& frame)
     if (!screenSessions_.contains(sessionId)) return;
     for (int i = 0; i < rows_.size(); ++i) {
         if (rows_.at(i).sessionId != sessionId) continue;
-        if (frame.isNull()) screenFrames_.remove(sessionId);
-        else screenFrames_.insert(sessionId, frame);
+        if (frame.isNull()) {
+            if (!screenFrames_.remove(sessionId)) return;
+        } else {
+            screenFrames_.insert(sessionId, frame);
+        }
         emit dataChanged(index(i), index(i), {VideoFrame});
         return;
     }
