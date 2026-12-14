@@ -854,6 +854,8 @@ if(MATTERLEAST_BUILD_CALLS_GSTREAMER)
     set(CPACK_DEBIAN_CALLS_PACKAGE_DEPENDS
         "matterleast (= ${PROJECT_VERSION}), libgstreamer1.0-0 (>= 1.24), libgstreamer-plugins-base1.0-0 (>= 1.24), libgstreamer-plugins-bad1.0-0 (>= 1.24), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-nice")
     set(CPACK_DEBIAN_CALLS_PACKAGE_SHLIBDEPS ON)
+    # Registry-loaded Wayland screen source; audio and X11 can work without it.
+    set(CPACK_DEBIAN_CALLS_PACKAGE_RECOMMENDS "gstreamer1.0-pipewire, xdg-desktop-portal")
 endif()
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 

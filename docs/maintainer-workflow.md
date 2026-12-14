@@ -46,7 +46,7 @@ branch from the immutable tag if backports are ever needed.
 
 The packaging workflow owns release artifacts for Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04, Fedora 44, a portable Linux AppImage and Windows. Ubuntu 24.04 is packaged only with Qt 6. The release workflow must verify the complete expected artifact set before publishing a GitHub release.
 
-Stable releases additionally build Ubuntu 26.10 (amd64, distribution Qt 6), including runtime, debug symbols and plugin SDK DEBs. Release explicitly enables `include_ubuntu_2610` in the reusable Packages workflow. Nightly, regular CI and manual Packages runs retain the existing targets. The non-LTS target uses the official `ubuntu:26.10` container on an Ubuntu 26.04 hosted runner and verifies the container OS version before building. It shares the existing Ubuntu DEB compilation, unit tests, dependency checks, package-layout and SDK audits. Publication requires all three 26.10 assets; no separate packaging implementation.
+Stable releases additionally build Ubuntu 26.10 (amd64, distribution Qt 6), including runtime, debug symbols and plugin SDK DEBs. Release explicitly enables `include_ubuntu_2610` in the reusable Packages workflow. Nightly, regular CI and manual Packages runs retain the existing targets. The non-LTS target uses the official `ubuntu:26.10` container on an Ubuntu 26.04 hosted runner and verifies the container OS version before building. It shares the existing Ubuntu DEB compilation, unit tests, dependency checks, package-layout and SDK audits. Publication requires all four 26.10 assets (runtime, symbols, SDK and Calls); no separate packaging implementation.
 
 Windows NSIS packaging uses CPack components because the plugin SDK installs separate `Runtime` and `Development` components. CPack's NSIS generator overwrites `CPACK_NSIS_DEFINES` when component packaging is active, so project-owned installer VERSIONINFO must not be injected through that variable. Keep the VERSIONINFO directives in a preserved top-level NSIS template slot such as the project-supplied `CPACK_NSIS_BRANDING_TEXT_CODE`; the Windows package job verifies `ProductName`, `FileDescription`, `CompanyName`, `FileVersion` and `ProductVersion` on the resulting installer and should fail if this invariant regresses.
 
@@ -66,6 +66,17 @@ Ubuntu container with only CMake, a compiler and the installed SDK (Qt is pulled
 in by package dependencies). It is also manually dispatchable with the workflow
 run ID of an existing Ubuntu 24.04 DEB artifact; select the matching source ref
 for its smoke fixture. No MatterLeast runtime or core build is needed.
+Native DEB release/nightly builds additionally enable the optional
+`matterleast-calls-gstreamer` component on Ubuntu 24.04, 26.04, 26.10
+(stable only) and Debian 13. Ubuntu 22.04 retains its normal packages:
+its system GStreamer 1.20 is below the plugin's 1.24 minimum. Calls
+depends on the exact matching application version; the core only suggests
+the plugin. The common package audit checks the actual multiarch payload,
+runtime dependency metadata and separation from the core. Keep the Calls
+ELF's debug information intact in its own DEB for now; the existing main
+dbgsym split is unchanged. GitHub release and nightly asset validation
+and nightly retention include these additional files. Launchpad source
+packaging is a separate workflow and is not changed by this release job.
 See [Debian debug symbols](debian-debug-symbols.md).
  The AppImage has a different role: it bundles the newest Qt version that is still supported on the AppImage build baseline. It is built and smoke-tested on Ubuntu 24.04/XCB, currently with Qt 6.11.2, so users affected by old distribution Qt/XInput bugs have a self-contained alternative without changing their system Qt. Keep the AppImage build host at Ubuntu 24.04 while that is the oldest supported AppImage target; AppImage does not make glibc backward-compatible.
 
@@ -159,7 +170,7 @@ normal package version (not the CI placeholder 0.0.0). It publishes a signed
 matterleast-VERSION-android-arm64.apk, checks the APK package ID, versionName,
 ABI, signature and alignment, and skips the unrelated optional Firebase smoke
 and host Quick smoke jobs (ordinary Android CI still covers them). Stable
-releases require both APK variants as part of the full release asset set (23 assets including source); nightly requires 18, including
+releases require both APK variants as part of the full release asset set (27 assets including source); nightly requires 21, including
 the APK with the same buildId in its filename. Nightly cleanup manages APKs
 with their build. The signing secrets must be inherited through both reusable
 workflow levels. No private Firebase resources are included.

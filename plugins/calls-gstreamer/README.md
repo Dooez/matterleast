@@ -6,6 +6,18 @@ GStreamer 1.24+**, a single `webrtcbin` PeerConnection, Opus RTP media, and
 the existing authenticated MatterLeast WebSocket connection. It does not
 modify the chat application's mandatory runtime dependencies.
 
+## Ubuntu and Debian release packages
+
+GitHub release builds publish the optional Calls DEB for Ubuntu 24.04,
+26.04, 26.10 and Debian 13, using each distribution's native Qt and
+GStreamer. Nightly builds include the same packages except 26.10.
+Ubuntu 22.04 ships GStreamer 1.20 and remains supported without Calls.
+Select the matching runtime and Calls DEBs for your distribution and
+version. The release asset suffix is `-amd64-calls-gstreamer.deb`;
+the internal Debian package name remains `matterleast-calls-gstreamer`.
+Wayland screen sharing additionally needs a working ScreenCast portal
+backend and the GStreamer PipeWire source (recommended by the Calls DEB).
+
 ## Ubuntu 24.04
 
 The Ubuntu 24.04 CI compiles against stock system GStreamer 1.24.2. It
