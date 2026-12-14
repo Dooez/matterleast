@@ -394,6 +394,12 @@ class RTCDWebRTCPoC(RTCDSignaling):
             return
         if self.pc.get_property("signaling-state") != GstWebRTC.WebRTCSignalingState.STABLE:
             return
+        # All test-owned outgoing transceivers are negotiated at startup
+        # (or in the second audio offer in SCTP-first mode). Removing an
+        # incoming screen track is an RTCD-owned renegotiation, not a reason
+        # to create another publisher offer. Mirror GstAudioEngine's policy.
+        if self.offer_sent and (not self.audio_added or self.audio_negotiated):
+            return
         # Gst streaming threads can signal negotiation-needed before the
         # audio branch has delivered its RTP caps. Never create an initial
         # SCTP-only offer in single-stage mode.
