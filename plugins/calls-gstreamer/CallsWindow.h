@@ -14,6 +14,7 @@
 #include "plugins/api/CallsTypes.h"
 #include "sources/calls/CallsMediaDevice.h"
 
+class CallsScreenView;
 class QCloseEvent;
 class QEvent;
 class QFrame;
@@ -53,12 +54,15 @@ public:
                            DeviceSelectionHandler choose);
     void setCameraAvailable(bool available, const QString& unavailableReason = {});
     void setCameraState(bool enabled);
+    void setScreenHandler(std::function<void()> toggle);
+    void setScreenState(bool available, bool pending, bool active);
     void setCameraDevices(const QList<CallsMediaDevice>& available,
                           const QString& selectedId);
     void setParticipantCameraState(const QString& sessionId, bool enabled);
     void setParticipantSpeaking(const QString& sessionId, bool speaking);
     void setParticipantHandRaised(const QString& sessionId, bool raised);
     void setParticipantScreenSharing(const QString& sessionId, bool sharing);
+    void setParticipantScreenVideo(const QString& sessionId, const QImage& frame);
     void setParticipantVideo(const QString& sessionId, const QImage& image);
 
 protected:
@@ -88,6 +92,7 @@ private:
     void updateCameraIcon();
     void refreshParticipantVideo(const QString& sessionId);
     void refreshParticipantActivity(const QString& sessionId);
+    void updateScreenStage();
     void updateAppearance();
     void updateTimerLabel();
     static QString participantLabel(const QString& userId);
@@ -106,6 +111,8 @@ private:
     QHash<QString, bool> participantSpeaking_;
     QHash<QString, bool> participantRaisedHand_;
     QHash<QString, bool> participantScreenSharing_;
+    QString screenPresenter_;
+    CallsScreenView* screenStage_ = nullptr;
     bool cameraAvailable_ = false;
     QString cameraUnavailableReason_;
     bool cameraEnabled_ = false;
@@ -129,6 +136,11 @@ private:
     QToolButton* microphoneDevices_ = nullptr;
     QToolButton* cameraButton_ = nullptr;
     QToolButton* cameraDevices_ = nullptr;
+    QToolButton* screenButton_ = nullptr;
+    std::function<void()> toggleScreen_;
+    bool screenAvailable_ = false;
+    bool screenPending_ = false;
+    bool screenActive_ = false;
     QPushButton* endButton_ = nullptr;
     QPushButton* retryButton_ = nullptr;
     QWidget* resultPanel_ = nullptr;

@@ -74,6 +74,23 @@ QIcon cameraIcon(const QColor& ink, bool disabled)
     return QIcon(pixmap);
 }
 
+QIcon screenIcon(const QColor& ink)
+{
+    QPixmap pixmap(48, 48);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(ink, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(QRectF(6, 8, 36, 25), 3, 3);
+    painter.drawLine(QPointF(24, 33), QPointF(24, 40));
+    painter.drawLine(QPointF(16, 40), QPointF(32, 40));
+    painter.drawLine(QPointF(24, 27), QPointF(24, 15));
+    painter.drawLine(QPointF(18, 21), QPointF(24, 15));
+    painter.drawLine(QPointF(24, 15), QPointF(30, 21));
+    return QIcon(pixmap);
+}
+
 QIcon hangupIcon()
 {
     QPixmap pixmap(48, 48);
@@ -92,6 +109,43 @@ QIcon hangupIcon()
 }
 
 } // namespace
+
+// A frame never changes sizeHint or invalidates the participant layout.
+class CallsScreenView final : public QWidget
+{
+public:
+    explicit CallsScreenView(QWidget* parent) : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("callsScreenStage"));
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        setMinimumHeight(120);
+    }
+
+    void setFrame(const QImage& frame)
+    {
+        frame_ = frame;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), palette().color(QPalette::Window));
+        if (frame_.isNull()) {
+            painter.setPen(palette().color(QPalette::WindowText));
+            painter.drawText(rect(), Qt::AlignCenter, CallsWindow::tr("Waiting for screen video…"));
+            return;
+        }
+        const QSize target = frame_.size().scaled(size(), Qt::KeepAspectRatio);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(QRect(QPoint((width() - target.width()) / 2,
+                                      (height() - target.height()) / 2), target), frame_);
+    }
+
+private:
+    QImage frame_;
+};
 
 CallsWindow::CallsWindow(MuteHandler mute, EndHandler end,
                          QString localUserId, QWidget* parent)
@@ -145,6 +199,9 @@ CallsWindow::CallsWindow(MuteHandler mute, EndHandler end,
     stageLayout->setContentsMargins(12, 12, 12, 12);
     stageLayout->setSpacing(0);
 
+    screenStage_ = new CallsScreenView(stage);
+    screenStage_->hide();
+    stageLayout->addWidget(screenStage_, 3);
     participantsScroll_ = new QScrollArea(stage);
     participantsScroll_->setObjectName(QStringLiteral("callsParticipantsScroll"));
     participantsScroll_->setFrameShape(QFrame::NoFrame);
@@ -239,6 +296,17 @@ CallsWindow::CallsWindow(MuteHandler mute, EndHandler end,
     connect(cameraDevices_->menu(), &QMenu::aboutToShow, this, [this] {
         if (refreshDevices_) refreshDevices_();
         rebuildCameraDeviceMenu();
+    });
+    screenButton_ = new QToolButton(dock);
+    screenButton_->setObjectName(QStringLiteral("callsShareScreen"));
+    screenButton_->setCheckable(true);
+    screenButton_->setIconSize(QSize(24, 24));
+    screenButton_->setFixedSize(48, 44);
+    screenButton_->setCursor(Qt::PointingHandCursor);
+    controls->addWidget(screenButton_);
+    connect(screenButton_, &QToolButton::clicked, this, [this] {
+        if (toggleScreen_) toggleScreen_();
+        updateControls();
     });
     controls->addStretch(1);
 
@@ -462,7 +530,30 @@ void CallsWindow::setParticipantScreenSharing(const QString& sessionId, bool sha
 {
     if (sessionId.isEmpty()) return;
     participantScreenSharing_.insert(sessionId, sharing);
+    if (sharing && screenPresenter_ != sessionId) {
+        screenPresenter_ = sessionId;
+        screenStage_->setFrame({});
+    } else if (!sharing && screenPresenter_ == sessionId) {
+        screenPresenter_.clear();
+        screenStage_->setFrame({});
+    }
     refreshParticipantActivity(sessionId);
+    updateScreenStage();
+}
+
+void CallsWindow::setParticipantScreenVideo(const QString& sessionId, const QImage& frame)
+{
+    if (!sessionId.isEmpty() && sessionId == screenPresenter_)
+        screenStage_->setFrame(frame);
+}
+
+void CallsWindow::updateScreenStage()
+{
+    if (!screenPresenter_.isEmpty() && !tileOrder_.contains(screenPresenter_)) {
+        screenPresenter_.clear();
+        screenStage_->setFrame({});
+    }
+    screenStage_->setVisible(snapshot_.state == CallsState::Connected && !screenPresenter_.isEmpty());
 }
 
 void CallsWindow::refreshParticipantActivity(const QString& sessionId)
@@ -733,6 +824,7 @@ void CallsWindow::updateSnapshot(const CallsSnapshot& state, bool declined, bool
     }
 
     updateParticipants(state.participants);
+    updateScreenStage();
     updateHeader();
     QString message;
     switch (state.state) {
@@ -771,6 +863,20 @@ void CallsWindow::updateMicrophoneIcon()
     microphone_->setIcon(microphoneIcon(ink, !enabled));
 }
 
+void CallsWindow::setScreenHandler(std::function<void()> toggle)
+{
+    toggleScreen_ = std::move(toggle);
+    updateControls();
+}
+
+void CallsWindow::setScreenState(bool available, bool pending, bool active)
+{
+    screenAvailable_ = available;
+    screenPending_ = pending;
+    screenActive_ = active;
+    updateControls();
+}
+
 void CallsWindow::updateControls()
 {
     const bool connected = snapshot_.state == CallsState::Connected;
@@ -779,6 +885,16 @@ void CallsWindow::updateControls()
     microphoneDevices_->setVisible(!finished);
     cameraButton_->setVisible(!finished);
     cameraDevices_->setVisible(!finished);
+    screenButton_->setVisible(!finished && bool(toggleScreen_));
+    screenButton_->setEnabled(connected && (screenAvailable_ || screenPending_ || screenActive_));
+    screenButton_->setChecked(screenActive_ || screenPending_);
+    const QString screenTip = screenActive_ ? tr("Stop sharing screen")
+        : screenPending_ ? tr("Cancel screen sharing")
+        : screenAvailable_ ? tr("Share screen") : tr("Screen sharing is unavailable");
+    screenButton_->setToolTip(screenTip);
+    screenButton_->setAccessibleName(screenTip);
+    screenButton_->setIcon(screenIcon(palette().color(
+        screenButton_->isChecked() ? QPalette::HighlightedText : QPalette::ButtonText)));
     retryButton_->setVisible(finished && declined_ && bool(retry_));
     retryButton_->setEnabled(!retryPending_);
     retryButton_->setText(retryPending_ ? tr("Checking…") : tr("Call again"));

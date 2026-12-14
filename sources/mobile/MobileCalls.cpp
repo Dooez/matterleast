@@ -61,7 +61,13 @@ MobileCalls::MobileCalls(PluginManager& manager, CallsSession& session)
         cameraBusy_ = false;
         emit changed();
     });
+    connect(&session, &CallsSession::screenSharingChanged, this, &MobileCalls::changed);
+    connect(&session, &CallsSession::screenSharingError, this, [this](const QString& error) {
+        localError_ = error;
+        emit changed();
+    });
     connect(&session, &CallsSession::participantVideoChanged, this, &MobileCalls::setVideoFrame);
+    connect(&session, &CallsSession::participantScreenVideoChanged, this, &MobileCalls::setScreenFrame);
     connect(&session, &CallsSession::participantCameraChanged, this,
             [this](const QString& id, bool enabled) {
         if (enabled) cameraSessions_.insert(id);
@@ -74,8 +80,15 @@ MobileCalls::MobileCalls(PluginManager& manager, CallsSession& session)
     connect(&session, &CallsSession::participantScreenChanged, this,
             [this](const QString& id, bool enabled) {
         if (enabled) screenSessions_.insert(id);
-        else screenSessions_.remove(id);
+        else {
+            screenSessions_.remove(id);
+            screenFrames_.remove(id);
+        }
         updatePresentation();
+        for (int i = 0; i < rows_.size(); ++i) {
+            if (rows_.at(i).sessionId == id)
+                emit dataChanged(index(i), index(i), {VideoFrame});
+        }
     });
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this,
             [this](Qt::ApplicationState state) {
@@ -245,7 +258,8 @@ QVariant MobileCalls::data(const QModelIndex& index, int role) const
     case DisplayName: return participant.displayName.isEmpty() ? participant.userId : participant.displayName;
     case Muted: return participant.microphoneMuted;
     case Speaking: return session_ && session_->participantSpeaking(participant.sessionId);
-    case VideoFrame: return videoFrames_.value(participant.sessionId);
+    case VideoFrame: return screenSessions_.contains(participant.sessionId)
+        ? screenFrames_.value(participant.sessionId) : videoFrames_.value(participant.sessionId);
     case SessionId: return participant.sessionId;
     case LocalParticipant: return session_ && participant.sessionId == session_->localSessionId();
     case ScreenSharing: return screenSessions_.contains(participant.sessionId);
@@ -335,6 +349,19 @@ void MobileCalls::setVideoFrame(const QString& sessionId, const QImage& frame)
         } else {
             videoFrames_.insert(sessionId, frame);
         }
+        if (!screenSessions_.contains(sessionId))
+            emit dataChanged(index(i), index(i), {VideoFrame});
+        return;
+    }
+}
+
+void MobileCalls::setScreenFrame(const QString& sessionId, const QImage& frame)
+{
+    if (!screenSessions_.contains(sessionId)) return;
+    for (int i = 0; i < rows_.size(); ++i) {
+        if (rows_.at(i).sessionId != sessionId) continue;
+        if (frame.isNull()) screenFrames_.remove(sessionId);
+        else screenFrames_.insert(sessionId, frame);
         emit dataChanged(index(i), index(i), {VideoFrame});
         return;
     }
@@ -354,6 +381,10 @@ void MobileCalls::updatePresentation()
     }
     cameraSessions_.intersect(present);
     screenSessions_.intersect(present);
+    for (auto it = screenFrames_.begin(); it != screenFrames_.end();) {
+        if (!screenSessions_.contains(it.key())) it = screenFrames_.erase(it);
+        else ++it;
+    }
     // A DM uses the remote participant as the main tile; a group uses
     // the screen presenter, otherwise stable camera-first ordering.
     if (featured.isEmpty() && rows_.size() == 2) {
@@ -583,6 +614,18 @@ void MobileCalls::toggleCamera()
     qGuiApp->requestPermission(permission, this, [enable](const QPermission& result) {
         enable(result.status() == Qt::PermissionStatus::Granted);
     });
+}
+
+void MobileCalls::toggleScreen()
+{
+    if (!session_ || !connected()) return;
+    if (screenPending() || screenActive()) {
+        session_->stopScreenSharing();
+    } else if (screenAvailable() && qGuiApp->applicationState() == Qt::ApplicationActive) {
+        localError_.clear();
+        session_->startScreenSharing(QStringLiteral("android-system-picker"));
+    }
+    emit changed();
 }
 
 void MobileCalls::switchCamera()

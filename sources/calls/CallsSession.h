@@ -45,6 +45,11 @@ public:
     void setVideoInputDevice(const QString& id);
     void requestDevices();
     bool setCameraEnabled(bool enabled);
+    bool screenSharingAvailable() const;
+    bool screenSharingActive() const { return screenActive_; }
+    bool screenSharingPending() const { return screenPending_; }
+    bool startScreenSharing(const QString& sourceId);
+    void stopScreenSharing();
     QString conversationTitle() const;
     QString localSessionId() const { return originalConnectionId_; }
     void setVideoPresentationEnabled(bool enabled);
@@ -58,11 +63,14 @@ signals:
     void cameraAvailableChanged(bool available, const QString& reason);
     void cameraStateChanged(bool enabled);
     void cameraError(const QString& error);
+    void screenSharingChanged();
+    void screenSharingError(const QString& error);
     void participantCameraChanged(const QString& sessionId, bool enabled);
     void participantSpeakingChanged(const QString& sessionId, bool speaking);
     void participantHandChanged(const QString& sessionId, bool raised);
     void participantScreenChanged(const QString& sessionId, bool sharing);
     void participantVideoChanged(const QString& sessionId, const QImage& frame);
+    void participantScreenVideoChanged(const QString& sessionId, const QImage& frame);
 
 protected:
     MatterLeast::PluginApi::CallsHostInterface* callsHost() const { return host_; }
@@ -70,6 +78,8 @@ protected:
 
 private:
     void beginMedia();
+    void screenPrepared(quint64 request, const QString& streamId, const QString& error);
+    void endScreenSharing(bool announceOff);
     void sendJoin(quint64 generation);
     void fail(const QString& error);
     void finishCall(const QString& serverOutcome = {});
@@ -85,6 +95,13 @@ private:
     QString videoStreamId_;
     QHash<QString, QString> videoMidToSession_;
     QHash<QString, QString> videoSdpMidToSession_;
+    QHash<QString, QString> screenSdpMidToSession_;
+    QString screenPresenter_;
+    QString screenStreamId_;
+    quint64 screenRequest_ = 0;
+    bool screenPending_ = false;
+    bool screenActive_ = false;
+    bool screenAnnounced_ = false;
     QSet<QString> speaking_;
     bool videoAvailable_ = false;
     bool videoPresentationEnabled_ = true;

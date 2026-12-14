@@ -28,6 +28,12 @@ function callsShutdown() {
     callsPeer = null;
 }
 
+function callsScreenFrame(request, sequence, jpeg) {
+    const consumed = () => CallsNative.screenFrameConsumed(request, sequence);
+    if (callsClosed || !callsPeer) { consumed(); return; }
+    callsPeer.screenFrame(request, sequence, jpeg, consumed);
+}
+
 function callsCommand(encoded) {
     const command = JSON.parse(encoded);
     // A visibility loss must invalidate pending camera capture immediately,
@@ -35,6 +41,13 @@ function callsCommand(encoded) {
     if (command.type === "cameraAllowed" && callsPeer && !command.value) {
         void callsPeer.setCameraAllowed(false);
         return;
+    }
+    // Revoke publication synchronously with the command, not after an
+    // unrelated camera/SDP promise finishes. Pending JPEG decodes are fenced.
+    if (command.type === "screenStop" && callsPeer) {
+        // Revoke now and again in the serialized queue: prepare may have
+        // been queued but not executed when this stop was delivered.
+        callsPeer.stopScreen(command.value.request);
     }
     callsQueue = callsQueue.then(async () => {
         if (callsClosed) return;
@@ -68,6 +81,15 @@ function callsCommand(encoded) {
                 break;
             case "switchCamera":
                 await callsPeer.switchCamera();
+                break;
+            case "screenPrepare":
+                description = await callsPeer.prepareScreen(command.value.request);
+                break;
+            case "screenPublishing":
+                await callsPeer.publishScreen(command.value.request, command.value.enabled);
+                break;
+            case "screenStop":
+                callsPeer.stopScreen(command.value.request);
                 break;
             case "videoFrames":
                 callsPeer.setVideoFrames(command.value);
