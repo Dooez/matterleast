@@ -194,7 +194,8 @@ def main():
                          original.marker("original-continued").exists(), participants)
 
             if VIDEO:
-                # Only Alice and Charlie publish video; Bob remains audio-only.
+                # Alice and Charlie publish cameras; Bob later publishes a
+                # separate 1280x720 screen stream through the same SFU.
                 # The original Opus checks above are unchanged.
                 alice.signal("video-on")
                 wait_for("Android decoded desktop VP8", lambda: charlie.marker("video-received").exists(), participants)
@@ -204,6 +205,14 @@ def main():
                 charlie.signal("presentation-resume")
                 wait_for("Android resumed fresh presentation frames",
                          lambda: charlie.marker("presentation-resumed").exists(), participants)
+                bob.signal("video-on")
+                wait_for("Desktop screen registration", lambda: bob.marker("screen-registered").exists(), participants)
+                # RTCD's internal test API has no Mattermost screen_on echo.
+                # The publisher is gated until this registration is processed.
+                time.sleep(0.5)
+                bob.signal("screen-publish")
+                wait_for("Android received changing screen JPEGs across multiple seconds",
+                         lambda: charlie.marker("screen-continuity").exists(), participants)
                 charlie.signal("video-prepare")
                 wait_for("Android captured camera without publishing",
                          lambda: charlie.marker("camera-ready").exists(), participants)

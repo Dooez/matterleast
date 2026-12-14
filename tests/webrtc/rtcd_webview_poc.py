@@ -29,6 +29,8 @@ class WebViewPeer(RTCDSignaling):
         self.camera_reopen_requested = False
         self.presentation_paused_at = None
         self.presentation_resuming = False
+        self.screen_samples = set()
+        self.screen_started = None
 
     def log(self, message):
         print("[rtcd-webview] " + message, flush=True)
@@ -97,7 +99,15 @@ class WebViewPeer(RTCDSignaling):
             if self.video:
                 self.evaluate("""window.rtcdEvents = [];
                     window.rtcdPeer = createCallsPeer([], true, (type, value) => {
-                        if (type === 'videoFrame') value = {mid: value.mid, nonempty: !!value.jpeg};
+                        if (type === 'videoFrame') {
+                            // Hash the actual JPEG, not just the callback count.
+                            // A frozen first frame must never pass continuity.
+                            let hash = 2166136261;
+                            if (value.screen && value.jpeg)
+                                for (let i = 0; i < value.jpeg.length; ++i)
+                                    hash = Math.imul(hash ^ value.jpeg.charCodeAt(i), 16777619);
+                            value = {mid: value.mid, nonempty: !!value.jpeg, screen: !!value.screen, hash};
+                        }
                         rtcdEvents.push({type, value});
                     }, true); true""")
             else:
@@ -144,10 +154,18 @@ class WebViewPeer(RTCDSignaling):
                             self.camera_state = value["enabled"]
                         elif kind == "cameraSwitched":
                             self.mark("camera-switched")
+                        elif kind == "screenReceiveStats":
+                            self.log("screen receive: " + repr(value))
                         elif kind == "videoFrame" and value["nonempty"]:
                             if self.presentation_paused_at is not None and not self.presentation_resuming:
                                 raise RuntimeError("Video frame copied while presentation paused")
-                            if value["mid"] != "#local":
+                            if value["screen"]:
+                                if self.screen_started is None:
+                                    self.screen_started = time.monotonic()
+                                self.screen_samples.add(value["hash"])
+                                if len(self.screen_samples) >= 10 and time.monotonic() - self.screen_started >= 2:
+                                    self.mark("screen-continuity")
+                            if value["mid"] != "#local" and not value["screen"]:
                                 self.mark("video-received")
                                 if self.presentation_resuming:
                                     self.mark("presentation-resumed")

@@ -402,3 +402,13 @@ cancel fence native and JS work by request identity. This is not zero-copy:
 physical background delivery, battery/CPU, rotation and device support must
 be measured before declaring the feature complete. Android platform contract:
 https://developer.android.com/media/grow/media-projection .
+
+Android incoming screen regression: a single displayed frame is insufficient
+for validation. The mixed RTCD/WebView test publishes a separate moving
+1280x720 screen stream and requires ten distinct JPEG fingerprints spanning
+at least two seconds. The receive bridge preserves its payload cap and tries
+lower JPEG quality/size if detailed content exceeds that cap. Every five
+seconds while presenting a screen it reports decoder/RTP/PLI counters and
+bridge delivery/drop counts; Android logs Qt JPEG acceptance/rejection too.
+No frame content, SDP or user identity is logged. Physical device retest is
+required to distinguish decoder stalls from bridge/presentation stalls.
