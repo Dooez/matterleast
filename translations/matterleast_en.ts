@@ -4,570 +4,626 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="43"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="49"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="61"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="65"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="69"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="78"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="90"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="97"/>
         <source>Attachments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="43"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="61"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="69"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="90"/>
         <source>Downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="44"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="70"/>
         <source>Download files to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="47"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="62"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="73"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="91"/>
         <source>Always ask for save location before starting a download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="49"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="65"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="78"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="97"/>
         <source>Image thumbnails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="50"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="79"/>
         <source>Maximum width</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="51"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="53"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="80"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="82"/>
         <source> px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="52"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="81"/>
         <source>Maximum height</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="54"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="68"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="83"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="100"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="103"/>
         <source>Composer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="54"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="83"/>
         <source>Keyboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="55"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="84"/>
         <source>Send messages with Ctrl+Enter instead of Enter</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="57"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="86"/>
         <source>When enabled, Enter inserts a new line and Ctrl+Enter sends the message. Shift+Enter always inserts a new line.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="66"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="98"/>
         <source>Show media previews</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="68"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="100"/>
         <source>Forwarding</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="69"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="101"/>
         <source>Forward with permalink</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="70"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="102"/>
         <source>Enabled: native Mattermost forwarding with a message preview. Disabled: send a standalone copy with its original author recorded. Posts with file attachments currently require permalink forwarding.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="72"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="119"/>
         <source>AI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="72"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="119"/>
         <source>Agent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="73"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="120"/>
         <source>Enable AI agent integration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="74"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="121"/>
         <source>Disabled by default. The ACP agent is launched only from an AI thread. MatterLeast passes a thread-scoped MCP server automatically.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="75"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="122"/>
         <source>ACP agent executable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="77"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="124"/>
         <source>Arguments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="79"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="126"/>
         <source>Example: hermes + acp. Agent credentials, providers and models are configured in the agent itself; MatterLeast does not read or store API keys.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="82"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="129"/>
         <source>Updates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="82"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="129"/>
         <source>Update checks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="83"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="130"/>
         <source>Check for updates automatically</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="85"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="132"/>
         <source>Update channel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="87"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="134"/>
         <source>Stable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="88"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="135"/>
         <source>Nightly</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="89"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="136"/>
         <source>Nightly builds receive newer, less-tested updates. Your explicit channel selection is preserved across updates.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="92"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="96"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="139"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="143"/>
         <source>Sidebar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="92"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="139"/>
         <source>Unread mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="93"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="140"/>
         <source>Ignore while filtering</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="95"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="142"/>
         <source>While text is entered in the channel filter, show matching read channels too. Clearing the text restores Unread mode.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="96"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="143"/>
         <source>Thread sidebar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="97"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="144"/>
         <source>Keep the thread pane in the current conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="99"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="146"/>
         <source>Switching channels or direct/group messages closes an unrelated thread pane. Opening a thread also switches to its parent conversation unless the active tab is pinned. Middle-click opens only a separate tab.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="102"/>
-        <source>Notifications</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="147"/>
+        <source>Resize window when opening and closing threads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="102"/>
-        <source>Channel message notifications</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="103"/>
-        <source>Notify about messages in channels</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="106"/>
-        <source>Only when I&apos;m explicitly mentioned</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="107"/>
-        <source>When I&apos;m mentioned or for all messages in favorite channels</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="108"/>
-        <source>For all messages in unmuted channels</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="109"/>
-        <source>Applies to new top-level messages. Muted channels remain silent. Direct/group messages and thread replies use their existing rules.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="110"/>
-        <source>Connection</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="110"/>
-        <source>HTTP fallback</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="111"/>
-        <source>Open conversations</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="112"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="114"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="223"/>
-        <source> s</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="112"/>
-        <source>Polling stops automatically when WebSocket delivery is restored.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="113"/>
-        <source>Other channel unread counts</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="114"/>
-        <source>Only activity and membership counters are refreshed, without downloading message history.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="116"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="182"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="191"/>
-        <source>Appearance</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="134"/>
-        <source>Color scheme</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="149"/>
+        <source>Keep a comfortable reading width for the channel and docked thread. Turn off to split the available space without resizing the main window.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="152"/>
-        <source>System light scheme</source>
+        <source>Notifications</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="154"/>
-        <source>System dark scheme</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="152"/>
+        <source>Channel message notifications</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="153"/>
+        <source>Notify about messages in channels</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="156"/>
+        <source>Only when I&apos;m explicitly mentioned</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="157"/>
-        <source>Chat theme</source>
+        <source>When I&apos;m mentioned or for all messages in favorite channels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="163"/>
-        <source>Maximum bubble width</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="158"/>
+        <source>For all messages in unmuted channels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="165"/>
-        <source> characters</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="176"/>
-        <source>Allow own messages on the opposite side</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="178"/>
-        <source>Time in threads</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="180"/>
-        <source>Relative (e.g. 5 minutes ago)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="181"/>
-        <source>Clock time (same as channels)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="182"/>
-        <source>Fonts</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="183"/>
-        <source>Chat</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="186"/>
-        <source>Interface</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="188"/>
-        <source>Code blocks</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="191"/>
-        <source>Emoji</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="192"/>
-        <source>Render text smileys as emoji in messages</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="194"/>
-        <source>Convert text smileys while typing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="199"/>
-        <source>Default skin tone</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="202"/>
-        <source>Default gender</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="208"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="210"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="216"/>
-        <source>Cache</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="208"/>
-        <source>Attachment files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="209"/>
-        <source>Maximum disk cache</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="209"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="212"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="219"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="220"/>
-        <source> MB</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="210"/>
-        <source>Post cache on disk</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="211"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="217"/>
-        <source>Keep channels opened within</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="211"/>
-        <source> h</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="212"/>
-        <source>Maximum compressed payload</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="213"/>
-        <source>Maximum posts</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="214"/>
-        <source>Maximum replies per thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="215"/>
-        <source>Maintenance interval</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="215"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="217"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="222"/>
-        <source> min</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="216"/>
-        <source>Post cache in memory</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="218"/>
-        <source>Post caches are admitted by channel recency, not message activity.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="219"/>
-        <source>Hard accounted limit</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="220"/>
-        <source>Trim target after pressure</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="222"/>
-        <source>Cold post idle TTL</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="223"/>
-        <source>Sweep interval</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="117"/>
-        <source>Native</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="120"/>
-        <source>Light</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="121"/>
-        <source>Dark</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="122"/>
-        <source>Nordic</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="123"/>
-        <source>Forest</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="124"/>
-        <source>Twilight</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="125"/>
-        <source>Lagoon</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="126"/>
-        <source>Sandstone</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="127"/>
-        <source>Lavender</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="130"/>
-        <source>System</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="131"/>
-        <source>Default (dark)</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="159"/>
+        <source>Applies to new top-level messages. Muted channels remain silent. Direct/group messages and thread replies use their existing rules.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="161"/>
-        <source>Modern</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="173"/>
+        <source>Sounds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="162"/>
-        <source>Bubble</source>
+        <source>Theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="163"/>
+        <source>Sound theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="170"/>
+        <source>Volume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="171"/>
+        <source> %</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="174"/>
+        <source>Events</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="176"/>
+        <source>Incoming message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="177"/>
+        <source>Favorite conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="178"/>
+        <source>Mention</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="179"/>
+        <source>Personal mention</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="180"/>
+        <source>KTalk meeting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="181"/>
+        <source>Incoming call</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="182"/>
+        <source>Message sent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="183"/>
+        <source>Missed call</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="184"/>
+        <source>Call declined</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="197"/>
+        <source>Sound file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="204"/>
+        <source>Connection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="204"/>
+        <source>HTTP fallback</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="205"/>
-        <source>No preference</source>
+        <source>Open conversations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="206"/>
-        <source>Male</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="208"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="299"/>
+        <source> s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="206"/>
+        <source>Polling stops automatically when WebSocket delivery is restored.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="207"/>
-        <source>Female</source>
+        <source>Other channel unread counts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="208"/>
+        <source>Only activity and membership counters are refreshed, without downloading message history.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="210"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="272"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="281"/>
+        <source>Appearance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="216"/>
+        <source>System language</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="222"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="241"/>
+        <source>Color scheme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="247"/>
+        <source>Chat theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="253"/>
+        <source>Maximum bubble width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="255"/>
+        <source> characters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="266"/>
+        <source>Allow own messages on the opposite side</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="268"/>
+        <source>Time in threads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="270"/>
+        <source>Relative (e.g. 5 minutes ago)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="271"/>
+        <source>Clock time (same as channels)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="272"/>
+        <source>Fonts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="273"/>
+        <source>Chat</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="276"/>
+        <source>Interface</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="278"/>
+        <source>Code blocks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="103"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="281"/>
+        <source>Emoji</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="282"/>
+        <source>Render text smileys as emoji in messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="104"/>
+        <source>Convert text smileys while typing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="109"/>
+        <source>Default skin tone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="112"/>
+        <source>Default gender</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="284"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="286"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="292"/>
+        <source>Cache</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="284"/>
+        <source>Attachment files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="285"/>
+        <source>Maximum disk cache</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="76"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="94"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="285"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="288"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="295"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="296"/>
+        <source> MB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="235"/>
+        <source>Light color scheme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="237"/>
+        <source>Dark color scheme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="286"/>
+        <source>Post cache on disk</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="287"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="293"/>
+        <source>Keep channels opened within</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="287"/>
+        <source> h</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="288"/>
+        <source>Maximum compressed payload</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="289"/>
+        <source>Maximum posts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="290"/>
+        <source>Maximum replies per thread</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="291"/>
+        <source>Maintenance interval</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="291"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="293"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="298"/>
+        <source> min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="292"/>
+        <source>Post cache in memory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="294"/>
+        <source>Post caches are admitted by channel recency, not message activity.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="295"/>
+        <source>Hard accounted limit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="296"/>
+        <source>Trim target after pressure</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="298"/>
+        <source>Cold post idle TTL</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="299"/>
+        <source>Sweep interval</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="20"/>
+        <source>Native</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="30"/>
+        <source>Default (dark)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="251"/>
+        <source>Modern</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="252"/>
+        <source>Bubble</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="115"/>
+        <source>No preference</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="116"/>
+        <source>Male</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="117"/>
+        <source>Female</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="211"/>
         <source>Language (after restart)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="120"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="214"/>
         <source>Restart MatterLeast to apply the interface language.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="50"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="68"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="75"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="93"/>
         <source>Maximum managed download storage</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="52"/>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="70"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="77"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="95"/>
         <source>Applies across accounts. Files are never deleted automatically; free space or use Save as when the limit is reached.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -597,11 +653,6 @@
     <message>
         <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.ui" line="113"/>
         <source>Download</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.ui" line="132"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If the file was not downloaded, it will be downloaded to the temporary directory and opened.&lt;/p&gt;&lt;p&gt;If the file was downloaded, the downloaded file will be opened.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -638,6 +689,90 @@
     <message>
         <location filename="../sources/chat-area/post/attachments/AttachedVideoFile.ui" line="20"/>
         <source>TextLabel</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentDownloadIndex</name>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="153"/>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="318"/>
+        <source>Cannot open the download index</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="162"/>
+        <source>Managed downloads are in use by another application instance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="169"/>
+        <source>Cannot recover interrupted downloads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="322"/>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="327"/>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="333"/>
+        <source>Download storage limit reached. Free space or use Save as.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="345"/>
+        <source>Cannot create the download directory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="350"/>
+        <source>Invalid download directory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="371"/>
+        <source>Cannot journal the download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="393"/>
+        <source>Invalid document provider destination</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="401"/>
+        <source>This attachment is already being saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="491"/>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="504"/>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="511"/>
+        <source>Cannot update the download index</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="524"/>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="562"/>
+        <source>Cannot record the downloaded file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="530"/>
+        <source>Downloaded file has an unexpected size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="545"/>
+        <source>Cannot query the download index</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="573"/>
+        <source>Cannot publish the downloaded file without overwriting an existing file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="578"/>
+        <source>File saved, but the download index could not be updated</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -703,42 +838,57 @@
 <context>
     <name>CallControls</name>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="19"/>
+        <location filename="../sources/mobile/CallControls.qml" line="22"/>
         <source>Accept</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="31"/>
+        <location filename="../sources/mobile/CallControls.qml" line="34"/>
         <source>Unmute</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="31"/>
+        <location filename="../sources/mobile/CallControls.qml" line="34"/>
         <source>Mute</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="43"/>
+        <location filename="../sources/mobile/CallControls.qml" line="46"/>
         <source>Camera</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="55"/>
+        <location filename="../sources/mobile/CallControls.qml" line="58"/>
         <source>Output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="64"/>
+        <location filename="../sources/mobile/CallControls.qml" line="69"/>
+        <source>Stop sharing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/CallControls.qml" line="70"/>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/CallControls.qml" line="70"/>
+        <source>Screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/CallControls.qml" line="83"/>
         <source>Decline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="65"/>
+        <location filename="../sources/mobile/CallControls.qml" line="84"/>
         <source>Leave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/CallControls.qml" line="65"/>
+        <location filename="../sources/mobile/CallControls.qml" line="84"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
@@ -801,7 +951,7 @@
     </message>
     <message>
         <location filename="../sources/mobile/CallPopup.qml" line="235"/>
-        <source>Sharing screen (screen video not yet supported)</source>
+        <source>Sharing screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -818,279 +968,319 @@
 <context>
     <name>CallsGStreamerPlugin</name>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsPlugin.cpp" line="123"/>
+        <location filename="../plugins/calls-gstreamer/CallsPlugin.cpp" line="151"/>
         <source>Leave audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsPlugin.cpp" line="124"/>
+        <location filename="../plugins/calls-gstreamer/CallsPlugin.cpp" line="152"/>
         <source>Join or start audio call</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/CallsPlugin.cpp" line="176"/>
+        <source>Screen sharing</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>CallsSession</name>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="96"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="99"/>
         <source>Checking video support on the Calls server…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="113"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="116"/>
         <source>Mattermost Calls API not found (HTTP 404). Check that the Calls server plugin is enabled and the /plugins/ path is forwarded to Mattermost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="117"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="120"/>
         <source>Could not request Mattermost Calls configuration: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="120"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="123"/>
         <source>Could not retrieve Mattermost Calls configuration (HTTP %1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="132"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="135"/>
         <source>Camera disabled by the Mattermost Calls server (EnableVideo)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="135"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="138"/>
         <source>Camera unavailable: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="138"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="141"/>
         <source>Preparing camera media…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="154"/>
-        <location filename="../sources/calls/CallsSession.cpp" line="219"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="157"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="222"/>
         <source>Account is not connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="173"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="176"/>
         <source>Could not send Mattermost Calls join request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="208"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="211"/>
         <source>Could not check call availability</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="214"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="217"/>
         <source>Another call is already active</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="276"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="284"/>
         <source>No active call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="377"/>
-        <location filename="../sources/calls/CallsSession.cpp" line="784"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="386"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="869"/>
         <source>Call ended</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="640"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="698"/>
         <source>Connection lost before joining the call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="751"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="826"/>
         <source>Camera media could not be initialized</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="782"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="867"/>
         <source>Call declined</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/calls/CallsSession.cpp" line="783"/>
+        <location filename="../sources/calls/CallsSession.cpp" line="868"/>
         <source>No answer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/calls/CallsSession.cpp" line="979"/>
+        <source>Screen sharing could not be started in time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/calls/CallsSession.cpp" line="1006"/>
+        <source>Could not announce screen sharing</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>CallsWindow</name>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="120"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="682"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="687"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="740"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="137"/>
+        <source>Waiting for screen video…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="174"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="773"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="778"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="832"/>
         <source>Audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="184"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="784"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="241"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="900"/>
         <source>Call again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="214"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="271"/>
         <source>Choose microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="236"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="812"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="293"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="928"/>
         <source>Choose camera</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="374"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="442"/>
         <source>System default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="474"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="565"/>
         <source>Speaking</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="477"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="568"/>
         <source>Hand raised</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="480"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="571"/>
         <source>Sharing screen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="515"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="606"/>
         <source>Camera on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="632"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="636"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="638"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="723"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="727"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="729"/>
         <source>You</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="633"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="724"/>
         <source>Participant %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="642"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="733"/>
         <source>Microphone off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="643"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="734"/>
         <source>Microphone on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="688"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="743"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="779"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="835"/>
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="689"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="780"/>
         <source>Audio call connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="690"/>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="749"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="781"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="841"/>
         <source>Leaving call…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="697"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="788"/>
         <source>1 participant</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="698"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="789"/>
         <source>%1 participants</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="721"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="812"/>
         <source>Call — %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="746"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="838"/>
         <source>Waiting for other participants…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="752"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="844"/>
         <source>Call failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="784"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="891"/>
+        <source>Stop sharing screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="892"/>
+        <source>Cancel screen sharing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="893"/>
+        <source>Share screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="893"/>
+        <source>Screen sharing is unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="900"/>
         <source>Checking…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="802"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="918"/>
         <source>Camera is unavailable for this call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="805"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="921"/>
         <source>Camera will be available after connecting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="807"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="923"/>
         <source>Turn camera off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="807"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="923"/>
         <source>Turn camera on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="815"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="931"/>
         <source>Unmute microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="816"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="932"/>
         <source>Mute microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="818"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="934"/>
         <source>Ctrl+M to toggle your microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="823"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="939"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="827"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="943"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="830"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="946"/>
         <source>Close call window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="830"/>
+        <location filename="../plugins/calls-gstreamer/CallsWindow.cpp" line="946"/>
         <source>End call</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1628,6 +1818,201 @@
     </message>
 </context>
 <context>
+    <name>ColorSchemeEditor</name>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="149"/>
+        <source>Channels</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="162"/>
+        <source>New colors?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="164"/>
+        <source>Looks good!</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="168"/>
+        <source>Example link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="178"/>
+        <source>Write a message…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="242"/>
+        <source>Color scheme editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="259"/>
+        <source>Save as…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="260"/>
+        <source>Reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="264"/>
+        <source>Delete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="268"/>
+        <source>Import…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="269"/>
+        <source>Export…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="290"/>
+        <source>Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="291"/>
+        <source>Surface</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="292"/>
+        <source>Header</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="293"/>
+        <source>Header text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="294"/>
+        <source>Text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="295"/>
+        <source>Muted text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="296"/>
+        <source>Placeholder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="297"/>
+        <source>Link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="298"/>
+        <source>Accent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="299"/>
+        <source>Accent text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="300"/>
+        <source>Divider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="301"/>
+        <source>Avatar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="302"/>
+        <source>Chat background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="303"/>
+        <source>Incoming</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="304"/>
+        <source>Outgoing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="306"/>
+        <source>Interface</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="307"/>
+        <source>Chat</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="343"/>
+        <source>Pattern</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="345"/>
+        <source>Dark scheme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="355"/>
+        <source>Preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="416"/>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="465"/>
+        <source>Invalid scheme or scheme limit reached.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="445"/>
+        <source>Scheme name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="447"/>
+        <source>%1 copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="475"/>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="493"/>
+        <source>Color schemes (*.json)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="484"/>
+        <source>Invalid color scheme file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="500"/>
+        <source>Could not export color scheme.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ColorSchemeEditor.cpp" line="530"/>
+        <source>Could not save color schemes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>DirectoryPopup</name>
     <message>
         <location filename="../sources/mobile/DirectoryPopup.qml" line="79"/>
@@ -1917,281 +2302,281 @@
     <name>Main</name>
     <message>
         <location filename="../sources/mobile/Main.qml" line="67"/>
-        <location filename="../sources/mobile/Main.qml" line="423"/>
-        <location filename="../sources/mobile/Main.qml" line="1164"/>
-        <location filename="../sources/mobile/Main.qml" line="1165"/>
+        <location filename="../sources/mobile/Main.qml" line="429"/>
+        <location filename="../sources/mobile/Main.qml" line="1241"/>
+        <location filename="../sources/mobile/Main.qml" line="1242"/>
         <source>MatterLeast</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="334"/>
-        <location filename="../sources/mobile/Main.qml" line="987"/>
+        <location filename="../sources/mobile/Main.qml" line="340"/>
+        <location filename="../sources/mobile/Main.qml" line="1017"/>
         <source>Start KTalk Meeting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="341"/>
+        <location filename="../sources/mobile/Main.qml" line="347"/>
         <source>Are you sure you want to start a call in this thread?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="342"/>
+        <location filename="../sources/mobile/Main.qml" line="348"/>
         <source>Are you sure you want to start a call in this conversation?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="348"/>
+        <location filename="../sources/mobile/Main.qml" line="354"/>
         <source>Call with sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="352"/>
-        <location filename="../sources/mobile/Main.qml" line="612"/>
-        <location filename="../sources/mobile/Main.qml" line="3095"/>
+        <location filename="../sources/mobile/Main.qml" line="358"/>
+        <location filename="../sources/mobile/Main.qml" line="618"/>
+        <location filename="../sources/mobile/Main.qml" line="3233"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="355"/>
+        <location filename="../sources/mobile/Main.qml" line="361"/>
         <source>Call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="442"/>
+        <location filename="../sources/mobile/Main.qml" line="448"/>
         <source>WebRTC diagnostic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="451"/>
+        <location filename="../sources/mobile/Main.qml" line="457"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="576"/>
+        <location filename="../sources/mobile/Main.qml" line="582"/>
         <source>Connection lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="583"/>
+        <location filename="../sources/mobile/Main.qml" line="589"/>
         <source>Could not leave the channel.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="590"/>
+        <location filename="../sources/mobile/Main.qml" line="596"/>
         <source>Leave channel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="604"/>
+        <location filename="../sources/mobile/Main.qml" line="610"/>
         <source>Leave this channel? You will no longer receive its messages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="617"/>
+        <location filename="../sources/mobile/Main.qml" line="623"/>
         <source>Leave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="736"/>
+        <location filename="../sources/mobile/Main.qml" line="766"/>
         <source>Close search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="736"/>
-        <location filename="../sources/mobile/Main.qml" line="3359"/>
+        <location filename="../sources/mobile/Main.qml" line="766"/>
+        <location filename="../sources/mobile/Main.qml" line="3497"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="751"/>
-        <location filename="../sources/mobile/Main.qml" line="2468"/>
+        <location filename="../sources/mobile/Main.qml" line="781"/>
+        <location filename="../sources/mobile/Main.qml" line="2545"/>
         <source>Conversation actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="751"/>
+        <location filename="../sources/mobile/Main.qml" line="781"/>
         <source>Channel actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="789"/>
+        <location filename="../sources/mobile/Main.qml" line="819"/>
         <source>Search messages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="795"/>
+        <location filename="../sources/mobile/Main.qml" line="825"/>
         <source>New conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="801"/>
+        <location filename="../sources/mobile/Main.qml" line="831"/>
         <source>New channel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="810"/>
+        <location filename="../sources/mobile/Main.qml" line="840"/>
         <source>Browse public channels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="816"/>
+        <location filename="../sources/mobile/Main.qml" line="846"/>
         <source>Add another team</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="822"/>
+        <location filename="../sources/mobile/Main.qml" line="852"/>
         <source>User groups</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="828"/>
+        <location filename="../sources/mobile/Main.qml" line="858"/>
         <source>Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="834"/>
+        <location filename="../sources/mobile/Main.qml" line="864"/>
         <source>About</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="840"/>
+        <location filename="../sources/mobile/Main.qml" line="870"/>
         <source>My profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="848"/>
+        <location filename="../sources/mobile/Main.qml" line="878"/>
         <source>Set status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="903"/>
+        <location filename="../sources/mobile/Main.qml" line="933"/>
         <source>Search in conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="912"/>
+        <location filename="../sources/mobile/Main.qml" line="942"/>
         <source>Copy reference</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="919"/>
+        <location filename="../sources/mobile/Main.qml" line="949"/>
         <source>Copy link to thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="919"/>
+        <location filename="../sources/mobile/Main.qml" line="949"/>
         <source>Copy link to chat</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="926"/>
+        <location filename="../sources/mobile/Main.qml" line="956"/>
         <source>Remove from Favorites</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="926"/>
+        <location filename="../sources/mobile/Main.qml" line="956"/>
         <source>Add to Favorites</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="935"/>
+        <location filename="../sources/mobile/Main.qml" line="965"/>
         <source>Move to category…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="946"/>
+        <location filename="../sources/mobile/Main.qml" line="976"/>
         <source>Remove from category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="958"/>
+        <location filename="../sources/mobile/Main.qml" line="988"/>
         <source>Unmute conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="959"/>
+        <location filename="../sources/mobile/Main.qml" line="989"/>
         <source>Mute conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="966"/>
+        <location filename="../sources/mobile/Main.qml" line="996"/>
         <source>Unfollow thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="966"/>
+        <location filename="../sources/mobile/Main.qml" line="996"/>
         <source>Follow thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="975"/>
-        <location filename="../sources/mobile/Main.qml" line="1372"/>
+        <location filename="../sources/mobile/Main.qml" line="1005"/>
+        <location filename="../sources/mobile/Main.qml" line="1449"/>
         <source>Return to call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="975"/>
+        <location filename="../sources/mobile/Main.qml" line="1005"/>
         <source>Join or start audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="993"/>
+        <location filename="../sources/mobile/Main.qml" line="1023"/>
         <source>Create poll</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1002"/>
+        <location filename="../sources/mobile/Main.qml" line="1032"/>
         <source>View Profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1011"/>
+        <location filename="../sources/mobile/Main.qml" line="1041"/>
         <source>Convert to private channel…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1018"/>
+        <location filename="../sources/mobile/Main.qml" line="1048"/>
         <source>Channel properties…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1025"/>
+        <location filename="../sources/mobile/Main.qml" line="1055"/>
         <source>View channel members</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1034"/>
+        <location filename="../sources/mobile/Main.qml" line="1064"/>
         <source>Leave channel…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1041"/>
+        <location filename="../sources/mobile/Main.qml" line="1071"/>
         <source>Pinned messages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1058"/>
+        <location filename="../sources/mobile/Main.qml" line="1088"/>
         <source>Add server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1073"/>
+        <location filename="../sources/mobile/Main.qml" line="1103"/>
         <source>Edit layout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1089"/>
-        <location filename="../sources/mobile/Main.qml" line="1108"/>
+        <location filename="../sources/mobile/Main.qml" line="1119"/>
+        <location filename="../sources/mobile/Main.qml" line="1138"/>
         <source>Search conversations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1131"/>
+        <location filename="../sources/mobile/Main.qml" line="1161"/>
         <source>Undo last draft removal</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../sources/mobile/Main.qml" line="1145"/>
+        <location filename="../sources/mobile/Main.qml" line="1175"/>
         <source>Delete %n draft(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -2199,149 +2584,149 @@
         </translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1164"/>
-        <location filename="../sources/mobile/Main.qml" line="1776"/>
+        <location filename="../sources/mobile/Main.qml" line="1241"/>
+        <location filename="../sources/mobile/Main.qml" line="1853"/>
         <source>Sign in</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1168"/>
+        <location filename="../sources/mobile/Main.qml" line="1245"/>
         <source>Scheduled messages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1172"/>
+        <location filename="../sources/mobile/Main.qml" line="1249"/>
         <source>Conversations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1172"/>
+        <location filename="../sources/mobile/Main.qml" line="1249"/>
         <source>Servers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1364"/>
+        <location filename="../sources/mobile/Main.qml" line="1441"/>
         <source>Incoming call · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1365"/>
+        <location filename="../sources/mobile/Main.qml" line="1442"/>
         <source>Call · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1378"/>
+        <location filename="../sources/mobile/Main.qml" line="1455"/>
         <source>Leave call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1480"/>
+        <location filename="../sources/mobile/Main.qml" line="1557"/>
         <source>Dismiss notification</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1621"/>
+        <location filename="../sources/mobile/Main.qml" line="1698"/>
         <source>Collapse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1621"/>
+        <location filename="../sources/mobile/Main.qml" line="1698"/>
         <source>Expand</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1633"/>
+        <location filename="../sources/mobile/Main.qml" line="1710"/>
         <source>Disconnect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1633"/>
+        <location filename="../sources/mobile/Main.qml" line="1710"/>
         <source>Connect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1644"/>
-        <location filename="../sources/mobile/Main.qml" line="1659"/>
+        <location filename="../sources/mobile/Main.qml" line="1721"/>
+        <location filename="../sources/mobile/Main.qml" line="1736"/>
         <source>Server settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1672"/>
+        <location filename="../sources/mobile/Main.qml" line="1749"/>
         <source>Display name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1713"/>
+        <location filename="../sources/mobile/Main.qml" line="1790"/>
         <source>Connect to your Mattermost server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1719"/>
+        <location filename="../sources/mobile/Main.qml" line="1796"/>
         <source>Server URL</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1735"/>
+        <location filename="../sources/mobile/Main.qml" line="1812"/>
         <source>Username or email</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1753"/>
+        <location filename="../sources/mobile/Main.qml" line="1830"/>
         <source>Use personal access token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1758"/>
+        <location filename="../sources/mobile/Main.qml" line="1835"/>
         <source>Personal access token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1758"/>
+        <location filename="../sources/mobile/Main.qml" line="1835"/>
         <source>Password</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1803"/>
+        <location filename="../sources/mobile/Main.qml" line="1880"/>
         <source>Hide details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1803"/>
+        <location filename="../sources/mobile/Main.qml" line="1880"/>
         <source>Details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1840"/>
+        <location filename="../sources/mobile/Main.qml" line="1917"/>
         <source>Channels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1840"/>
+        <location filename="../sources/mobile/Main.qml" line="1917"/>
         <source>Activity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1851"/>
+        <location filename="../sources/mobile/Main.qml" line="1928"/>
         <source>%1 (%2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1930"/>
+        <location filename="../sources/mobile/Main.qml" line="2007"/>
         <source>Waiting for conversations. If needed, sign in again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="1935"/>
+        <location filename="../sources/mobile/Main.qml" line="2012"/>
         <source>Sign in again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2757"/>
+        <location filename="../sources/mobile/Main.qml" line="2895"/>
         <source>Go to unread or latest message</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../sources/mobile/Main.qml" line="2820"/>
+        <location filename="../sources/mobile/Main.qml" line="2958"/>
         <source>%n scheduled message(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -2349,18 +2734,18 @@
         </translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2838"/>
-        <location filename="../sources/mobile/Main.qml" line="2879"/>
+        <location filename="../sources/mobile/Main.qml" line="2976"/>
+        <location filename="../sources/mobile/Main.qml" line="3017"/>
         <source>Cancel editing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2862"/>
+        <location filename="../sources/mobile/Main.qml" line="3000"/>
         <source>Editing message</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../sources/mobile/Main.qml" line="2870"/>
+        <location filename="../sources/mobile/Main.qml" line="3008"/>
         <source>%n existing attachment(s) retained</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -2368,235 +2753,235 @@
         </translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2891"/>
+        <location filename="../sources/mobile/Main.qml" line="3029"/>
         <source>Recovered draft</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2895"/>
+        <location filename="../sources/mobile/Main.qml" line="3033"/>
         <source>Done</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2934"/>
+        <location filename="../sources/mobile/Main.qml" line="3072"/>
         <source>Quoted reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2962"/>
+        <location filename="../sources/mobile/Main.qml" line="3100"/>
         <source>Message reference</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2975"/>
+        <location filename="../sources/mobile/Main.qml" line="3113"/>
         <source>Show less</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2975"/>
+        <location filename="../sources/mobile/Main.qml" line="3113"/>
         <source>Show more…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="2989"/>
+        <location filename="../sources/mobile/Main.qml" line="3127"/>
         <source>Remove quote</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3014"/>
+        <location filename="../sources/mobile/Main.qml" line="3152"/>
         <source>Inline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3015"/>
+        <location filename="../sources/mobile/Main.qml" line="3153"/>
         <source>Insert image into message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3022"/>
+        <location filename="../sources/mobile/Main.qml" line="3160"/>
         <source>Remove attachment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3030"/>
+        <location filename="../sources/mobile/Main.qml" line="3168"/>
         <source>Importing files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3089"/>
-        <location filename="../sources/mobile/Main.qml" line="3180"/>
+        <location filename="../sources/mobile/Main.qml" line="3227"/>
+        <location filename="../sources/mobile/Main.qml" line="3318"/>
         <source>Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3090"/>
+        <location filename="../sources/mobile/Main.qml" line="3228"/>
         <source>Text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3098"/>
+        <location filename="../sources/mobile/Main.qml" line="3236"/>
         <source>Apply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3107"/>
+        <location filename="../sources/mobile/Main.qml" line="3245"/>
         <source>Enter a valid HTTP or HTTPS URL.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3172"/>
+        <location filename="../sources/mobile/Main.qml" line="3310"/>
         <source>Bold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3173"/>
+        <location filename="../sources/mobile/Main.qml" line="3311"/>
         <source>Italic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3174"/>
+        <location filename="../sources/mobile/Main.qml" line="3312"/>
         <source>Strikethrough</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3175"/>
+        <location filename="../sources/mobile/Main.qml" line="3313"/>
         <source>Inline code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3176"/>
+        <location filename="../sources/mobile/Main.qml" line="3314"/>
         <source>Code block</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3177"/>
+        <location filename="../sources/mobile/Main.qml" line="3315"/>
         <source>Quote</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3178"/>
+        <location filename="../sources/mobile/Main.qml" line="3316"/>
         <source>Bulleted list</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3179"/>
+        <location filename="../sources/mobile/Main.qml" line="3317"/>
         <source>Numbered list</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3181"/>
+        <location filename="../sources/mobile/Main.qml" line="3319"/>
         <source>Preview</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3182"/>
+        <location filename="../sources/mobile/Main.qml" line="3320"/>
         <source>Message priority</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3183"/>
+        <location filename="../sources/mobile/Main.qml" line="3321"/>
         <source>Schedule message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3275"/>
+        <location filename="../sources/mobile/Main.qml" line="3413"/>
         <source>Formatting and message actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3342"/>
+        <location filename="../sources/mobile/Main.qml" line="3480"/>
         <source>Choose a future time for a valid message.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3348"/>
-        <location filename="../sources/mobile/Main.qml" line="3362"/>
+        <location filename="../sources/mobile/Main.qml" line="3486"/>
+        <location filename="../sources/mobile/Main.qml" line="3500"/>
         <source>Send now</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3354"/>
+        <location filename="../sources/mobile/Main.qml" line="3492"/>
         <source>Send this message immediately? The scheduled copy will then be deleted.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3372"/>
-        <location filename="../sources/mobile/Main.qml" line="3762"/>
+        <location filename="../sources/mobile/Main.qml" line="3510"/>
+        <location filename="../sources/mobile/Main.qml" line="3917"/>
         <source>Attach files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3387"/>
+        <location filename="../sources/mobile/Main.qml" line="3525"/>
         <source>Insert emoji</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3413"/>
+        <location filename="../sources/mobile/Main.qml" line="3551"/>
         <source>Preparing…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3420"/>
+        <location filename="../sources/mobile/Main.qml" line="3558"/>
         <source>Recording locked</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3421"/>
+        <location filename="../sources/mobile/Main.qml" line="3559"/>
         <source>Slide up to lock</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3421"/>
+        <location filename="../sources/mobile/Main.qml" line="3559"/>
         <source>Finalizing…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3429"/>
+        <location filename="../sources/mobile/Main.qml" line="3567"/>
         <source>Cancel recording</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3730"/>
+        <location filename="../sources/mobile/Main.qml" line="3885"/>
         <source>Edit message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3731"/>
+        <location filename="../sources/mobile/Main.qml" line="3886"/>
         <source>Reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3731"/>
+        <location filename="../sources/mobile/Main.qml" line="3886"/>
         <source>Message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3787"/>
+        <location filename="../sources/mobile/Main.qml" line="3942"/>
         <source>Send recording</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3788"/>
+        <location filename="../sources/mobile/Main.qml" line="3943"/>
         <source>Save edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3788"/>
+        <location filename="../sources/mobile/Main.qml" line="3943"/>
         <source>Send</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3788"/>
+        <location filename="../sources/mobile/Main.qml" line="3943"/>
         <source>Record voice message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3789"/>
+        <location filename="../sources/mobile/Main.qml" line="3944"/>
         <source>Urgent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/Main.qml" line="3790"/>
+        <location filename="../sources/mobile/Main.qml" line="3945"/>
         <source>Important</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2743,17 +3128,17 @@
 <context>
     <name>Mattermost::AccountNotifications</name>
     <message>
-        <location filename="../sources/notifications/AccountNotifications.cpp" line="75"/>
+        <location filename="../sources/notifications/AccountNotifications.cpp" line="113"/>
         <source>Mattermost</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/notifications/AccountNotifications.cpp" line="111"/>
+        <location filename="../sources/notifications/AccountNotifications.cpp" line="149"/>
         <source>Missed call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/notifications/AccountNotifications.cpp" line="126"/>
+        <location filename="../sources/notifications/AccountNotifications.cpp" line="171"/>
         <source>Incoming audio call</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3004,6 +3389,35 @@
     </message>
 </context>
 <context>
+    <name>Mattermost::AndroidDownloadFolder</name>
+    <message>
+        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="54"/>
+        <source>Download index unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="55"/>
+        <source>Used: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="66"/>
+        <source>Cannot read the download index</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="83"/>
+        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="98"/>
+        <source>Cannot verify the download folder. No records were removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="102"/>
+        <source>Download storage updated</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Mattermost::AppNavigationService</name>
     <message>
         <location filename="../sources/navigation/AppNavigationService.cpp" line="492"/>
@@ -3050,70 +3464,58 @@
 <context>
     <name>Mattermost::AttachedBinaryFile</name>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="70"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="73"/>
         <source>Download file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="74"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="77"/>
         <source>Open file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="79"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="82"/>
         <source>Show in file manager</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="88"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="91"/>
         <source>Cancel download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="121"/>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="231"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="118"/>
         <source>Select and copy the saved file path</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="131"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="132"/>
         <source>Download interrupted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="161"/>
-        <source>Save file as - MatterLeast</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="203"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="156"/>
         <source>Downloading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="212"/>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="275"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="165"/>
         <source>Downloading: %1 / %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="223"/>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="285"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="178"/>
         <source>Download failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="252"/>
-        <source>Account is offline</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="262"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="148"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="186"/>
         <source>Open failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="318"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedBinaryFile.cpp" line="229"/>
         <source>&lt;b&gt;File:&lt;/b&gt; %1&lt;br/&gt;&lt;b&gt;Type:&lt;/b&gt; %2&lt;br/&gt;&lt;b&gt;Size:&lt;/b&gt; %3</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3144,42 +3546,42 @@
 <context>
     <name>Mattermost::AttachmentBatchSave</name>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="35"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="38"/>
         <source>Save all attachments to…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="53"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="56"/>
         <source>Preparing attachments…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="53"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="56"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="55"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="58"/>
         <source>Saving attachments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="102"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="105"/>
         <source>Saving %1 (%2 of %3)…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="123"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="126"/>
         <source>%1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="161"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="164"/>
         <source>Some attachments could not be saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="162"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentBatchSave.cpp" line="165"/>
         <source>Saved %1 file(s); %2 failed.
 %3</source>
         <translation type="unfinished"></translation>
@@ -3188,12 +3590,12 @@
 <context>
     <name>Mattermost::AttachmentGallerySource</name>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedImageFile.cpp" line="642"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedImageFile.cpp" line="653"/>
         <source>No matching media</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachedImageFile.cpp" line="712"/>
+        <location filename="../sources/chat-area/post/attachments/AttachedImageFile.cpp" line="723"/>
         <source>Image unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3209,18 +3611,18 @@
 <context>
     <name>Mattermost::AttachmentService</name>
     <message>
-        <location filename="../sources/backend/AttachmentService.cpp" line="243"/>
+        <location filename="../sources/backend/AttachmentService.cpp" line="264"/>
         <source>Missing file ID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/backend/AttachmentService.cpp" line="322"/>
-        <location filename="../sources/backend/AttachmentService.cpp" line="366"/>
+        <location filename="../sources/backend/AttachmentService.cpp" line="343"/>
+        <location filename="../sources/backend/AttachmentService.cpp" line="464"/>
         <source>Account is offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/backend/AttachmentService.cpp" line="361"/>
+        <location filename="../sources/backend/AttachmentService.cpp" line="459"/>
         <source>Remote file is not available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3467,89 +3869,89 @@
 <context>
     <name>Mattermost::ChannelTree</name>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="293"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="304"/>
         <source>Direct Messages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1145"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1221"/>
         <source>Remove from Favorites</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1262"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1338"/>
         <source>Mark category as read</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1269"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1345"/>
         <source>Unmute category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1269"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1345"/>
         <source>Mute category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1271"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1347"/>
         <source>Expand category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1271"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1347"/>
         <source>Collapse category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1277"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1360"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1353"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1436"/>
         <source>Rename category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1280"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1372"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1356"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1448"/>
         <source>Delete category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1284"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1290"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1360"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1366"/>
         <source>Manually</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1285"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1288"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1361"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1364"/>
         <source>Recent activity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1285"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1287"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1361"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1363"/>
         <source>Alphabetically</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1286"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1362"/>
         <source>Sort: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1306"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1392"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1382"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1468"/>
         <source>Create category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1360"/>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1392"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1436"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1468"/>
         <source>Category name:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1373"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1449"/>
         <source>Delete this category? Its conversations will return to their default categories.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3574,7 +3976,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="872"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="873"/>
         <source>Until %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3584,83 +3986,83 @@
     <message>
         <location filename="../sources/chat-area/ChatArea.cpp" line="246"/>
         <location filename="../sources/chat-area/ChatArea.cpp" line="247"/>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="486"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="497"/>
         <source>Follow thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="400"/>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="401"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="411"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="412"/>
         <source>Conversation actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="412"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="423"/>
         <source>Copy link to thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="412"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="423"/>
         <source>Copy link to chat</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="450"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="461"/>
         <source>Open AI chat…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="486"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="497"/>
         <source>Unfollow thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="628"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="639"/>
         <source>A call is active in another conversation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="629"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="640"/>
         <source>Start audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="630"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="641"/>
         <source>Close failed call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="631"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="642"/>
         <source>Cancel audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="632"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="643"/>
         <source>Leave audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="715"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="726"/>
         <source>1 member</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="716"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="727"/>
         <source>%1 members</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="1028"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="1039"/>
         <source>1 pinned post</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.cpp" line="1029"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="1040"/>
         <source>%1 pinned posts</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../sources/chat-area/ChatArea.cpp" line="1049"/>
+        <location filename="../sources/chat-area/ChatArea.cpp" line="1060"/>
         <source>%n scheduled message(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -3764,22 +4166,22 @@
 <context>
     <name>Mattermost::ChatLogWidget</name>
     <message>
-        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2049"/>
+        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2052"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2051"/>
+        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2054"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2052"/>
+        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2055"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2075"/>
+        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2078"/>
         <source>%1 selected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3920,87 +4322,87 @@
 <context>
     <name>Mattermost::CustomStatusEditorDialog</name>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="105"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="104"/>
         <source>Set a custom status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="124"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="123"/>
         <source>What&apos;s your status?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="152"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="151"/>
         <source>Status message:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="156"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="155"/>
         <source>Don&apos;t clear automatically</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="157"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="156"/>
         <source>After 30 minutes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="158"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="157"/>
         <source>After 1 hour</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="159"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="158"/>
         <source>After 4 hours</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="160"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="159"/>
         <source>Today</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="161"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="160"/>
         <source>This week</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="162"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="161"/>
         <source>Choose date and time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="165"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="164"/>
         <source>Clear status:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="177"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="176"/>
         <source>Clear on:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="200"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="199"/>
         <source>RECENT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="208"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="207"/>
         <source>SUGGESTIONS</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="351"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="355"/>
         <source>Remove from recent statuses</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="407"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="419"/>
         <source>Choose an emoji</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="408"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="420"/>
         <source>Change emoji: %1 (Backspace at the start removes it)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4008,32 +4410,32 @@
 <context>
     <name>Mattermost::EmojiPickerWidget</name>
     <message>
-        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="335"/>
+        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="320"/>
         <source>Search emoji…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="336"/>
+        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="321"/>
         <source>Search emoji</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="738"/>
+        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="723"/>
         <source>No emoji found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="767"/>
+        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="752"/>
         <source>Search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="821"/>
+        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="806"/>
         <source>Hold to choose skin tone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="821"/>
+        <location filename="../sources/choose-emoji-dialog/EmojiPickerWidget.cpp" line="806"/>
         <source>Hold to choose gender and skin tone</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4101,7 +4503,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostForwardPolicy.cpp" line="123"/>
+        <location filename="../sources/chat-area/post/PostForwardPolicy.cpp" line="124"/>
         <source>%1 (@%2) · New direct message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4276,79 +4678,79 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="81"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="89"/>
         <source>Token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="81"/>
-        <location filename="../sources/login/LoginDialog.cpp" line="83"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="89"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="91"/>
         <source>Password</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="83"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="91"/>
         <source>Personal access token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="101"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="109"/>
         <source>Edit server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="102"/>
-        <location filename="../sources/login/LoginDialog.cpp" line="239"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="110"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="247"/>
         <source>Save</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="104"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="112"/>
         <source>Server user ID: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="113"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="121"/>
         <source>Disconnect to change server URL or credentials</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="146"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="154"/>
         <source>Enter your password or access token to verify the new server URL.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="162"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="170"/>
         <source>Enter a valid http:// or https:// server URL.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="165"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="173"/>
         <source>Enter your username and password or access token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="191"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="199"/>
         <source>These credentials belong to another configured account.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="192"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="200"/>
         <source>Login failed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="220"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="228"/>
         <source>Network error: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="228"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="236"/>
         <source>HTTP error %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/login/LoginDialog.cpp" line="239"/>
+        <location filename="../sources/login/LoginDialog.cpp" line="247"/>
         <source>Sign in</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4356,57 +4758,57 @@
 <context>
     <name>Mattermost::MainWindow</name>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="153"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="194"/>
         <source>Status update failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="171"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="212"/>
         <source>Availability</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="177"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="218"/>
         <source>Online</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="178"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="219"/>
         <source>Away</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="179"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="220"/>
         <source>Do not disturb</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="180"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="221"/>
         <source>Offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="203"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="244"/>
         <source>:%1:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="204"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="245"/>
         <source>Custom: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="208"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="249"/>
         <source>Set a custom status…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="248"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="289"/>
         <source>Clear custom status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/MainWindowProfile.cpp" line="259"/>
+        <location filename="../sources/MainWindowProfile.cpp" line="300"/>
         <source>View profile…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4525,7 +4927,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mainwindow.cpp" line="1216"/>
+        <location filename="../sources/mainwindow.cpp" line="1190"/>
         <source>User groups…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4652,82 +5054,82 @@ Channel: %3</source>
 <context>
     <name>Mattermost::MattermostApplication</name>
     <message>
-        <location filename="../sources/main.cpp" line="164"/>
+        <location filename="../sources/main.cpp" line="205"/>
         <source>Open MatterLeast</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="167"/>
+        <location filename="../sources/main.cpp" line="208"/>
         <source>Updates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="168"/>
+        <location filename="../sources/main.cpp" line="209"/>
         <source>Check for updates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="169"/>
+        <location filename="../sources/main.cpp" line="210"/>
         <source>Update and restart</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="172"/>
+        <location filename="../sources/main.cpp" line="213"/>
         <source>Check automatically</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="184"/>
+        <location filename="../sources/main.cpp" line="225"/>
         <source>Use nightly update channel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="207"/>
+        <location filename="../sources/main.cpp" line="248"/>
         <source>MatterLeast update failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="211"/>
+        <location filename="../sources/main.cpp" line="252"/>
         <source>Servers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="281"/>
+        <location filename="../sources/main.cpp" line="329"/>
         <source>Quit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="306"/>
+        <location filename="../sources/main.cpp" line="354"/>
         <source>Saved account settings could not be read. The original configuration has been preserved.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="316"/>
+        <location filename="../sources/main.cpp" line="364"/>
         <source>Account settings were written by a newer version of MatterLeast. No migration was attempted.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="319"/>
+        <location filename="../sources/main.cpp" line="367"/>
         <source>The previous session could not be migrated. Original settings were preserved.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="395"/>
+        <location filename="../sources/main.cpp" line="443"/>
         <source>connecting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="397"/>
+        <location filename="../sources/main.cpp" line="445"/>
         <source>sign-in required</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="397"/>
+        <location filename="../sources/main.cpp" line="445"/>
         <source>offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/main.cpp" line="406"/>
+        <location filename="../sources/main.cpp" line="454"/>
         <source>Add server…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4767,12 +5169,12 @@ Channel: %3</source>
 <context>
     <name>Mattermost::MessageContentWidget</name>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="664"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="882"/>
         <source>1 more source line</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="665"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="883"/>
         <source>%n more source lines</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -4780,12 +5182,12 @@ Channel: %3</source>
         </translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="666"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="884"/>
         <source>1 more line</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="667"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="885"/>
         <source>%n more lines</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -4793,72 +5195,72 @@ Channel: %3</source>
         </translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="913"/>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="963"/>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1071"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1131"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1181"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1289"/>
         <source>Show more</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="928"/>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1073"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1146"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1291"/>
         <source>Open in window</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="932"/>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="936"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1150"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1154"/>
         <source>Code options</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="947"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1165"/>
         <source>Copy code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="963"/>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1071"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1181"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1289"/>
         <source>Show less</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1076"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1294"/>
         <source>Wrap long lines</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1083"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1301"/>
         <source>Syntax highlighting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1094"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1312"/>
         <source>Plain text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1106"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1324"/>
         <source>Show original</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1106"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1324"/>
         <source>Format for reading</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1116"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1334"/>
         <source>Code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1116"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1334"/>
         <source>Code — %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1619"/>
+        <location filename="../sources/chat-area/post/MessageContentWidget.cpp" line="1832"/>
         <source>[Image]</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4944,72 +5346,72 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="163"/>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="309"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="176"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="323"/>
         <source>Incoming audio call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="215"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="228"/>
         <source>Return to MatterLeast before accepting the call.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="216"/>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="300"/>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="489"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="229"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="314"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="523"/>
         <source>Microphone permission was denied. Allow it in Android app settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="279"/>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="298"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="293"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="312"/>
         <source>Could not start another call. Check the server connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="308"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="322"/>
         <source>Waiting for microphone permission…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="311"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="325"/>
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="312"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="326"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="313"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="327"/>
         <source>Leaving…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="314"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="328"/>
         <source>Call finished</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="500"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="534"/>
         <source>Return to MatterLeast before starting a call.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="510"/>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="514"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="544"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="548"/>
         <source>This call is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="517"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="551"/>
         <source>Could not join this call. Check the server connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileCalls.cpp" line="573"/>
+        <location filename="../sources/mobile/MobileCalls.cpp" line="607"/>
         <source>Camera permission was denied. Allow it in Android app settings.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5111,335 +5513,335 @@ Channel: %3</source>
 <context>
     <name>Mattermost::MobileController</name>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="118"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="121"/>
         <source>Could not change thread subscription.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="355"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="358"/>
         <source>New profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="357"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="360"/>
         <source>New view</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="376"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="379"/>
         <source>Workspace catalog is unavailable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="379"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="382"/>
         <source>Could not save server layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="417"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="420"/>
         <source>Thread · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="497"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="590"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="4122"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="500"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="593"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4153"/>
         <source>Conversation is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="525"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="528"/>
         <source>Favorites are unavailable in this team.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="534"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="537"/>
         <source>Could not update Favorites.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="548"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="573"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="551"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="576"/>
         <source>Group conversation is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="901"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="904"/>
         <source>Could not open the KTalk meeting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1025"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1028"/>
         <source>Account configuration could not be loaded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1039"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1042"/>
         <source>Enter a valid http:// or https:// server URL.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1042"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1045"/>
         <source>Enter your username and personal access token.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1043"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1046"/>
         <source>Enter your username and password.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1057"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1060"/>
         <source>Signing in…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1069"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1072"/>
         <source>Sign-in failed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1442"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="1719"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1445"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1722"/>
         <source>Direct Messages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1496"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1499"/>
         <source>Personal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1497"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1500"/>
         <source>Saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1498"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1501"/>
         <source>Drafts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1499"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1502"/>
         <source>Recent Mentions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1594"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1597"/>
         <source>Could not save conversation sorting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1717"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1720"/>
         <source>Favorites</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1718"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1721"/>
         <source>Channels</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1749"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1752"/>
         <source>Conversation or team is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1760"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1763"/>
         <source>Sidebar operation failed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1781"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1784"/>
         <source>You do not have permission to add members to this channel.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1984"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1987"/>
         <source>Opening Personal…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="1992"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="1995"/>
         <source>Could not open Personal.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2005"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2008"/>
         <source>Account is offline.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2032"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2035"/>
         <source>Could not retrieve teams.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2041"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2044"/>
         <source>Team is not available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2437"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="2478"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="2492"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2455"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2496"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2510"/>
         <source>Previous position is unavailable. Scroll or jump to latest to continue.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2663"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2681"/>
         <source>Reconnect to open this message.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2667"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2685"/>
         <source>Opening message…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2740"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2758"/>
         <source>Some Activity entries could not be marked as read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2932"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2950"/>
         <source>Recovered draft could not be stored.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2974"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="2992"/>
         <source>Microphone access is denied. Enable it in system settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="2988"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3006"/>
         <source>Microphone access is denied.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3206"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3224"/>
         <source>Cannot attach pasted text: attachment limit reached.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3212"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3230"/>
         <source>Cannot attach pasted text: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3223"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3241"/>
         <source>Long pasted text attached as a file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3262"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3280"/>
         <source>Unsupported attachment location.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3269"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="3314"/>
-        <location filename="../sources/mobile/MobileController.cpp" line="3635"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3287"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3332"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3653"/>
         <source>Attachment limit reached.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3297"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3315"/>
         <source>Attachment import cancelled.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3541"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3559"/>
         <source>Message scheduled.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3624"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3642"/>
         <source>The original message changed or is no longer available. Cancel editing and reopen it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3675"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3693"/>
         <source>The original message changed during editing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3689"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3707"/>
         <source>Edit failed. Your text is retained.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3750"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3768"/>
         <source>Someone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3753"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3771"/>
         <source>%1 is typing…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3754"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3772"/>
         <source>%1 and %2 are typing…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="3755"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="3773"/>
         <source>%1 and %2 others are typing…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4057"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4088"/>
         <source>Vote accepted.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4057"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4088"/>
         <source>Action accepted.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4073"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4104"/>
         <source>Poll is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4093"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4124"/>
         <source>Could not retrieve current poll details.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4106"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4137"/>
         <source>Poll option is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4112"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4143"/>
         <source>Poll action was not confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4127"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4158"/>
         <source>Send or clear the current draft before creating a poll.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4144"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4175"/>
         <source>A valid team context is required.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4155"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4186"/>
         <source>Poll creation was not confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4360"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4515"/>
         <source>Could not mark message as unread.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileController.cpp" line="4391"/>
+        <location filename="../sources/mobile/MobileController.cpp" line="4546"/>
         <source>Reconnect to open the referenced message.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5525,17 +5927,17 @@ Channel: %3</source>
 <context>
     <name>Mattermost::MobileFileSource</name>
     <message>
-        <location filename="../sources/mobile/MobileFileSource.cpp" line="113"/>
+        <location filename="../sources/mobile/MobileFileSource.cpp" line="170"/>
         <source>Attachment unavailable offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileFileSource.cpp" line="119"/>
+        <location filename="../sources/mobile/MobileFileSource.cpp" line="176"/>
         <source>Cannot create private attachment storage</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileFileSource.cpp" line="218"/>
+        <location filename="../sources/mobile/MobileFileSource.cpp" line="308"/>
         <source>Cannot save to the download folder. Use Save as or choose the folder again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5553,37 +5955,37 @@ Channel: %3</source>
 <context>
     <name>Mattermost::MobileTimelineModel</name>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="502"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="523"/>
         <source>Message deleted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="546"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="567"/>
         <source>Message unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="555"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="576"/>
         <source>Quoted reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="556"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="577"/>
         <source>Message reference</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="562"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="583"/>
         <source>Forwarded message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="562"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="583"/>
         <source>Forwarded from %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="571"/>
+        <location filename="../sources/mobile/MobileTimelineModel.cpp" line="592"/>
         <source>Message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5639,51 +6041,51 @@ Channel: %3</source>
 <context>
     <name>Mattermost::NavigationUiController</name>
     <message>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="254"/>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="255"/>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="256"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="263"/>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="264"/>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="265"/>
         <source>Forward</source>
         <extracomment>History navigation, not forwarding a message.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="767"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="752"/>
         <source>%1 · Thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="1888"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="1872"/>
         <source>Unpin tab</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="1888"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="1872"/>
         <source>Pin tab</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="1976"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="1960"/>
         <source>Close thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="2038"/>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="2045"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="2021"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="2028"/>
         <source>Attach thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="2038"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="2021"/>
         <source>Detach thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/navigation/NavigationUiController.cpp" line="2046"/>
+        <location filename="../sources/navigation/NavigationUiController.cpp" line="2029"/>
         <source>Open thread in new tab</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5699,17 +6101,17 @@ Channel: %3</source>
 <context>
     <name>Mattermost::NotificationManager</name>
     <message>
-        <location filename="../sources/notifications/NotificationManager.cpp" line="273"/>
+        <location filename="../sources/notifications/NotificationManager.cpp" line="279"/>
         <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/notifications/NotificationManager.cpp" line="276"/>
+        <location filename="../sources/notifications/NotificationManager.cpp" line="282"/>
         <source>Accept</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/notifications/NotificationManager.cpp" line="277"/>
+        <location filename="../sources/notifications/NotificationManager.cpp" line="283"/>
         <source>Decline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6161,12 +6563,12 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostAttachmentList</name>
     <message>
-        <location filename="../sources/chat-area/post/attachments/PostAttachmentList.cpp" line="377"/>
+        <location filename="../sources/chat-area/post/attachments/PostAttachmentList.cpp" line="382"/>
         <source>Show less</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/PostAttachmentList.cpp" line="378"/>
+        <location filename="../sources/chat-area/post/attachments/PostAttachmentList.cpp" line="383"/>
         <source>Show more… (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6491,29 +6893,23 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostListWidget</name>
     <message>
-        <location filename="../sources/chat-area/PostListWidget.cpp" line="337"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="342"/>
         <source>Add reaction</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/PostListWidget.cpp" line="338"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="343"/>
         <source>Open thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/PostListWidget.cpp" line="339"/>
-        <location filename="../sources/chat-area/PostListWidget.cpp" line="502"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="346"/>
         <source>Save message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/PostListWidget.cpp" line="340"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="348"/>
         <source>More actions</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/PostListWidget.cpp" line="502"/>
-        <source>Remove from saved</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6543,27 +6939,27 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostReaction</name>
     <message>
-        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="181"/>
+        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="240"/>
         <source> (you)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="196"/>
+        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="255"/>
         <source>Unknown user</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="197"/>
+        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="256"/>
         <source>Loading user names…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="207"/>
+        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="266"/>
         <source>Click to remove your reaction</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="208"/>
+        <location filename="../sources/chat-area/post/reactions/PostReaction.cpp" line="267"/>
         <source>Click to add this reaction</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6571,284 +6967,289 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="250"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="251"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="257"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="258"/>
         <source>Select message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="327"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="334"/>
         <source>Add reaction</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="345"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="352"/>
         <source>Open thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="353"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="697"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="726"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2085"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1855"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2183"/>
         <source>Remove from saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="353"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="697"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="726"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2085"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="365"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1855"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2183"/>
         <source>Save message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="362"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="376"/>
         <source>More actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="421"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="432"/>
         <source>Sending</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="422"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="433"/>
         <source>Message is sending</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="449"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="458"/>
         <source>Decline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1393"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1432"/>
         <source>Unread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1417"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1456"/>
         <source>Change scheduled time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1423"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1462"/>
         <source>Delete scheduled message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1549"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1596"/>
         <source>Edited</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1563"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1610"/>
         <source>Edited: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1583"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1630"/>
         <source>Urgent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1583"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1630"/>
         <source>Important</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1678"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1739"/>
         <source>Read by: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1679"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1740"/>
         <source>Conversation viewed by recipient</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1679"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1740"/>
         <source>Accepted by server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1897"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1922"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1985"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2017"/>
         <source>Copy image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1904"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1992"/>
         <source>Save image as...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1915"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2003"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2011"/>
         <source>Save attachment as…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1935"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2030"/>
         <source>Save all attachments to…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1946"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2029"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2041"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2127"/>
         <source>Copy link to clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1955"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2064"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2050"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2162"/>
         <source>Copy selected text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1962"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2057"/>
         <source>Copy message text</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1972"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2067"/>
         <source>Cancel unsent message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="1984"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2123"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2079"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2221"/>
         <source>View %1&apos;s profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2004"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="344"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="360"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2106"/>
         <source>Reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2015"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2100"/>
+        <source>Quote selection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2113"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2020"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2118"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2042"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2140"/>
         <source>Forward</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2052"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2150"/>
         <source>Copy message link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2071"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2169"/>
         <source>Copy post message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2077"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2175"/>
         <source>Mark as unread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2094"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2192"/>
         <source>Remind me</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2103"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2201"/>
         <source>Reminder failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2112"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2210"/>
         <source>Unpin message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2112"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2210"/>
         <source>Pin message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2228"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2270"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2326"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2368"/>
         <source>Add to channel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2256"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2354"/>
         <source>%1 did not get notified by your mention because they are not in this channel.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2261"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2359"/>
         <source>%1 cannot be invited because of the channel&apos;s group restrictions.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2267"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2365"/>
         <source>This channel&apos;s membership policy prevents direct invitations.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2305"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2403"/>
         <source>Adding…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2346"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2444"/>
         <source>Retry adding</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2422"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2515"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2425"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2518"/>
         <source>Retry sending this message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2433"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2526"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2436"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2529"/>
         <source>Cancel this unsent message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2556"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2651"/>
         <source>Accept</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2557"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2652"/>
         <source>Call again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2557"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2652"/>
         <source>Call back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2557"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2652"/>
         <source>Join call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2808"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2910"/>
         <source>No members</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6919,29 +7320,29 @@ Channel: %3</source>
 <context>
     <name>Mattermost::QuotedReplyController</name>
     <message>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="145"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="165"/>
         <source>Editing message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="150"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="170"/>
         <source>Editing reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="156"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="176"/>
         <source>Editing reply to %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="209"/>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="210"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="229"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="230"/>
         <source>Cancel editing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="213"/>
-        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="214"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="233"/>
+        <location filename="../sources/chat-area/QuotedReplyController.cpp" line="234"/>
         <source>Cancel reply</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7037,22 +7438,37 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="246"/>
+        <location filename="../sources/SettingsWindow.cpp" line="266"/>
+        <source>Sound preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="271"/>
+        <source>Local preview is not available in this build. System notification sounds may still work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="284"/>
+        <source>Edit schemes…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="300"/>
         <source>Managed downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="251"/>
+        <location filename="../sources/SettingsWindow.cpp" line="305"/>
         <source>Manage downloaded files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="257"/>
+        <location filename="../sources/SettingsWindow.cpp" line="311"/>
         <source>Download index unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="258"/>
+        <location filename="../sources/SettingsWindow.cpp" line="312"/>
         <source>Used: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7467,12 +7883,12 @@ Retry download</source>
 <context>
     <name>Mattermost::UserProfileDialog</name>
     <message>
-        <location filename="../sources/info-dialogs/UserProfileDialog.cpp" line="115"/>
+        <location filename="../sources/info-dialogs/UserProfileDialog.cpp" line="116"/>
         <source>Starting…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/info-dialogs/UserProfileDialog.cpp" line="115"/>
+        <location filename="../sources/info-dialogs/UserProfileDialog.cpp" line="116"/>
         <source>Message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7731,134 +8147,134 @@ Retry download</source>
 <context>
     <name>Mattermost::WindowsUpdateController</name>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="182"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="184"/>
         <source>Updates are unavailable for this installation. Launch MatterLeast via MatterLeastLauncher.exe from a versioned installation. Windows Store builds and legacy installations cannot self-update.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="192"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="194"/>
         <source>An update check or download is already in progress.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="207"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="209"/>
         <source>No safe update URL is configured</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="259"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="261"/>
         <source>Update server %1 did not respond within %2 seconds. Check your connection, proxy or firewall.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="263"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="265"/>
         <source>Update metadata exceeds the size limit.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="266"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="268"/>
         <source>Could not fetch update metadata from %1 (HTTP %2): %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="279"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="281"/>
         <source>Empty update manifest</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="292"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="294"/>
         <source>Update manifest signature verification failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="305"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="307"/>
         <source>Invalid update manifest JSON</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="339"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="341"/>
         <source>Unsupported or unsafe update manifest</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="346"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="348"/>
         <source>Public updates must use the trusted GitHub release namespace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="351"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="353"/>
         <source>Missing installed version pointer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="360"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="362"/>
         <source>No updates available on the %1 channel.
 Installed version: %2
 Latest published version: %3 (%4)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="376"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="378"/>
         <source>Update found: %1 (%2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="395"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="397"/>
         <source>Cannot create update staging directory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="402"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="404"/>
         <source>Cannot remove interrupted package download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="406"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="408"/>
         <source>Cannot write downloaded update package</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="448"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="450"/>
         <source>Update download failed (HTTP %1): %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="451"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="453"/>
         <source>Incomplete update download: received %1 of %2 bytes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="454"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="456"/>
         <source>Downloaded ZIP SHA-256 mismatch: expected %1, received %2.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="457"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="459"/>
         <source>Cannot write downloaded update ZIP: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="464"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="466"/>
         <source>Cannot replace previously downloaded ZIP: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="467"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="469"/>
         <source>Cannot finalize verified update ZIP: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="503"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="505"/>
         <source>Cannot preserve prepared update state</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="535"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="537"/>
         <source>Prepared update helper has disappeared</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/update/WindowsUpdateController.cpp" line="545"/>
+        <location filename="../sources/update/WindowsUpdateController.cpp" line="547"/>
         <source>Could not launch version switcher</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8206,137 +8622,137 @@ Latest published version: %3 (%4)</source>
 <context>
     <name>MessageBubble</name>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="96"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="138"/>
         <source>Sending…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="116"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="165"/>
         <source>Unread messages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="311"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="384"/>
         <source>Edited</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="324"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="397"/>
         <source>Urgent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="324"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="397"/>
         <source>Important</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="418"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="489"/>
         <source>Accept</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="419"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="490"/>
         <source>Call again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="419"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="490"/>
         <source>Call back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="420"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="491"/>
         <source>Join call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="427"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="498"/>
         <source>Decline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="437"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="508"/>
         <source>KTalk Meeting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="445"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="516"/>
         <source>Personal Meeting ID (PMI): %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="446"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="517"/>
         <source>Meeting ID: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="452"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="523"/>
         <source>Join meeting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="505"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="578"/>
         <source>Poll details</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="510"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="583"/>
         <source>Poll closed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="634"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="711"/>
         <source>Attachment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="640"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="717"/>
         <source>File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="656"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="733"/>
         <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="728"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="805"/>
         <source>Open thread (%1 replies)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="729"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="806"/>
         <source>Reply in thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="790"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="867"/>
         <source>Delete scheduled message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="809"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="886"/>
         <source>Add reaction</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="844"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="921"/>
         <source>Read by: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="845"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="922"/>
         <source>Conversation viewed by recipient</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="846"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="923"/>
         <source>Accepted by server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MessageBubble.qml" line="900"/>
+        <location filename="../sources/mobile/MessageBubble.qml" line="978"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8415,12 +8831,12 @@ Latest published version: %3 (%4)</source>
 <context>
     <name>MobileDraftPreview</name>
     <message>
-        <location filename="../sources/mobile/MobileDraftPreview.qml" line="102"/>
+        <location filename="../sources/mobile/MobileDraftPreview.qml" line="107"/>
         <source>Loading…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileDraftPreview.qml" line="102"/>
+        <location filename="../sources/mobile/MobileDraftPreview.qml" line="107"/>
         <source>Image unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8870,149 +9286,175 @@ Option 3
 <context>
     <name>PostActionsPopup</name>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="64"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="65"/>
         <source>No forwarding destination is available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../sources/mobile/PostActionsPopup.qml" line="105"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="117"/>
         <source>Message is no longer available for this action.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="136"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="148"/>
         <source>The message could not be forwarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="174"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="182"/>
+        <source>Select the text to quote</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="228"/>
+        <source>Copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="235"/>
+        <source>Quote</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="243"/>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="257"/>
         <source>Choose a future date and time.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="202"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="285"/>
         <source>Add reaction</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="207"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="290"/>
         <source>Copy message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="213"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="296"/>
         <source>Quote message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="219"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="303"/>
+        <source>Select text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="313"/>
         <source>Reply in thread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="225"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="319"/>
         <source>Copy message link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="231"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="325"/>
         <source>Remove from saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="231"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="325"/>
         <source>Save message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="237"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="331"/>
         <source>Remind me</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="243"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="337"/>
         <source>Unpin message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="243"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="337"/>
         <source>Pin message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="249"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="343"/>
         <source>Forward message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="255"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="349"/>
         <source>Mark as unread</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="261"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="355"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="267"/>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="414"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="361"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="508"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="278"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="372"/>
         <source>Forward to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="285"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="379"/>
         <source>Private messages can only be forwarded within their original conversation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="293"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="387"/>
         <source>Filter conversations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="340"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="434"/>
         <source>Comment (optional)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="346"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="440"/>
         <source>Forward as permalink</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="353"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="447"/>
         <source>A message with attachments requires a valid permalink.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="359"/>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="412"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="453"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="506"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="370"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="464"/>
         <source>Forwarding…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="370"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="464"/>
         <source>Forward</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="380"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="474"/>
         <source>Forwarding destination is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/PostActionsPopup.qml" line="405"/>
+        <location filename="../sources/mobile/PostActionsPopup.qml" line="499"/>
         <source>Delete this message?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9462,44 +9904,44 @@ Failed to change plugin state.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1324"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1400"/>
         <source>Category update</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1325"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1401"/>
         <source>Could not update this category.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1335"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1411"/>
         <source>Mark category as read</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1336"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1412"/>
         <source>Could not mark the category as read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1378"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1454"/>
         <source>Delete category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1379"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1455"/>
         <source>Could not delete this category.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1401"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1477"/>
         <location filename="../sources/ui/ConversationActionsMenu.cpp" line="423"/>
         <location filename="../sources/ui/ConversationActionsMenu.cpp" line="447"/>
         <source>Create category</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1402"/>
+        <location filename="../sources/channel-tree/ChannelTree.cpp" line="1478"/>
         <source>Could not create or position this category.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9550,57 +9992,62 @@ Failed to change plugin state.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentSaveFile.cpp" line="37"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentSaveFile.cpp" line="40"/>
         <source>Save attachment as…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/attachments/AttachmentSaveFile.cpp" line="51"/>
+        <location filename="../sources/chat-area/post/attachments/AttachmentSaveFile.cpp" line="54"/>
         <source>Save attachment failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="80"/>
+        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="81"/>
         <source>Android call media connection timed out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="99"/>
+        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="100"/>
         <source>Camera permission or foreground access unavailable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="170"/>
+        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="112"/>
+        <source>Return to the call before sharing your screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="223"/>
         <source>Android call media failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="240"/>
+        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="296"/>
         <source>Could not initialize Android media bridge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="270"/>
+        <location filename="../sources/mobile/AndroidCallsMedia.cpp" line="326"/>
         <source>Microphone permission is required for a call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/MobileMarkdown.cpp" line="63"/>
+        <location filename="../sources/mobile/MobileMarkdown.cpp" line="130"/>
         <source>[Image]</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/settings-form/WidgetsRenderer.cpp" line="255"/>
+        <location filename="../sources/settings-form/WidgetsRenderer.cpp" line="320"/>
         <source> pt</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/settings-form/WidgetsRenderer.cpp" line="323"/>
+        <location filename="../sources/settings-form/WidgetsRenderer.cpp" line="383"/>
         <source>Browse…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/settings-form/WidgetsRenderer.cpp" line="365"/>
+        <location filename="../sources/settings-form/WidgetsRenderer.cpp" line="426"/>
         <source>Help: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9800,27 +10247,27 @@ Failed to change plugin state.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="86"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="85"/>
         <source>30 minutes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="88"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="87"/>
         <source>1 hour</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="90"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="89"/>
         <source>4 hours</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="92"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="91"/>
         <source>Today</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="94"/>
+        <location filename="../sources/ui/CustomStatusEditorDialog.cpp" line="93"/>
         <source>This week</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9910,47 +10357,47 @@ Failed to change plugin state.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="60"/>
+        <location filename="../sources/SettingsWindow.cpp" line="66"/>
         <source>Managed downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="63"/>
+        <location filename="../sources/SettingsWindow.cpp" line="69"/>
         <source>These files count towards the managed download limit. To free space, show a file in the file manager and remove it there. Explicit exports and other files are not listed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="73"/>
+        <location filename="../sources/SettingsWindow.cpp" line="79"/>
         <source>File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="73"/>
+        <location filename="../sources/SettingsWindow.cpp" line="79"/>
         <source>Size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="73"/>
+        <location filename="../sources/SettingsWindow.cpp" line="79"/>
         <source>Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="81"/>
+        <location filename="../sources/SettingsWindow.cpp" line="87"/>
         <source>Refresh</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="82"/>
+        <location filename="../sources/SettingsWindow.cpp" line="88"/>
         <source>Show in file manager</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="100"/>
+        <location filename="../sources/SettingsWindow.cpp" line="106"/>
         <source>%1 files — %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/SettingsWindow.cpp" line="102"/>
+        <location filename="../sources/SettingsWindow.cpp" line="108"/>
         <source>Download index unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9990,24 +10437,52 @@ Failed to change plugin state.</source>
     </message>
 </context>
 <context>
+    <name>ScreenSharePicker</name>
+    <message>
+        <location filename="../plugins/calls-gstreamer/ScreenSharePicker.cpp" line="73"/>
+        <source>Choose what to share</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/ScreenSharePicker.cpp" line="77"/>
+        <source>Share a display or a single window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/ScreenSharePicker.cpp" line="95"/>
+        <source>Displays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/ScreenSharePicker.cpp" line="96"/>
+        <source>Windows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../plugins/calls-gstreamer/ScreenSharePicker.cpp" line="109"/>
+        <source>Share</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>SeasonalSnowPlugin</name>
     <message>
-        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="295"/>
+        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="502"/>
         <source>Snowflake size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="296"/>
+        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="503"/>
         <source>Relative to the original snowflake size.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="306"/>
+        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="513"/>
         <source>Snow intensity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="307"/>
+        <location filename="../plugins/seasonal-snow/SeasonalSnowPlugin.cpp" line="514"/>
         <source>Number of falling snowflakes relative to the original density.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10028,67 +10503,57 @@ Failed to change plugin state.</source>
 <context>
     <name>SettingsPopup</name>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="62"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="65"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="67"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="70"/>
         <source>Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="151"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="154"/>
         <source>System notifications can arrive while the app is running in the background. Delivery after Android suspends or stops the app is not guaranteed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="152"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="155"/>
         <source>Notification policy currently applies to in-app notifications only.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="159"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="162"/>
         <source>Android notification settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="165"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="168"/>
         <source>Full-screen incoming calls</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="175"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="178"/>
         <source>No download folder selected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="183"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="186"/>
         <source>Choose folder…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="187"/>
-        <source>Forget</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="194"/>
-        <source>Folder access is granted by Android and takes effect immediately. Save as remains available.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="223"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="248"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="229"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="254"/>
         <source>Save</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/mobile/SettingsPopup.qml" line="234"/>
+        <location filename="../sources/mobile/SettingsPopup.qml" line="259"/>
         <source>Could not save settings.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10341,6 +10806,34 @@ Failed to change plugin state.</source>
     <message>
         <location filename="../sources/mobile/SidebarCategoryPopup.qml" line="458"/>
         <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SoundThemeAudio</name>
+    <message>
+        <location filename="../sources/notifications/SoundThemeAudio.cpp" line="94"/>
+        <source>Preview is unavailable during an incoming call.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/notifications/SoundThemeAudio.cpp" line="98"/>
+        <source>The system selects this sound; use the system settings to preview it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/notifications/SoundThemeAudio.cpp" line="102"/>
+        <source>Choose a valid 16-bit PCM WAV file (mono or stereo, at most 30 seconds and 8 MB).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/notifications/SoundThemeAudio.cpp" line="134"/>
+        <source>The audio device or sound file is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/notifications/SoundThemeAudio.cpp" line="139"/>
+        <source>This build has no local audio preview support.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -10790,119 +11283,6 @@ Failed to change plugin state.</source>
     <message>
         <location filename="../sources/mobile/WorkspaceLayoutPage.qml" line="356"/>
         <source>Save</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>Mattermost::AndroidDownloadFolder</name>
-    <message>
-        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="54"/>
-        <source>Download index unavailable</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="55"/>
-        <source>Used: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="66"/>
-        <source>Cannot read the download index</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="83"/>
-        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="98"/>
-        <source>Cannot verify the download folder. No records were removed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/mobile/AndroidDownloadFolder.cpp" line="102"/>
-        <source>Download storage updated</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>AttachmentDownloadIndex</name>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="153"/>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="318"/>
-        <source>Cannot open the download index</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="162"/>
-        <source>Managed downloads are in use by another application instance</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="169"/>
-        <source>Cannot recover interrupted downloads</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="322"/>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="327"/>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="333"/>
-        <source>Download storage limit reached. Free space or use Save as.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="345"/>
-        <source>Cannot create the download directory</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="350"/>
-        <source>Invalid download directory</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="371"/>
-        <source>Cannot journal the download</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="393"/>
-        <source>Invalid document provider destination</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="401"/>
-        <source>This attachment is already being saved</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="491"/>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="504"/>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="511"/>
-        <source>Cannot update the download index</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="524"/>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="562"/>
-        <source>Cannot record the downloaded file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="530"/>
-        <source>Downloaded file has an unexpected size</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="545"/>
-        <source>Cannot query the download index</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="573"/>
-        <source>Cannot publish the downloaded file without overwriting an existing file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/backend/AttachmentDownloadIndex.cpp" line="578"/>
-        <source>File saved, but the download index could not be updated</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
