@@ -39,10 +39,12 @@
 
 #include "backend/Backend.h"
 #include "backend/Account.h"
+#include "backend/PendingPostService.h"
 #include "AccountTestSession.h"
 #include "backend/AccountManager.h"
 #include "backend/types/BackendPost.h"
 #include "notifications/AccountNotifications.h"
+#include "graphics/NotificationMentionDetector.h"
 #include "notifications/NotificationManager.h"
 #include "application/ApplicationRuntime.h"
 #include "backend/FollowingModel.h"
@@ -3575,9 +3577,20 @@ private slots:
             QVERIFY(attention);
             delivered.append(target);
         });
+        notifications.setPersonalMentionDetector(containsPersonalMention);
         notifications.watch(accountA);
         notifications.watch(accountA); // Repeated registration is idempotent.
         notifications.watch(accountB);
+        QVector<SoundEvent> localSounds;
+        connect(&notifications, &AccountNotifications::localSoundRequested, &notifications,
+            [&localSounds](SoundEvent event) { localSounds.append(event); });
+        // Only outbox confirmations on currently observed sessions can emit
+        // a send sound; unconfirmed messages and own-post echoes cannot.
+        emit accountA.outbox().postConfirmed(QStringLiteral("pending-a"), QStringLiteral("post-a"));
+        QCOMPARE(localSounds.size(), 1);
+        QCOMPARE(localSounds.last(), SoundEvent::Sent);
+        emit accountB.outbox().postConfirmed(QStringLiteral("pending-b"), QString());
+        QCOMPARE(localSounds.size(), 1);
         const auto send = [](Backend& owner) {
             const double now = static_cast<double>(QDateTime::currentMSecsSinceEpoch());
             BackendPost post(QJsonObject {{"id", "same-post"}, {"channel_id", "channel"},
@@ -3593,12 +3606,42 @@ private slots:
         QCOMPARE(delivered.size(), 1);
         QCOMPARE(delivered.front().accountSession.data(), static_cast<QObject*>(&second));
         notifications.unwatch(&first);
+        emit accountA.outbox().postConfirmed(QStringLiteral("pending-a2"), QStringLiteral("post-a2"));
+        QCOMPARE(localSounds.size(), 1);
+        emit accountB.outbox().postConfirmed(QStringLiteral("pending-b2"), QStringLiteral("post-b2"));
+        QCOMPARE(localSounds.size(), 2);
         send(first);
         send(second);
         QCOMPARE(queried.size(), 3);
         QCOMPARE(queried.last(), &second);
         QCOMPARE(delivered.size(), 2);
         QCOMPARE(delivered.last().accountSession.data(), static_cast<QObject*>(&second));
+        QCOMPARE(delivered.last().soundEvent, SoundEvent::Message);
+        const auto postEvent = [&second](const QString& text, bool mentioned,
+                                        const QString& type = {}, qint64 ageMs = 0) {
+            const double at = double(QDateTime::currentMSecsSinceEpoch() - ageMs);
+            BackendPost post(QJsonObject{{"id", "sound-fixture-post"}, {"channel_id", "channel"},
+                {"user_id", "sender"}, {"message", text}, {"type", type},
+                {"create_at", at}, {"update_at", at},
+                {"_mmqt_current_user_mentioned", mentioned}}, second.getStorage());
+            emit second.onNewPost(*second.getStorage().getChannelById("channel"), post);
+        };
+        postEvent(QStringLiteral("@tester"), false);
+        QCOMPARE(delivered.last().soundEvent, SoundEvent::Message);
+        postEvent(QStringLiteral("@tester"), true);
+        QCOMPARE(delivered.last().soundEvent, SoundEvent::PersonalMention);
+        postEvent(QStringLiteral("@group"), true);
+        QCOMPARE(delivered.last().soundEvent, SoundEvent::Mention);
+        postEvent(QStringLiteral("@tester"), true, QStringLiteral("custom_ktalk_meeting"));
+        QCOMPARE(delivered.last().soundEvent, SoundEvent::KTalk);
+        second.getStorage().loginUser->status = QStringLiteral("dnd");
+        emit accountB.outbox().postConfirmed(QStringLiteral("pending-b3"), QStringLiteral("post-b3"));
+        QCOMPARE(localSounds.size(), 2);
+        postEvent(QStringLiteral("Quiet"), false);
+        QVERIFY(!delivered.last().soundAllowed);
+        const auto before = delivered.size();
+        postEvent(QStringLiteral("@tester"), true, {}, 10 * 60 * 1000);
+        QCOMPARE(delivered.size(), before);
     }
 
     void trayMonitorCountsAccountsOutsideCurrentQueue()

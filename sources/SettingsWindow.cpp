@@ -30,6 +30,7 @@
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QLocale>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -47,6 +48,7 @@
 #include <QVBoxLayout>
 
 #include "options/ApplicationSettings.h"
+#include "notifications/SoundThemeAudio.h"
 #include "ui/OverlayScrollBarManager.h"
 #include "ui/ColorSchemeEditor.h"
 #include "ui/ThemeIconWidgets.h"
@@ -236,6 +238,9 @@ SettingsWindow::SettingsWindow(QWidget *parent) :
     columns->addWidget(sections_);
     columns->addWidget(pages_, 1);
     connect(sections_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
+    connect(pages_, &QStackedWidget::currentChanged, this, [](int) { stopSoundPreview(); });
+    connect(this, &QDialog::finished, this, [](int) { stopSoundPreview(); });
+    connect(applicationSettings_, &SettingsForm::Form::valuesChanged, this, [] { stopSoundPreview(); });
     for (const auto& entry : applicationSettings_->pages()) {
         const auto descriptor = entry.toMap();
         const auto id = descriptor.value("id").toString();
@@ -245,7 +250,30 @@ SettingsWindow::SettingsWindow(QWidget *parent) :
         layout->setSpacing(8);
         if (id == QLatin1String("ai"))
             page->setObjectName(QStringLiteral("aiSettingsTab"));
-        auto* fields = SettingsForm::renderWidgets(*applicationSettings_, id, page);
+        SettingsForm::FieldAction action;
+        if (id == QLatin1String("sounds")) {
+            if (soundPreviewAvailable()) {
+                action = [this](const QString& key) {
+                    for (const auto event : {SoundEvent::Message, SoundEvent::Favorite, SoundEvent::Mention,
+                            SoundEvent::PersonalMention, SoundEvent::KTalk, SoundEvent::IncomingCall,
+                            SoundEvent::Sent, SoundEvent::Missed, SoundEvent::Declined}) {
+                        if (key != soundModeKey(event)) continue;
+                        const auto values = applicationSettings_->values();
+                        const auto choice = resolveSound(event, [&values](const QString& name, const QVariant& fallback) {
+                            return values.value(name, fallback);
+                        });
+                        const auto error = previewSound(choice);
+                        if (!error.isEmpty()) QMessageBox::information(this, tr("Sound preview"), error);
+                        break;
+                    }
+                };
+            } else {
+                auto* help = new QLabel(tr("Local preview is not available in this build. System notification sounds may still work."), page);
+                help->setWordWrap(true);
+                layout->addWidget(help);
+            }
+        }
+        auto* fields = SettingsForm::renderWidgets(*applicationSettings_, id, page, action);
         layout->addWidget(fields, 1);
         if (id == QLatin1String("appearance")) {
             auto* edit = new ThemeIconButton(page);
@@ -326,6 +354,7 @@ void SettingsWindow::addSettingsPage(QWidget* page, const QString& title)
 
 SettingsWindow::~SettingsWindow()
 {
+    stopSoundPreview();
     delete ui;
 }
 

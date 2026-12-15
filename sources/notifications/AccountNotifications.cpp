@@ -8,6 +8,8 @@
 #include "DesktopPostFreshnessPolicy.h"
 #include "Settings.h"
 #include "backend/Backend.h"
+#include "backend/PendingPostService.h"
+#include "backend/KTalkService.h"
 #include "backend/Account.h"
 #include "backend/FollowingModel.h"
 #include "backend/ConversationsManager.h"
@@ -20,6 +22,13 @@
 #include "plugins/PluginManager.h"
 
 namespace Mattermost {
+namespace {
+bool soundAllowed(Backend& source)
+{
+    const auto* user = source.getStorage().loginUser;
+    return user && user->status != QLatin1String("dnd");
+}
+}
 
 AccountNotifications::AccountNotifications(PluginManager& plugins, Visibility visible,
                                            QObject* parent)
@@ -29,6 +38,14 @@ AccountNotifications::AccountNotifications(PluginManager& plugins, Visibility vi
             this, [this](const IncomingCall& call) { incomingCall(call); });
     connect(&plugins_, &PluginManager::incomingCallMissed,
             this, [this](const IncomingCall& call) { incomingCall(call, true); });
+    connect(&plugins_, &PluginManager::outgoingCallDeclined, this,
+            [this](const QString& accountId, const QString& channelId, const QString&, const QString&) {
+        auto* source = sourceForAccount(accountId);
+        if (!source || !soundAllowed(*source)) return;
+        const auto* channel = source->getStorage().getChannelById(channelId);
+        if (channel && channel->type == BackendChannel::directChannel)
+            emit localSoundRequested(SoundEvent::Declined);
+    });
     connect(&plugins_, &PluginManager::incomingCallClosed, this,
             [this](const QString& accountId, const QString& callId) {
         if (auto* source = sourceForAccount(accountId)) {
@@ -54,6 +71,11 @@ AccountNotifications::~AccountNotifications()
         delete subscription.context;
 }
 
+void AccountNotifications::setPersonalMentionDetector(PersonalMentionDetector detector)
+{
+    personalMention_ = std::move(detector);
+}
+
 void AccountNotifications::watch(Account& owner)
 {
     auto* session = owner.backend();
@@ -67,6 +89,22 @@ void AccountNotifications::watch(Account& owner)
         if (account && guard && account->backend() == guard.data())
             notify(*account, *guard, channel, post);
     });
+    connect(&owner.outbox(), &PendingPostService::postConfirmed, context,
+        [this, guard, account = QPointer<Account>(&owner)](const QString&, const QString& serverPostId) {
+            if (account && guard && account->backend() == guard.data()
+                && !serverPostId.isEmpty() && soundAllowed(*guard))
+                emit localSoundRequested(SoundEvent::Sent);
+        });
+    if (auto* user = source.getStorage().loginUser) {
+        connect(user, &BackendUser::onStatusChanged, context, [this, guard] {
+            if (!guard) return;
+            auto invitations = ringing_.find(guard.data());
+            if (invitations == ringing_.end()) return;
+            const bool previous = hasAudibleRinging();
+            for (auto& invitation : invitations.value()) invitation.audible = soundAllowed(*guard);
+            if (previous != hasAudibleRinging()) emit ringingChanged(hasAudibleRinging());
+        });
+    }
     connect(&source, &QObject::destroyed, context, [this, key = &source] {
         unwatch(key);
     });
@@ -82,9 +120,9 @@ void AccountNotifications::unwatch(const Backend* source)
     delete subscription.context;
     if (subscription.source)
         emit sessionCleared(*subscription.source);
-    const bool wasRinging = !ringing_.isEmpty();
+    const bool wasRinging = hasAudibleRinging();
     ringing_.remove(source);
-    if (wasRinging && ringing_.isEmpty()) emit ringingChanged(false);
+    if (wasRinging && !hasAudibleRinging()) emit ringingChanged(false);
 }
 
 Backend* AccountNotifications::sourceForAccount(const QString& accountId) const
@@ -110,23 +148,35 @@ void AccountNotifications::incomingCall(const IncomingCall& call, bool missed)
         // Navigate to the original post, not the expired invitation.
         emit missedCallRequested(tr("Missed call"), callerName,
             {call.channelId, call.postId,
-             call.threadId == call.postId ? QString() : call.threadId, {}, source});
+             call.threadId == call.postId ? QString() : call.threadId, {}, source,
+             SoundEvent::Missed, soundAllowed(*source)});
         return;
     }
     // Account + call ID is the key, not a server-wide call ID alone. A late
     // timeout for a previous invitation cannot stop a replacement.
+    const bool audible = soundAllowed(*source);
     const quint64 generation = ++callGeneration_;
-    const bool wasRinging = !ringing_.isEmpty();
-    ringing_[source].insert(call.id, generation);
-    if (!wasRinging) emit ringingChanged(true);
+    const bool wasRinging = hasAudibleRinging();
+    ringing_[source].insert(call.id, {generation, audible});
+    if (wasRinging != hasAudibleRinging()) emit ringingChanged(!wasRinging);
     QPointer<Backend> guard(source);
     QTimer::singleShot(RingingDurationMs, this, [this, guard, id = call.id, generation] {
         if (guard) stopRinging(guard.data(), id, generation);
     });
-    emit notificationRequested(tr("Incoming audio call"), callerName,
-                               {call.channelId, call.postId,
-                                call.threadId == call.postId ? QString() : call.threadId,
-                                call.id, source}, false);
+    NotificationTarget target{call.channelId, call.postId,
+                              call.threadId == call.postId ? QString() : call.threadId,
+                              call.id, source};
+    target.soundEvent = SoundEvent::IncomingCall;
+    target.soundAllowed = audible;
+    emit notificationRequested(tr("Incoming audio call"), callerName, target, false);
+}
+
+bool AccountNotifications::hasAudibleRinging() const
+{
+    for (const auto& account : ringing_)
+        for (const auto& invitation : account)
+            if (invitation.audible) return true;
+    return false;
 }
 
 void AccountNotifications::stopRinging(Backend* source, const QString& callId,
@@ -135,12 +185,13 @@ void AccountNotifications::stopRinging(Backend* source, const QString& callId,
     auto account = ringing_.find(source);
     if (account == ringing_.end()) return;
     auto invitation = account->find(callId);
-    if (invitation == account->end() || (generation && invitation.value() != generation))
+    if (invitation == account->end() || (generation && invitation->generation != generation))
         return;
+    const bool wasRinging = hasAudibleRinging();
     account->erase(invitation);
     if (account->isEmpty())
         ringing_.erase(account);
-    if (ringing_.isEmpty()) emit ringingChanged(false);
+    if (wasRinging && !hasAudibleRinging()) emit ringingChanged(false);
     emit invitationRingingStopped(*source, callId);
 }
 
@@ -241,8 +292,14 @@ void AccountNotifications::notify(Account& owner, Backend& source, BackendChanne
         title = post.getDisplayAuthorName() + " posted in '" + channel.display_name + "'";
     }
 
-    emit notificationRequested(title, post.message,
-                               {channel.id, post.id, post.root_id, {}, &source}, true);
+    const bool ktalk = KTalkService::supports(post);
+    const bool personal = !ktalk && post.currentUserMentioned && loginUser
+        && personalMention_ && personalMention_(post.message, loginUser->username);
+    NotificationTarget target{channel.id, post.id, post.root_id, {}, &source};
+    target.soundEvent = postSoundEvent(ktalk, post.currentUserMentioned, personal,
+                                       sidebar.isChannelFavorite(channel));
+    target.soundAllowed = soundAllowed(source);
+    emit notificationRequested(title, post.message, target, true);
 }
 
 
