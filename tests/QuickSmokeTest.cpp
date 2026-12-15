@@ -964,6 +964,30 @@ ListModel {
                     return;
                 }
 
+                const QString mention = QStringLiteral("Hello @fixture.user.");
+                item->setProperty("message", mention);
+                QTextDocument mentionDocument;
+                mentionDocument.setHtml(html());
+                if (!mentionDocument.toPlainText().contains(QStringLiteral("@fixture.user."))) {
+                    qWarning("Mention smoke: unresolved token lost");
+                    app.exit(1);
+                    return;
+                }
+                owner->storage()->addUser(QJsonObject{{"id", "mention-fixture-user"},
+                    {"username", "fixture.user"}, {"first_name", "User"}, {"last_name", "A"}});
+                // Simulate the profile-service notification at the controller
+                // boundary; the existing bubble must reproject its own label.
+                emit controller.mentionProfileChanged(QStringLiteral("fixture.user"));
+                if (!waitFor([&] {
+                    mentionDocument.setHtml(html());
+                    return mentionDocument.toPlainText().contains(QStringLiteral("@User A."));
+                }) || !html().contains(QStringLiteral("mattermost-user:///fixture.user"))
+                    || item->property("message").toString() != mention) {
+                    qWarning("Mention smoke: display name or canonical target was lost");
+                    app.exit(1);
+                    return;
+                }
+
                 // A real two-frame GIF in mixed prose must animate in the
                 // actual message delegate. Do not accept metadata alone.
                 const auto gif = emojiDir.filePath(QStringLiteral("animated.gif"));

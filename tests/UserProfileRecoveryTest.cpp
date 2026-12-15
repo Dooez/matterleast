@@ -263,6 +263,39 @@ private slots:
         QCOMPARE(requests.size(), 2);
     }
 
+    void usernameLookupCoalescesAndRespectsAccountScope()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        Backend backend;
+        backend.networkSession().setHost(QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        auto& service = UserProfileService::instance(backend);
+        int callbacks = 0;
+        const auto complete = [&](const BackendUser* user) {
+            QVERIFY(user);
+            QCOMPARE(user->getDisplayName(), QStringLiteral("Resolved Author"));
+            ++callbacks;
+        };
+        service.ensureUserByUsername(QStringLiteral("retried.author"), complete);
+        service.ensureUserByUsername(QStringLiteral("RETRIED.AUTHOR"), complete);
+        service.ensureUserByUsername(QStringLiteral("retried.author"));
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto* socket = server.nextPendingConnection();
+        QTRY_VERIFY(socket->canReadLine());
+        QVERIFY(socket->readLine().startsWith("GET /api/v4/users/username/retried.author "));
+        const auto body = QJsonDocument(userJson()).toJson(QJsonDocument::Compact);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                      "Connection: close\r\nContent-Length: " + QByteArray::number(body.size())
+                      + "\r\n\r\n" + body);
+        socket->disconnectFromHost();
+        QTRY_COMPARE(callbacks, 2);
+        service.ensureUserByUsername(QStringLiteral("RETRIED.AUTHOR"), complete);
+        QCOMPARE(callbacks, 3);
+        QVERIFY(!server.hasPendingConnections());
+        Backend other;
+        QVERIFY(!other.getStorage().getUserByUsername(QStringLiteral("retried.author")));
+    }
+
     void profileStartupDoesNotLoadAvatars()
     {
         QTcpServer server;
@@ -726,10 +759,13 @@ private slots:
         auto* browser = content->findChild<QTextBrowser*>(
             QStringLiteral("messageRichText"));
         QVERIFY(browser);
-        for (const QString& username : {QStringLiteral("retried.author"),
-                                        QStringLiteral("second.user")}) {
-            QTextCursor mention = browser->document()->find(
-                QLatin1Char('@') + username);
+        const QList<QPair<QString, QString>> mentions{
+            {QStringLiteral("retried.author"), QStringLiteral("@Resolved Author")},
+            {QStringLiteral("second.user"), QStringLiteral("@second.user")}
+        };
+        for (const auto& entry : mentions) {
+            const QString& username = entry.first;
+            QTextCursor mention = browser->document()->find(entry.second);
             QVERIFY(!mention.isNull());
             mention.setPosition(mention.selectionStart() + 2);
             QVERIFY(mention.charFormat().isAnchor());
@@ -740,7 +776,7 @@ private slots:
         // The sender is already in Storage, so clicking its name must open a
         // profile immediately without waiting for another server lookup.
         QTextCursor senderMention = browser->document()->find(
-            QStringLiteral("@retried.author"));
+            QStringLiteral("@Resolved Author"));
         QVERIFY(!senderMention.isNull());
         const int begin = senderMention.selectionStart();
         const auto mentionPoint = [browser, begin] {
