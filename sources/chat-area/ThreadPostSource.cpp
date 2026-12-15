@@ -1357,7 +1357,7 @@ void ThreadPostSource::validateCachedTail()
         requestRangeImpl(first, last, RequestReason::Initial, latestGeneration, false);
 }
 
-bool ThreadPostSource::prepareForReuse()
+bool ThreadPostSource::canReuse() const
 {
     if (!channelGuard || !rootPost() || _cacheHydrationPending
         || _recoveryInFlight || _recoveryPending || islandLoad
@@ -1367,6 +1367,22 @@ bool ThreadPostSource::prepareForReuse()
         const auto demand = weak.lock();
         if (demand && !demand->finished)
             return false;
+    }
+    return true;
+}
+
+bool ThreadPostSource::prepareForReuse()
+{
+    if (!canReuse()) {
+        qCDebug(lcThreadTimelineTrace) << "THREAD_RETAIN_SKIPPED"
+            << "root" << bool(rootPost()) << "hydrating" << _cacheHydrationPending
+            << "recovery" << _recoveryInFlight << _recoveryPending
+            << "island load" << bool(islandLoad)
+            << "provisional" << provisionalPostIds.size()
+            << "navigation" << navigationPlacement.isActive()
+            << "active demands" << std::count_if(activeDemands.begin(), activeDemands.end(),
+                   [](const auto& weak) { const auto d = weak.lock(); return d && !d->finished; });
+        return false;
     }
     activeDemands.clear();
     latestGeneration = 0;
