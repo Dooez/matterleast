@@ -33,7 +33,7 @@
 #include "backend/types/BackendUser.h"
 #include "channel-tree/ChannelIcons.h"
 #include "channel-tree/ChannelItemDelegate.h"
-#include "ui/UserStatusEmoji.h"
+#include "channel-tree/SidebarStatusEmoji.h"
 #include "channel-tree/FollowingActivationPolicy.h"
 #include "channel-tree/FollowingNavigation.h"
 #include "navigation/AppNavigationService.h"
@@ -300,14 +300,14 @@ void AttentionList::updateDirectUser(const QString& accountId, const BackendUser
     if (!owner || refreshing_) return;
     const auto* channel = owner->storage()->getDirectChannelByUserId(user.id);
     if (!channel) return;
+    const auto emoji = sidebarStatusEmoji(&owner->emojiRegistry(), &user, font());
     for (int i = 0; i < topLevelItemCount(); ++i) {
         auto* item = topLevelItem(i);
         if (item->data(SidebarItem::AccountIdRole).toString() != accountId
             || item->data(SidebarItem::KindRole).toInt() != SidebarItem::Channel
             || item->data(SidebarItem::IdRole).toString() != channel->id)
             continue;
-        item->setData(SidebarItem::CustomStatusEmojiRole,
-                      UserStatusEmoji::pixmap(owner->emojiRegistry(), user, 18, font()));
+        setSidebarStatusEmoji(*item, emoji);
         const QPixmap pixmap = avatarPixmap(user.avatar);
         if (!pixmap.isNull() || user.avatar.isNull())
             item->setData(Qt::DecorationRole, QIcon(pixmap));
@@ -354,9 +354,7 @@ void AttentionList::refresh()
         item->setData(Qt::FontRole, rowFont);
         auto* user = !thread && type == BackendChannel::directChannel
             ? account->storage()->getUserById(item->data(SidebarItem::UserIdRole).toString()) : nullptr;
-        item->setData(SidebarItem::CustomStatusEmojiRole,
-            user ? QVariant::fromValue(UserStatusEmoji::pixmap(
-                account->emojiRegistry(), *user, 18, font())) : QVariant());
+        setSidebarStatusEmoji(*item, &account->emojiRegistry(), user, font());
         if (user) {
             const QPixmap pixmap = avatarPixmap(user->avatar);
             if (!pixmap.isNull() || user->avatar.isNull())
