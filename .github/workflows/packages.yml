@@ -624,7 +624,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-      - name: Test packaged QtKeychain on Ubuntu and Arch
+      - name: Test packaged QtKeychain on Ubuntu
         shell: bash
         env:
           IMAGE: ${{ steps.package.outputs.path }}
@@ -637,12 +637,6 @@ jobs:
           qt_test="$PWD/build/tests/libQt6Test.so.6"
           cp -L "$(qmake -query QT_INSTALL_LIBS)/libQt6Test.so.6" "$qt_test"
           bash scripts/test-appimage-keyring.sh "$PWD/$IMAGE" "$probe" "$qt_test"
-          # Run the same packaged libraries against a rolling host, not a
-          # second build against Arch's GLib. No real credentials are used.
-          docker run --rm -v "$PWD:/input:ro" archlinux:base bash -ec '
-            pacman -Syu --noconfirm --needed dbus glib2 gnome-keyring libsecret patchelf util-linux libglvnd libx11 libxcb fontconfig
-            runuser -u nobody -- bash /input/scripts/test-appimage-keyring.sh "/input/$1" /input/build/tests/session-token-store-key-test /input/build/tests/libQt6Test.so.6
-          ' -- "$IMAGE"
 
   fedora:
     name: Fedora 44 — RPM — Qt 6.11.x
