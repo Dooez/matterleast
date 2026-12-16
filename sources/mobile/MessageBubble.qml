@@ -109,6 +109,7 @@ Item {
     // A single directional gesture, enabled only by the owning presentation.
     property string rightSwipeAction: ""
     property string rightSwipeScope: ""
+    property bool verticalScrollActive: false
     property real rightSwipeOffset: 0
     readonly property real rightSwipeThreshold: 72
     signal rightSwipeRequested()
@@ -290,13 +291,13 @@ Item {
         topRightRadius: root.avatarOnRight ? 0 : radius
         color: root.outgoing ? MobileTheme.outgoingBubble : MobileTheme.incomingBubble
         transform: Translate { x: root.rightSwipeOffset }
-        DragHandler {
+        HorizontalSwipeHandler {
             id: rightSwipe
             objectName: "messageRightSwipe"
             enabled: !root.selectionMode && (root.rightSwipeAction.length > 0 || root.threadAvailable)
-            target: null
-            xAxis.enabled: true
-            yAxis.enabled: false
+            allowLeft: root.threadAvailable
+            allowRight: root.rightSwipeAction.length > 0
+            verticalScrollActive: root.verticalScrollActive
             property string capturedPost: ""
             property string capturedScope: ""
             property string capturedAction: ""
@@ -327,10 +328,7 @@ Item {
                 updateOffset()
             }
             onActiveTranslationChanged: if (active) updateOffset()
-            onGrabChanged: function(transition, point) {
-                if (transition === PointerDevice.UngrabExclusive) finish(true)
-                else if (transition === PointerDevice.CancelGrabExclusive) finish(false)
-            }
+            onSwipeFinished: function(committed) { finish(committed) }
         }
         TapHandler {
             enabled: !root.selectionMode
@@ -457,11 +455,16 @@ Item {
                 font.italic: true
                 color: MobileTheme.secondaryText
             }
-            ReferencePreview {
+            Loader {
+                objectName: "messageQuoteLoader"
+                active: !!root.quote.id
+                visible: active
                 width: parent.width
-                visible: !!root.quote.id
-                reference: root.quote
-                onActivated: root.referenceActivated(String(root.quote.id))
+                height: item ? item.implicitHeight : 0
+                sourceComponent: ReferencePreview {
+                    reference: root.quote
+                    onActivated: root.referenceActivated(String(root.quote.id))
+                }
             }
             AnimatedRichText {
                 id: body
@@ -540,107 +543,122 @@ Item {
                     onActivated: root.referenceActivated(String(modelData.id))
                 }
             }
-            RowLayout {
+            Loader {
+                objectName: "messageCallLoader"
+                active: root.callAction.length > 0
+                visible: active
                 width: parent.width
-                visible: root.callAction.length > 0
-                Button {
-                    Layout.fillWidth: true
-                    text: root.callAction === "accept" ? qsTr("Accept")
-                        : root.callAction === "callback" ? (root.outgoing ? qsTr("Call again") : qsTr("Call back"))
-                        : qsTr("Join call")
-                    icon.source: "qrc:/sidebar-icons/call-start.svg"
-                    onClicked: root.callActionRequested(root.callAction)
-                }
-                Button {
-                    visible: root.callAction === "accept"
-                    Layout.fillWidth: true
-                    text: qsTr("Decline")
-                    onClicked: root.callActionRequested("decline")
-                }
-            }
-            Column {
-                width: parent.width
-                visible: !!root.ktalk.link
-                spacing: 4
-                Label {
-                    width: parent.width
-                    text: String(root.ktalk.topic || qsTr("KTalk Meeting"))
-                    textFormat: Text.PlainText
-                    font.bold: true
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    width: parent.width
-                    visible: !!root.ktalk.id
-                    text: root.ktalk.personal ? qsTr("Personal Meeting ID (PMI): %1").arg(root.ktalk.id)
-                        : qsTr("Meeting ID: %1").arg(root.ktalk.id)
-                    textFormat: Text.PlainText
-                    color: MobileTheme.secondaryText
-                    wrapMode: Text.Wrap
-                }
-                Button {
-                    text: qsTr("Join meeting")
-                    icon.source: "qrc:/sidebar-icons/call-start.svg"
-                    onClicked: root.ktalkMeetingRequested(String(root.ktalk.link))
-                }
-            }
-            Column {
-                width: parent.width
-                visible: !!root.poll.options
-                spacing: 4
-                Label {
-                    width: parent.width
-                    text: String(root.poll.title || "")
-                    textFormat: Text.PlainText
-                    font.bold: true
-                    wrapMode: Text.Wrap
-                }
-                Text {
-                    width: parent.width
-                    visible: !!root.poll.text
-                    text: MobileMarkdown.render(String(root.poll.text || ""), font,
-                        MobileTheme.primaryText, MobileTheme.senderText, root.mentionGroups,
-                            root.emojiController ? root.emojiController.markdownEmojiRegistry : null,
-                            root.emojiController ? root.emojiController.emojiRevision : 0)
-                    textFormat: Text.RichText
-                    color: MobileTheme.primaryText
-                    wrapMode: Text.Wrap
-                    onLinkActivated: function(link) { root.activateLink(link) }
-                }
-                Repeater {
-                    model: root.poll.options || []
-                    delegate: Button {
-                        id: pollOption
-                        objectName: "inlinePollOption"
-                        required property var modelData
-                        width: parent.width
-                        enabled: root.structuredInteractive && !root.poll.ended && !!modelData.action
-                        text: String(modelData.name || "") + (root.poll.ended && modelData.detail ? " · " + modelData.detail : "")
-                        ToolTip.visible: hovered && !!modelData.detail && !root.poll.ended
-                        ToolTip.text: String(modelData.detail || "")
-                        contentItem: Label {
-                            objectName: "inlinePollOptionLabel"
-                            text: pollOption.text
-                            font: pollOption.font
-                            textFormat: Text.PlainText
-                            color: pollOption.enabled ? MobileTheme.primaryText : MobileTheme.secondaryText
-                            wrapMode: Text.Wrap
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        onClicked: root.structuredActionRequested(String(modelData.action))
+                height: item ? item.implicitHeight : 0
+                sourceComponent: RowLayout {
+                    Button {
+                        Layout.fillWidth: true
+                        text: root.callAction === "accept" ? qsTr("Accept")
+                            : root.callAction === "callback" ? (root.outgoing ? qsTr("Call again") : qsTr("Call back"))
+                            : qsTr("Join call")
+                        icon.source: "qrc:/sidebar-icons/call-start.svg"
+                        onClicked: root.callActionRequested(root.callAction)
+                    }
+                    Button {
+                        visible: root.callAction === "accept"
+                        Layout.fillWidth: true
+                        text: qsTr("Decline")
+                        onClicked: root.callActionRequested("decline")
                     }
                 }
-                Button {
-                    width: parent.width
-                    visible: root.structuredInteractive && !root.poll.ended
-                    text: qsTr("Poll details")
-                    onClicked: root.pollRequested()
+            }
+            Loader {
+                objectName: "messageMeetingLoader"
+                active: !!root.ktalk.link
+                visible: active
+                width: parent.width
+                height: item ? item.implicitHeight : 0
+                sourceComponent: Column {
+                    spacing: 4
+                    Label {
+                        width: parent.width
+                        text: String(root.ktalk.topic || qsTr("KTalk Meeting"))
+                        textFormat: Text.PlainText
+                        font.bold: true
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        width: parent.width
+                        visible: !!root.ktalk.id
+                        text: root.ktalk.personal ? qsTr("Personal Meeting ID (PMI): %1").arg(root.ktalk.id)
+                            : qsTr("Meeting ID: %1").arg(root.ktalk.id)
+                        textFormat: Text.PlainText
+                        color: MobileTheme.secondaryText
+                        wrapMode: Text.Wrap
+                    }
+                    Button {
+                        text: qsTr("Join meeting")
+                        icon.source: "qrc:/sidebar-icons/call-start.svg"
+                        onClicked: root.ktalkMeetingRequested(String(root.ktalk.link))
+                    }
                 }
-                Label {
-                    visible: !!root.poll.ended
-                    text: qsTr("Poll closed")
-                    color: MobileTheme.secondaryText
+            }
+            Loader {
+                objectName: "messagePollLoader"
+                active: !!root.poll.options
+                visible: active
+                width: parent.width
+                height: item ? item.implicitHeight : 0
+                sourceComponent: Column {
+                    spacing: 4
+                    Label {
+                        width: parent.width
+                        text: String(root.poll.title || "")
+                        textFormat: Text.PlainText
+                        font.bold: true
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        width: parent.width
+                        visible: !!root.poll.text
+                        text: MobileMarkdown.render(String(root.poll.text || ""), font,
+                            MobileTheme.primaryText, MobileTheme.senderText, root.mentionGroups,
+                                root.emojiController ? root.emojiController.markdownEmojiRegistry : null,
+                                root.emojiController ? root.emojiController.emojiRevision : 0)
+                        textFormat: Text.RichText
+                        color: MobileTheme.primaryText
+                        wrapMode: Text.Wrap
+                        onLinkActivated: function(link) { root.activateLink(link) }
+                    }
+                    Repeater {
+                        model: root.poll.options || []
+                        delegate: Button {
+                            id: pollOption
+                            objectName: "inlinePollOption"
+                            required property var modelData
+                            width: parent.width
+                            enabled: root.structuredInteractive && !root.poll.ended && !!modelData.action
+                            text: String(modelData.name || "") + (root.poll.ended && modelData.detail ? " · " + modelData.detail : "")
+                            ToolTip.visible: hovered && !!modelData.detail && !root.poll.ended
+                            ToolTip.text: String(modelData.detail || "")
+                            contentItem: Label {
+                                objectName: "inlinePollOptionLabel"
+                                text: pollOption.text
+                                font: pollOption.font
+                                textFormat: Text.PlainText
+                                color: pollOption.enabled ? MobileTheme.primaryText : MobileTheme.secondaryText
+                                wrapMode: Text.Wrap
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: root.structuredActionRequested(String(modelData.action))
+                        }
+                    }
+                    Button {
+                        width: parent.width
+                        visible: root.structuredInteractive && !root.poll.ended
+                        text: qsTr("Poll details")
+                        onClicked: root.pollRequested()
+                    }
+                    Label {
+                        visible: !!root.poll.ended
+                        text: qsTr("Poll closed")
+                        color: MobileTheme.secondaryText
+                    }
                 }
             }
             Repeater {
@@ -712,17 +730,22 @@ Item {
                     }
                 }
             }
-            MessageImageGrid {
-                objectName: "messageImageGrid"
+            Loader {
+                objectName: "messageMediaLoader"
+                active: root.galleryMedia.length > 0
+                visible: active
                 width: Math.min(parent.width, 600)
-                media: root.galleryMedia
-                uploadLabels: root.uploadLabels
-                uploadProgress: root.uploadProgress
-                service: root.attachmentService
-                imagePreviewsVisible: root.imagePreviewsVisible
-                visible: media.length > 0
-                onMediaActivated: function(index) { root.mediaActivated(root.markdownProjection.remaining[index]) }
-                onFileRequested: function(file) { root.fileActivated(file) }
+                height: item ? item.implicitHeight : 0
+                sourceComponent: MessageImageGrid {
+                    objectName: "messageImageGrid"
+                    media: root.galleryMedia
+                    uploadLabels: root.uploadLabels
+                    uploadProgress: root.uploadProgress
+                    service: root.attachmentService
+                    imagePreviewsVisible: root.imagePreviewsVisible
+                    onMediaActivated: function(index) { root.mediaActivated(root.markdownProjection.remaining[index]) }
+                    onFileRequested: function(file) { root.fileActivated(file) }
+                }
             }
             Repeater {
                 model: root.attachments
@@ -1038,10 +1061,15 @@ Item {
                     }
                 }
             }
-            Button {
-                visible: root.failed
-                text: qsTr("Retry")
-                onClicked: root.retryRequested()
+            Loader {
+                objectName: "messageRetryLoader"
+                active: root.failed
+                visible: active
+                height: item ? item.implicitHeight : 0
+                sourceComponent: Button {
+                    text: qsTr("Retry")
+                    onClicked: root.retryRequested()
+                }
             }
         }
     }

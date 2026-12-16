@@ -71,3 +71,53 @@ and deletion release the leases. Copy uses timeline order. Delete requires
 confirmation and a wholly own-post selection, and revalidates every operation.
 No bulk forward in this slice. No change to timeline geometry ownership or
 read acknowledgement policy. Host smoke and device verification are required.
+
+### Swipe arbitration with vertical scrolling
+
+Message and sidebar-tab swipes share a horizontal DragHandler that observes the native centroid while its grab is passive. Start a swipe only beyond twice the platform drag distance (at least 24 logical pixels) and with horizontal displacement at least 1.5 times the vertical displacement. A vertical/ambiguous initial drag is rejected for the touch sequence, so later sideways drift cannot turn a native Flickable scroll into a message or tab gesture. A native Flickable already dragging vertically also blocks acquisition, including when a delegate is materialized mid-scroll. Disabled swipe directions cannot acquire the exclusive grab. The existing release/commit thresholds and exact post/scope checks remain unchanged. Test real touch paths through a Flickable, including vertical-then-horizontal drift, diagonal movement, both deliberate swipe directions, short gestures and an unavailable direction. Physical Android timing and host Quick CI remain to be verified; shared engine and transport ownership are unchanged.
+
+
+### Retained channel on thread navigation
+
+Opening a thread from an active channel no longer tears down that channel's
+source, resident leases, measured geometry or Quick delegates. The controller
+owns one channel model and one thread model; the same viewport/delegate type is
+used for each, with the composer still shared and bound to the exact destination.
+Only the channel matching the current account, channel object and view can be
+retained. Its hidden viewport stops native scrolling, read observation, typing,
+and viewport/height synchronization; source updates continue through the normal
+live source and keyed reconciliation so changes are present on return. Hidden
+layouts are not allowed to replace visible height measurements. When reactivated,
+the viewport applies the model's current offset rather than seeking a cold
+bookmark. Direct thread entry from Activity still returns to that Activity
+origin. Leaving the channel/view/account, logout or membership retirement
+releases both source chains; leaving a thread releases its thread source.
+No unbounded page cache or extra backend/cache owner is introduced.
+
+Regression coverage in the host Quick smoke exercises a scrolled channel,
+thread navigation, live channel insertion while hidden, intact parent source and
+delegate identity, retained offset, inactive read observation, retired thread
+source and the shared composer. CI and physical device profiling are pending.
+
+
+### Cold bookmark startup and optional bubble content
+
+When a semantic bookmark has no mapped index, the controller is already
+resolving that context. The mobile model must not materialize or request the
+default tail viewport in parallel. Source-level cache hydration and validation
+remain intact (the authoritative source may need the tail to establish exact
+coordinates). Resume normal viewport demand once the target maps, or if
+explicit navigation cancels restoration. Keep the latest/unread action
+available even if the unresolved bookmark is currently at the default tail.
+This prevents constructing a transient second set of delegate rows.
+
+Live bubbles use synchronous conditional Loaders for quotes, poll cards,
+call/meeting actions, image grids and retry actions, rather than constructing
+their entire invisible subtrees for plain messages. The same data bindings,
+geometry and event handlers apply when content becomes available. No visual
+placeholder or delayed loading for actual present content is introduced.
+The model test exercises an unrelated cache suffix arriving before the target
+and cancellation; Quick smoke verifies optional subtrees only exist when
+needed and can be changed on a living bubble. Device profiling remains pending:
+the existing REFRESH counters include synchronous QML creation but not later
+layout/paint.
