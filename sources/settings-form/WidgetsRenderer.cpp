@@ -28,6 +28,8 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QToolTip>
+#include <QTabWidget>
+#include <QStringList>
 
 namespace SettingsForm {
 namespace {
@@ -119,18 +121,11 @@ protected:
 
 }
 
-QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAction action)
+static QWidget* renderFields(Form& form, const QVariantList& fields, QWidget* parent, const FieldAction& action)
 {
     auto* panel = new SettingsPage(parent);
     auto* sections = new QVBoxLayout(panel);
     sections->setContentsMargins(0, 0, 0, 0);
-    // Keep descriptor order, including the ungrouped beginning of Appearance.
-    QVariantList fields;
-    for (const auto& entry : form.fields()) {
-        if (!entry.toMap().value("hidden").toBool()
-            && entry.toMap().value("page").toString() == page)
-            fields.append(entry);
-    }
     // A font-only section has its own label column and uses all available
     // editor space. Long labels in unrelated groups must not squeeze fonts.
     QSet<QString> nonFontGroups;
@@ -169,6 +164,7 @@ QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAc
         }
         QWidget* control = nullptr;
         QCheckBox* choiceCheck = nullptr;
+        QWidget* focusTarget = nullptr;
         const auto presentation = descriptor.value("presentation").toString();
         if (type == QLatin1String("boolean")) {
             auto* edit = new QCheckBox(title, panel);
@@ -182,6 +178,42 @@ QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAc
             });
             sync();
             control = edit;
+        } else if (type == QLatin1String("integer") && presentation == QLatin1String("slider")) {
+            auto* cell = new QWidget(panel);
+            auto* line = new QHBoxLayout(cell);
+            line->setContentsMargins(0, 0, 0, 0);
+            auto* edit = new QSlider(Qt::Horizontal, cell);
+            auto* value = new QLabel(cell);
+            const auto name = descriptor.value("objectName", key).toString();
+            const auto suffix = descriptor.value("suffix").toString();
+            edit->setObjectName(name + QStringLiteral("Slider"));
+            edit->setAccessibleName(title);
+            edit->setMinimum(descriptor.value("minimum").toInt());
+            edit->setSingleStep(qMax(1, descriptor.value("step", 1).toInt()));
+            value->setObjectName(name + QStringLiteral("Value"));
+            value->setTextFormat(Qt::PlainText);
+            value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            line->addWidget(edit, 1);
+            line->addWidget(value);
+            const auto sync = [&form, key, edit, value, suffix] {
+                const QSignalBlocker blocker(edit);
+                edit->setMaximum(form.maximum(key));
+                edit->setValue(form.values().value(key).toInt());
+                // Reserve space for the endpoints so that the handle's
+                // track does not shift as the displayed number changes.
+                const auto metrics = value->fontMetrics();
+                const int width = qMax(metrics.horizontalAdvance(QString::number(edit->minimum()) + suffix),
+                                       metrics.horizontalAdvance(QString::number(edit->maximum()) + suffix));
+                value->setMinimumWidth(width);
+                value->setText(QString::number(edit->value()) + suffix);
+            };
+            QObject::connect(&form, &Form::valuesChanged, cell, sync);
+            QObject::connect(edit, &QSlider::valueChanged, cell, [&form, key, sync](int number) {
+                if (!form.setValue(key, number)) sync();
+            });
+            sync();
+            focusTarget = edit;
+            control = cell;
         } else if (type == QLatin1String("integer")) {
             auto* edit = new QSpinBox(panel);
             edit->setMinimum(descriptor.value("minimum").toInt());
@@ -414,7 +446,7 @@ QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAc
         const bool boolean = type == QLatin1String("boolean");
         QLabel* label = boolean || choiceCheck ? nullptr : plainLabel(title, panel);
         if (label) {
-            label->setBuddy(control);
+            label->setBuddy(focusTarget ? focusTarget : control);
             if (!localColumns)
                 panel->titles.append(label);
         }
@@ -475,6 +507,7 @@ QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAc
         // wide fields share the page's cap; standalone numbers stay compact.
         const bool fontEditor = type == QLatin1String("font") || type == QLatin1String("fontFamily");
         const bool wide = type == QLatin1String("string")
+            || (type == QLatin1String("integer") && presentation == QLatin1String("slider"))
             || (type == QLatin1String("choice") && presentation != QLatin1String("radio"));
         if (fontEditor)
             controlCell->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -516,6 +549,40 @@ QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAc
     panel->alignColumns();
     QObject::connect(&form, &Form::valuesChanged, panel, [panel] { panel->alignColumns(); });
     return panel;
+}
+
+QWidget* renderWidgets(Form& form, const QString& page, QWidget* parent, FieldAction action)
+{
+    QVariantList fields;
+    QStringList tabOrder;
+    QHash<QString, QVariantList> tabFields;
+    QHash<QString, QString> tabTitles;
+    for (const auto& entry : form.fields()) {
+        const auto field = entry.toMap();
+        if (field.value("hidden").toBool() || field.value("page").toString() != page)
+            continue;
+        fields.append(entry);
+        const auto tab = field.value("tab").toString();
+        if (!tabFields.contains(tab)) {
+            tabOrder.append(tab);
+            tabTitles.insert(tab, field.value("tabTitle", tab.isEmpty()
+                ? field.value("pageTitle", page) : QVariant(tab)).toString());
+        }
+        tabFields[tab].append(entry);
+    }
+    if (tabOrder.isEmpty() || (tabOrder.size() == 1 && tabOrder.first().isEmpty()))
+        return renderFields(form, fields, parent, action);
+
+    // Render each tab independently: unrelated labels cannot squeeze its editors.
+    auto* tabs = new QTabWidget(parent);
+    tabs->setObjectName(QStringLiteral("settingsPageTabs"));
+    for (const auto& tab : tabOrder) {
+        auto* content = renderFields(form, tabFields.value(tab), tabs, action);
+        content->setProperty("settingsTab", tab);
+        content->layout()->setContentsMargins(12, 12, 12, 12);
+        tabs->addTab(content, tabTitles.value(tab));
+    }
+    return tabs;
 }
 
 } // namespace SettingsForm

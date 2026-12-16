@@ -6,8 +6,10 @@ The Widgets renderer and Quick SettingsFormView consume the same descriptors.
 Copy the MIT license notice from LICENSES/MIT.txt when redistributing this module.
 
 - Required: key, title, type, default. Optional: page, pageTitle, group,
-  description, objectName.
-- Types: boolean, integer (minimum, maximum, step, suffix, maximumKey),
+  description, objectName, tab, tabTitle (optional native Widgets subtabs,
+  ordered by first occurrence; Quick keeps fields in descriptor order).
+- Types: boolean, integer (minimum, maximum, step, suffix, maximumKey; optional
+  Widgets presentation: slider with a live value label),
   choice (choices containing title/value), string (browse: file/directory),
   font (QFont serialized string), fontFamily (family string, optional monospaced).
 - enabledKey references a boolean field. A preview field invokes the host commit
@@ -25,7 +27,7 @@ Copy the MIT license notice from LICENSES/MIT.txt when redistributing this modul
   dependency. Keep application descriptors/adapters outside this directory.
 
 The Widgets renderer uses native group boxes for named sections on multi-field
-pages. A page with only one field is left unframed. Groups share the page's
+pages. A page with only one field is left unframed. Groups share the page or tab's
 natural label width and standalone integer editor width; ungrouped sections
 use the same horizontal inset. Layout invalidation updates those metrics after
 font/style changes, and a final stretch keeps sections at the top. The Quick

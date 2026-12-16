@@ -22,9 +22,6 @@
 #include <QDialog>
 #include <QPointer>
 
-class QCheckBox;
-class QLineEdit;
-class QLabel;
 #include "backend/types/BackendLoginData.h"
 
 namespace Ui {
@@ -43,8 +40,7 @@ public:
     LoginDialog(QWidget* parent, const QString& server = {},
                 const QString& login = {}, Account* account = nullptr);
     BackendLoginData submittedCredentials() const { return _submittedCredentials; }
-    void configureExistingAccount(const QString& name, const QString& userId,
-                                  bool connected);
+    void configureExistingAccount(const QString& name, const QString& userId);
     QString displayName() const;
     bool submittedNewCredentials() const { return _credentialsSubmitted; }
 	~LoginDialog ();
@@ -57,17 +53,15 @@ private slots:
 private:
 	void setError (const QString& errorStr);
     void showLoginProgress();
+    void updateCredentialFields();
 
     void cancelLogin();
     QPointer<Account> _account;
     BackendLoginData _submittedCredentials;
 	Ui::LoginDialog*	ui;
-    QCheckBox* _tokenMode = nullptr;
-    QLineEdit* _displayName = nullptr;
-    QLabel* _serverUserInfo = nullptr;
     QString _originalServer;
+    QString _originalLogin;
     bool _editingExisting = false;
-    bool _editingConnected = false;
     bool _credentialsSubmitted = false;
     bool _signingIn = false;
 };
