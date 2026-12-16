@@ -26,6 +26,7 @@
 #include "Settings.h"
 #include "options/MLOptions.h"
 #include "ui/ApplicationFont.h"
+#include "ui/ApplicationAppearance.h"
 
 using namespace Mattermost;
 
@@ -59,6 +60,8 @@ private slots:
         auto* options = MLOptions::instance();
         const auto savedCatalog = options->value<QString>(APPEARANCE_CUSTOM_SCHEMES);
         const auto savedScheme = options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME, QStringLiteral("default"));
+        const auto savedMode = options->value<QString>(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
+        options->setValue(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
         options->setValue(APPEARANCE_CUSTOM_SCHEMES, QString());
         options->setValue(APPEARANCE_SYSTEM_LIGHT_SCHEME, QStringLiteral(""));
         ApplicationSettingsFeatures features;
@@ -70,10 +73,8 @@ private slots:
         auto* dark = page->findChild<QComboBox*>(QStringLiteral("systemDarkScheme"));
         QVERIFY(mode && light && dark);
         QCOMPARE(mode->findChildren<QRadioButton*>().size(), 3);
-        auto* override = page->findChild<QCheckBox*>(QStringLiteral("systemLightSchemeOverride"));
-        QVERIFY(override);
-        QVERIFY(!override->isChecked());
-        QVERIFY(!light->isEnabled());
+        QVERIFY(light->isEnabled());
+        QVERIFY(light->currentData().toString().isEmpty());
         QVERIFY(!page->findChild<QComboBox*>(QStringLiteral("appearanceColorScheme")));
         const QString id = QStringLiteral("custom-preview-test");
         AppearanceCatalog catalog;
@@ -83,25 +84,23 @@ private slots:
             {{APPEARANCE_CUSTOM_SCHEMES, catalog.toJson()}}));
         QVERIFY(light->findData(id) >= 0);
         QCOMPARE(dark->findData(id), -1);
-        override->setChecked(true);
-        QVERIFY(light->isEnabled());
         light->setCurrentIndex(light->findData(id));
         QCOMPARE(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME), id);
-        override->setChecked(false);
-        QVERIFY(!light->isEnabled());
+        light->setCurrentIndex(light->findData(QStringLiteral("")));
         QVERIFY(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME).isEmpty());
-        override->setChecked(true);
+        light->setCurrentIndex(light->findData(id));
         QCOMPARE(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME), id);
         catalog.remove(id);
         QVERIFY(form->updateChoices(applicationSchemeChoices(catalog, true),
             {{APPEARANCE_CUSTOM_SCHEMES, catalog.toJson()}}));
-        QVERIFY(!override->isChecked());
-        QVERIFY(!light->isEnabled());
+        QVERIFY(light->isEnabled());
+        QVERIFY(light->currentData().toString().isEmpty());
         QVERIFY(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME).isEmpty());
         QCOMPARE(light->findData(id), -1);
         QVERIFY(form->discard());
         options->setValue(APPEARANCE_CUSTOM_SCHEMES, savedCatalog);
         options->setValue(APPEARANCE_SYSTEM_LIGHT_SCHEME, savedScheme);
+        options->setValue(APPEARANCE_DESKTOP_MODE, savedMode);
     }
 
     void restoresSavedSizeAndUpdatesExistingAndNewWidgets()
@@ -227,11 +226,21 @@ private slots:
         QVERIFY(darkMode);
         darkMode->click();
         QCOMPARE(form->values().value(schemeKey).toString(), QStringLiteral("dark"));
-        QVERIFY(form->enabled(lightKey));
+        QVERIFY(!form->enabled(lightKey));
         QVERIFY(form->enabled(darkKey));
+        QVERIFY(!lightCombo->isEnabled());
+        QVERIFY(darkCombo->isEnabled());
+        QCOMPARE(darkCombo->itemText(darkCombo->findData(QStringLiteral(""))), QStringLiteral("Built-in (automatic)"));
+        QVERIFY(!form->setValue(lightKey, QStringLiteral("light")));
+        QVERIFY(form->setValue(schemeKey, QStringLiteral("light")));
+        QVERIFY(lightCombo->isEnabled());
+        QVERIFY(!darkCombo->isEnabled());
         QVERIFY(lightCombo->isVisibleTo(editor.get()));
         QVERIFY(darkCombo->isVisibleTo(editor.get()));
         QVERIFY(form->setValue(schemeKey, system));
+        QVERIFY(lightCombo->isEnabled());
+        QVERIFY(darkCombo->isEnabled());
+        QCOMPARE(lightCombo->itemText(lightCombo->findData(QStringLiteral(""))), QStringLiteral("Native"));
         QVERIFY(lightCombo->isVisibleTo(editor.get()));
         QVERIFY(darkCombo->isVisibleTo(editor.get()));
         QCOMPARE(form->values().value(lightKey).toString(), QStringLiteral("lavender"));
@@ -521,6 +530,38 @@ private slots:
         largeSize->setValue(30);
         QVERIFY(saved.fromString(form.values().value("large").toString()));
         QCOMPARE(saved.pointSize(), 30);
+    }
+
+    void forcedModesApplyActualPaletteAndRestoreNative()
+    {
+        auto* options = MLOptions::instance();
+        const auto savedMode = options->value<QString>(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
+        const auto savedLight = options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME);
+        const auto savedDark = options->value<QString>(APPEARANCE_SYSTEM_DARK_SCHEME);
+        const auto savedCatalog = options->value<QString>(APPEARANCE_CUSTOM_SCHEMES);
+        options->setValue(APPEARANCE_CUSTOM_SCHEMES, QString());
+        options->setValue(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
+        options->setValue(APPEARANCE_SYSTEM_LIGHT_SCHEME, QStringLiteral(""));
+        options->setValue(APPEARANCE_SYSTEM_DARK_SCHEME, QStringLiteral(""));
+        const auto native = QApplication::palette();
+        initializeApplicationAppearance(*qApp);
+        for (const auto& mode : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            options->setValue(APPEARANCE_DESKTOP_MODE, mode);
+            QCOMPARE(effectiveApplicationColorScheme(), mode);
+            const auto expected = AppearancePalette::builtinForScheme(mode).widgetPalette();
+            QCOMPARE(QApplication::palette().color(QPalette::Window), expected.color(QPalette::Window));
+            QCOMPARE(QApplication::palette().color(QPalette::WindowText), expected.color(QPalette::WindowText));
+        }
+        options->setValue(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
+        QCOMPARE(effectiveApplicationColorScheme(), QStringLiteral("default"));
+        QCOMPARE(QApplication::palette().color(QPalette::Window), native.color(QPalette::Window));
+        QCOMPARE(QApplication::palette().color(QPalette::WindowText), native.color(QPalette::WindowText));
+        QVERIFY(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME).isEmpty());
+        QVERIFY(options->value<QString>(APPEARANCE_SYSTEM_DARK_SCHEME).isEmpty());
+        options->setValue(APPEARANCE_CUSTOM_SCHEMES, savedCatalog);
+        options->setValue(APPEARANCE_SYSTEM_LIGHT_SCHEME, savedLight);
+        options->setValue(APPEARANCE_SYSTEM_DARK_SCHEME, savedDark);
+        options->setValue(APPEARANCE_DESKTOP_MODE, savedMode);
     }
 
 };
