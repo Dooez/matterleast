@@ -1075,10 +1075,13 @@ ListModel {
                 app.exit(1);
                 return;
             }
-            // Use a credential-free catalog, with the second profile active.
-            // Exercise the real shared tree and startup selection, not mocks.
+            // Use a synthetic catalog without saved secrets, with the second
+            // profile active. The inactive first account has a verified identity
+            // for the offline server editor regression.
             Mattermost::WorkspaceLayout layout;
-            layout.accounts = {{QStringLiteral("a"), QStringLiteral("Server A")},
+            layout.accounts = {{QStringLiteral("a"), QStringLiteral("Server A"),
+                                QStringLiteral("http://127.0.0.1:1/"),
+                                QStringLiteral("smoke-account-a"), QStringLiteral("smoke-login")},
                                {QStringLiteral("b"), QStringLiteral("Server B")}};
             layout.profiles = {{QStringLiteral("pa"), QStringLiteral("Profile A"), {QStringLiteral("a")}},
                                {QStringLiteral("pb"), QStringLiteral("Profile B"), {QStringLiteral("b")}},
@@ -1221,10 +1224,6 @@ ListModel {
                     app.exit(1);
                     return;
                 }
-                owner->emojiRegistry().addCustomEmoji(QStringLiteral("smoke_animated_image"), gif);
-                const QString mixed = QStringLiteral("Before :smoke_animated_image: [after](https://example.invalid)");
-                item->setProperty("message", mixed);
-                windowGuard->requestActivate();
                 // Repeater delegates are visual children of the TextEdit.
                 // Their QObject ownership is an implementation detail, so
                 // inspect the actual Quick scene tree.
@@ -1239,6 +1238,64 @@ ListModel {
                                 return found;
                         return nullptr;
                     };
+                // Author status uses the same account registry and animation
+                // mode as the desktop status indicator, not Markdown.
+                const auto previousMode = Mattermost::MLOptions::instance()->value<int>(EMOJI_ANIMATION_MODE,
+                    EMOJI_ANIMATION_MODE_DEFAULT);
+                Mattermost::MLOptions::instance()->setValue<int>(EMOJI_ANIMATION_MODE, 1);
+                item->setProperty("author", QStringLiteral("User A"));
+                item->setProperty("authorAccountId", QStringLiteral("b"));
+                item->setProperty("authorStatusName", QStringLiteral("smoke_author_status"));
+                item->setProperty("authorStatusText", QStringLiteral("Status A"));
+                auto* headerStatus = item->findChild<QQuickItem*>(QStringLiteral("messageAuthorStatus"));
+                auto* headerName = item->findChild<QQuickItem*>(QStringLiteral("messageAuthorName"));
+                if (!headerStatus || !headerName || headerStatus->isVisible()) {
+                    qWarning("Author status smoke: unresolved status should be hidden");
+                    app.exit(1);
+                    return;
+                }
+                owner->emojiRegistry().addCustomEmoji(QStringLiteral("smoke_author_status"), gif);
+                // The late registry notification makes the Loader visible
+                // before the Row's next polish pass assigns its position.
+                if (!waitFor([&] {
+                    return headerStatus->isVisible() && headerName->width() > 0
+                        && qAbs(headerStatus->x() - headerName->x() - headerName->width() - 4) <= 1
+                        && !findVisual(headerStatus, QStringLiteral("animatedEmojiFrame"));
+                })) {
+                    qWarning() << "Author status smoke: inline placement or static mode failed"
+                               << "visible" << headerStatus->isVisible()
+                               << "available" << headerStatus->property("available")
+                               << "fits" << headerStatus->property("fits")
+                               << "presentation" << headerStatus->property("presentation")
+                               << "status x" << headerStatus->x() << "name x" << headerName->x()
+                               << "name width" << headerName->width()
+                               << "animated frame" << findVisual(headerStatus, QStringLiteral("animatedEmojiFrame"));
+                    app.exit(1);
+                    return;
+                }
+                windowGuard->requestActivate();
+                Mattermost::MLOptions::instance()->setValue<int>(EMOJI_ANIMATION_MODE, 2);
+                if (!waitFor([&] {
+                    auto* statusFrame = findVisual(headerStatus, QStringLiteral("animatedEmojiFrame"));
+                    return statusFrame && statusFrame->property("ready").toBool();
+                })) {
+                    qWarning("Author status smoke: animated custom status was not loaded");
+                    app.exit(1);
+                    return;
+                }
+                item->setProperty("authorStatusName", QString());
+                if (!waitFor([&] { return !headerStatus->isVisible() && !headerStatus->property("active").toBool(); })) {
+                    qWarning("Author status smoke: cleared status retained a delegate");
+                    app.exit(1);
+                    return;
+                }
+                item->setProperty("author", QString());
+                item->setProperty("authorAccountId", QString());
+                Mattermost::MLOptions::instance()->setValue<int>(EMOJI_ANIMATION_MODE, previousMode);
+                owner->emojiRegistry().addCustomEmoji(QStringLiteral("smoke_animated_image"), gif);
+                const QString mixed = QStringLiteral("Before :smoke_animated_image: [after](https://example.invalid)");
+                item->setProperty("message", mixed);
+                windowGuard->requestActivate();
                 QQuickItem* frame = nullptr;
                 if (!waitFor([&] {
                     frame = findVisual(body, QStringLiteral("animatedEmojiFrame"));
@@ -3426,6 +3483,87 @@ ListModel {
                 app.exit(1);
                 return;
             }
+            // The real Android account editor can edit an inactive, configured
+            // account without selecting it or creating a pending login.
+            {
+                auto* owner = runtime.accounts().account(QStringLiteral("a"));
+                auto* dialog = window->findChild<QObject*>(QStringLiteral("serverSettings"));
+                const auto field = [&](const char* name) {
+                    return dialog ? dialog->findChild<QQuickItem*>(QString::fromLatin1(name)) : nullptr;
+                };
+                auto* alias = field("serverEditAlias");
+                auto* url = field("serverEditUrl");
+                auto* login = field("serverEditLogin");
+                auto* secretField = field("serverEditSecret");
+                auto* mode = field("serverEditTokenMode");
+                auto* userId = field("serverEditUserId");
+                auto* save = field("serverEditSave");
+                const auto open = [&] {
+                    return QMetaObject::invokeMethod(dialog, "edit", Q_ARG(QVariant, QVariant(QStringLiteral("a"))))
+                        && waitFor([&] { return dialog->property("opened").toBool(); });
+                };
+                const auto state = owner ? owner->state() : Mattermost::AccountConnectionState::SetupRequired;
+                const auto before = runtime.accounts().layout().toJson();
+                if (!owner || !dialog || !alias || !url || !login || !secretField || !mode || !userId || !save
+                    || !open() || owner->backend() || owner->loginInProgress() || owner->state() != state
+                    || !controller.accountId().isEmpty() || runtime.accounts().layout().toJson() != before
+                    || !alias->isEnabled() || !url->isEnabled() || url->property("readOnly").toBool()
+                    || !login->isEnabled() || login->property("readOnly").toBool()
+                    || !secretField->isEnabled() || !mode->isEnabled()
+                    || url->property("text").toString() != owner->record()->serverBaseUrl
+                    || login->property("text").toString() != owner->record()->loginName
+                    || !userId->isVisible() || !userId->property("readOnly").toBool()
+                    || userId->property("text").toString() != owner->record()->serverUserId
+                    || !secretField->property("text").toString().isEmpty()
+                    || !login->setProperty("text", QStringLiteral("smoke-renamed-login"))
+                    || !QMetaObject::invokeMethod(save, "clicked")
+                    || !dialog->property("opened").toBool() || dialog->property("error").toString().isEmpty()
+                    || owner->state() != state || runtime.accounts().layout().toJson() != before
+                    || !secretField->setProperty("text", QStringLiteral("synthetic-password"))
+                    || !mode->setProperty("checked", true)
+                    || !secretField->property("text").toString().isEmpty()
+                    || !pressBack()
+                    || !waitFor([&] { return !dialog->property("visible").toBool(); })
+                    || owner->state() != state || runtime.accounts().layout().toJson() != before
+                    || !open() || login->property("text").toString() != owner->record()->loginName
+                    || !alias->setProperty("text", QStringLiteral("Renamed A"))
+                    || !QMetaObject::invokeMethod(save, "clicked")
+                    || !waitFor([&] { return !dialog->property("visible").toBool(); })
+                    || owner->record()->name != QStringLiteral("Renamed A")
+                    || owner->backend() || owner->loginInProgress() || owner->state() != state
+                    || !controller.accountId().isEmpty()
+                    || !open() || !alias->setProperty("text", QStringLiteral("Server A"))
+                    || !QMetaObject::invokeMethod(save, "clicked")
+                    || !waitFor([&] { return !dialog->property("visible").toBool(); })
+                    || runtime.accounts().layout().toJson() != before) {
+                    qWarning("Server editor smoke: offline fields, validation, cancel or alias save failed");
+                    app.exit(1);
+                    return;
+                }
+                // A credential save must target the edited row even while
+                // no chat account is selected. Keep the local HTTP request
+                // pending so Back exercises cancellation of this attempt.
+                QTcpServer pendingLogin;
+                if (!pendingLogin.listen(QHostAddress::LocalHost)
+                    || !open()
+                    || !url->setProperty("text", QStringLiteral("http://127.0.0.1:%1/").arg(pendingLogin.serverPort()))
+                    || !login->setProperty("text", QStringLiteral("changed-login"))
+                    || !mode->setProperty("checked", true)
+                    || !secretField->setProperty("text", QStringLiteral("synthetic-token"))
+                    || !QMetaObject::invokeMethod(save, "clicked")
+                    || !controller.serverEditBusy() || !owner->loginInProgress()
+                    || !url->property("readOnly").toBool() || save->isEnabled()
+                    || !controller.accountId().isEmpty()
+                    || !pressBack()
+                    || !waitFor([&] { return !dialog->property("visible").toBool(); })
+                    || controller.serverEditBusy() || owner->loginInProgress() || owner->backend()
+                    || runtime.accounts().layout().toJson() != before
+                    || !secretField->property("text").toString().isEmpty()) {
+                    qWarning("Server editor smoke: credential submission or cancellation targeted the wrong account");
+                    app.exit(1);
+                    return;
+                }
+            }
             // Profile editing is a staged, full-screen Servers action.
             auto* layoutButton = window->findChild<QQuickItem*>(QStringLiteral("serversEditLayout"));
             auto* layoutPage = window->findChild<QQuickItem*>(QStringLiteral("workspaceLayoutPage"));
@@ -3479,6 +3617,24 @@ ListModel {
                 other->storage()->addUser(QJsonObject{{"id", "smoke-user-a"}, {"username", "smoke-user-a"}}, true);
             other->storage()->addGroupChannel(QJsonObject{{"id", "scroll-smoke-a"}, {"type", "G"},
                 {"name", "scroll-smoke-a"}, {"display_name", "smoke-user, scroll-smoke-a"}});
+            auto* statusPeer = storage.addUser({{"id", "status-peer"}, {"username", "status-peer"}});
+            if (!statusPeer || !storage.addDirectChannel({{"id", "status-dm"}, {"type", "D"},
+                    {"name", "smoke-user__status-peer"}, {"last_post_at", 5000}})) {
+                qWarning("Sidebar status smoke: failed to create synthetic DM");
+                app.exit(1);
+                return;
+            }
+            statusPeer->props.customStatus.emoji = QStringLiteral("smoke_sidebar_status");
+            statusPeer->props.customStatus.text = QStringLiteral("Status B");
+            QTemporaryDir statusEmojiDir;
+            const auto otherEmoji = statusEmojiDir.filePath(QStringLiteral("other.gif"));
+            const auto owningEmoji = statusEmojiDir.filePath(QStringLiteral("owning.gif"));
+            if (!statusEmojiDir.isValid() || !AnimatedEmojiFixture::write(otherEmoji)
+                || !AnimatedEmojiFixture::write(owningEmoji)) {
+                app.exit(1);
+                return;
+            }
+            other->emojiRegistry().addCustomEmoji(QStringLiteral("smoke_sidebar_status"), otherEmoji);
             controller.openWorkspace(QStringLiteral("vab"), QStringLiteral("b"));
             const auto* sidebar = controller.sidebar();
             using namespace Mattermost::SidebarItem;
@@ -3568,6 +3724,57 @@ ListModel {
                            << mergedTree->height();
                 app.exit(1);
                 return;
+            }
+            {
+                // Scroll the production tree until the account-B DM status
+                // loader is resident. Unknown on B must not use A's image.
+                const std::function<QQuickItem*(QQuickItem*)> findStatus = [&](QQuickItem* item) -> QQuickItem* {
+                    if (item->objectName() == QStringLiteral("sidebarCustomStatus")
+                        && item->property("accountId").toString() == QStringLiteral("b")
+                        && item->property("emojiName").toString() == QStringLiteral("smoke_sidebar_status"))
+                        return item;
+                    for (auto* child : item->childItems())
+                        if (auto* found = findStatus(child)) return found;
+                    return nullptr;
+                };
+                const auto origin = mergedTree->property("originY").toReal();
+                const auto contentHeight = mergedTree->property("contentHeight").toReal();
+                const auto step = qMax<qreal>(48, mergedTree->height() / 2);
+                QQuickItem* indicator = findStatus(mergedTree);
+                for (qreal y = origin; !indicator && y <= origin + contentHeight; y += step) {
+                    mergedTree->setProperty("contentY", y);
+                    QTest::qWait(30);
+                    indicator = findStatus(mergedTree);
+                }
+                if (!indicator || indicator->isVisible() || controller.accountId() != QStringLiteral("a")) {
+                    qWarning("Sidebar status smoke: missing DM row or leaked status from another account");
+                    app.exit(1);
+                    return;
+                }
+                account->emojiRegistry().addCustomEmoji(QStringLiteral("smoke_sidebar_status"), owningEmoji);
+                if (!waitFor([&] {
+                    indicator = findStatus(mergedTree);
+                    return indicator && indicator->isVisible();
+                })) {
+                    qWarning("Sidebar status smoke: owning account emoji did not appear");
+                    app.exit(1);
+                    return;
+                }
+                const auto value = indicator->property("presentation");
+                const auto presentation = value.canConvert<QJSValue>()
+                    ? value.value<QJSValue>().toVariant().toMap() : value.toMap();
+                if (presentation.value("image").toUrl() != QUrl::fromLocalFile(owningEmoji)) {
+                    qWarning("Sidebar status smoke: wrong account's image");
+                    app.exit(1);
+                    return;
+                }
+                statusPeer->props.customStatus = {};
+                emit statusPeer->onCustomStatusChanged();
+                if (!waitFor([&] { return !findStatus(mergedTree); })) {
+                    qWarning("Sidebar status smoke: cleared status remained on DM row");
+                    app.exit(1);
+                    return;
+                }
             }
             const auto initialScroll = mergedTree->property("originY").toReal() + 120;
             mergedTree->setProperty("contentY", initialScroll);
