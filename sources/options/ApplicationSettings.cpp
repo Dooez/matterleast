@@ -150,6 +150,22 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
             {{"objectName", "bubbleColumns"}, {"preview", true},
              {"enabledKey", QString::fromLatin1(CHAT_THEME)}, {"enabledValue", QStringLiteral("bubble")},
              {"hideWhenDisabled", true}});
+        add(CHAT_BUBBLE_WALLPAPER_MODE, QT_TRANSLATE_NOOP("ApplicationSettings", "Chat background"), "choice",
+            QString::fromLatin1(CHAT_BUBBLE_WALLPAPER_MODE_DEFAULT),
+            {{"objectName", "bubbleWallpaperMode"}, {"preview", true},
+             {"enabledKey", QString::fromLatin1(CHAT_THEME)}, {"enabledValue", QStringLiteral("bubble")},
+             {"hideWhenDisabled", true}, {"choices", QVariantList{
+                QVariantMap{{"title", QCoreApplication::translate("ApplicationSettings", "Default pattern")}, {"value", QStringLiteral("pattern")}},
+                QVariantMap{{"title", QCoreApplication::translate("ApplicationSettings", "Solid color")}, {"value", QStringLiteral("solid")}},
+                QVariantMap{{"title", QCoreApplication::translate("ApplicationSettings", "Custom image")}, {"value", QStringLiteral("image")}}}}});
+        add(CHAT_BUBBLE_WALLPAPER_FILE, QT_TRANSLATE_NOOP("ApplicationSettings", "Background image"), "string",
+            QString(), {{"objectName", "bubbleWallpaperFile"}, {"preview", true},
+             {"browse", "file"}, {"readOnly", true},
+             {"placeholder", QCoreApplication::translate("ApplicationSettings", "Choose an image")},
+             {"fileFilter", QCoreApplication::translate("ApplicationSettings", "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")},
+             {"description", QCoreApplication::translate("ApplicationSettings", "The image fills the chat area without stretching. If the file is unavailable or cannot be loaded, the default pattern is used.")},
+             {"enabledKey", QString::fromLatin1(CHAT_BUBBLE_WALLPAPER_MODE)}, {"enabledValue", QStringLiteral("image")},
+             {"hideWhenDisabled", true}});
     }
     QVariantMap bubbleAlignment{{"objectName", "bubbleAllowTrailing"}, {"preview", true}};
     if (features.desktop) {
@@ -173,6 +189,10 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
         add(COMPOSER_SEND_WITH_CTRL_ENTER, QT_TRANSLATE_NOOP("ApplicationSettings", "Send messages with Ctrl+Enter instead of Enter"), "boolean",
             COMPOSER_SEND_WITH_CTRL_ENTER_DEFAULT,
             {{"description", QCoreApplication::translate("ApplicationSettings", "When enabled, Enter inserts a new line and Ctrl+Enter sends the message. Shift+Enter always inserts a new line.")}});
+        section("composer", QT_TRANSLATE_NOOP("ApplicationSettings", "Composer"), "");
+        integer(COMPOSER_MINIMUM_HEIGHT, QT_TRANSLATE_NOOP("ApplicationSettings", "Minimum input field height"),
+            COMPOSER_MINIMUM_HEIGHT_DEFAULT, 0, COMPOSER_MAXIMUM_HEIGHT, QT_TRANSLATE_NOOP("ApplicationSettings", " px"),
+            {{"description", QCoreApplication::translate("ApplicationSettings", "0 uses the automatic single-line height. The input field still grows with its contents.")}});
     }
 
     section("composer", QT_TRANSLATE_NOOP("ApplicationSettings", "Composer"), QT_TRANSLATE_NOOP("ApplicationSettings", "Forwarding"));
@@ -238,7 +258,7 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
             {{"objectName", "threadSidebarFollowsChannel"}, {"description", QCoreApplication::translate("ApplicationSettings", "Switching channels or direct/group messages closes an unrelated thread pane. Opening a thread also switches to its parent conversation unless the active tab is pinned. Middle-click opens only a separate tab.")}});
         add(THREAD_SIDEBAR_RESIZE_WINDOW, QT_TRANSLATE_NOOP("ApplicationSettings", "Resize window when opening and closing threads"), "boolean",
             THREAD_SIDEBAR_RESIZE_WINDOW_DEFAULT,
-            {{"objectName", "threadSidebarResizeWindow"}, {"description", QCoreApplication::translate("ApplicationSettings", "Keep a comfortable reading width for the channel and docked thread. Turn off to split the available space without resizing the main window.")}});
+            {{"objectName", "threadSidebarResizeWindow"}, {"description", QCoreApplication::translate("ApplicationSettings", "Keep the channel width when opening or closing a docked thread, as far as the screen allows. Turn off to split the available space without resizing the main window.")}});
     }
 
     if (features.desktop) {

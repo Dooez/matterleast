@@ -13,11 +13,17 @@ Team names are always shown on clickable buttons. The active team has a
 rounded inset/pressed background. Delicate gray dotted separators sit between
 names, which are shortened only when exceptionally long (full name in tooltip).
 A scroll area with ‹/› controls handles more teams than fit the width.
+Its minimum viewport budget is independent of native scrollbar metrics.
 The right-hand symbolic plus opens a menu for direct/group conversations,
 public-channel browsing (including channel creation), and joining another
 team. Each action reuses the existing discovery dialog or controller.
 The sidebar tabs use native QTabBar layout with icon-sized minimum widths
-and elided labels instead of horizontal scrolling.
+and elided labels instead of horizontal scrolling. The left splitter derives
+its lower bound from the controls, not the natural length of profile text.
+A long custom status may be clipped at narrow widths; its tooltip carries the
+full text. Activity filters wrap as whole controls so the inactive Activity
+page does not force the Channels or Servers page to remain wide. The default
+sidebar width and saved splitter-state format are unchanged.
 
 A separate avatar menu manages user availability and custom status.
 

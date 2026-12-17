@@ -89,6 +89,16 @@
         <translation>Если включено, Enter вставляет новую строку, а Ctrl+Enter отправляет сообщение. Shift+Enter всегда вставляет новую строку.</translation>
     </message>
     <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="177"/>
+        <source>Minimum input field height</source>
+        <translation>Минимальная высота поля ввода</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="179"/>
+        <source>0 uses the automatic single-line height. The input field still grows with its contents.</source>
+        <translation>0 — автоматическая высота одной строки. Поле ввода по-прежнему увеличивается по мере ввода текста.</translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="222"/>
         <source>Show media previews</source>
         <translation>Показывать предпросмотр медиа</translation>
@@ -266,9 +276,9 @@
         <translation>Изменять размер окна при открытии и закрытии обсуждений</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="241"/>
-        <source>Keep a comfortable reading width for the channel and docked thread. Turn off to split the available space without resizing the main window.</source>
-        <translation>Сохранять комфортную для чтения ширину канала и обсуждения. Выключите, чтоб разделять доступную шириную на части вместо изменения размера главного окна.</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="261"/>
+        <source>Keep the channel width when opening or closing a docked thread, as far as the screen allows. Turn off to split the available space without resizing the main window.</source>
+        <translation>По возможности сохранять ширину канала при открытии и закрытии обсуждения в боковой панели. Отключите, чтобы разделять доступное пространство без изменения размера главного окна.</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="163"/>
@@ -454,6 +464,46 @@
         <location filename="../sources/options/ApplicationSettings.cpp" line="149"/>
         <source> characters</source>
         <translation> симв.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="153"/>
+        <source>Chat background</source>
+        <translation>Фон чата</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="158"/>
+        <source>Default pattern</source>
+        <translation>Стандартный узор</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="159"/>
+        <source>Solid color</source>
+        <translation>Однотонный фон</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="160"/>
+        <source>Custom image</source>
+        <translation>Своё изображение</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="161"/>
+        <source>Background image</source>
+        <translation>Фоновое изображение</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="164"/>
+        <source>Choose an image</source>
+        <translation>Выберите изображение</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="165"/>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)</source>
+        <translation>Изображения (*.png *.jpg *.jpeg *.webp *.bmp *.gif)</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="166"/>
+        <source>The image fills the chat area without stretching. If the file is unavailable or cannot be loaded, the default pattern is used.</source>
+        <translation>Изображение заполняет область чата без искажения пропорций. Если файл недоступен или не удаётся загрузить изображение, используется стандартный узор.</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="160"/>

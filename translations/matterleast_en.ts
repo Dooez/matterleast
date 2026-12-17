@@ -85,6 +85,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="177"/>
+        <source>Minimum input field height</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="179"/>
+        <source>0 uses the automatic single-line height. The input field still grows with its contents.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="222"/>
         <source>Show media previews</source>
         <translation type="unfinished"></translation>
@@ -262,8 +272,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="241"/>
-        <source>Keep a comfortable reading width for the channel and docked thread. Turn off to split the available space without resizing the main window.</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="261"/>
+        <source>Keep the channel width when opening or closing a docked thread, as far as the screen allows. Turn off to split the available space without resizing the main window.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -426,6 +436,46 @@
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="149"/>
         <source> characters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="153"/>
+        <source>Chat background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="158"/>
+        <source>Default pattern</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="159"/>
+        <source>Solid color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="160"/>
+        <source>Custom image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="161"/>
+        <source>Background image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="164"/>
+        <source>Choose an image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="165"/>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="166"/>
+        <source>The image fills the chat area without stretching. If the file is unavailable or cannot be loaded, the default pattern is used.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
