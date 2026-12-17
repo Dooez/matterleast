@@ -1,0 +1,161 @@
+name: macOS ARM64 cross-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional MatterLeast version override
+        type: string
+        default: ""
+      audit_on_intel:
+        description: Verify the finished image with Apple tooling on Intel
+        type: boolean
+        default: true
+      verify_arm_runtime:
+        description: Launch the finished image on Apple Silicon (requires an ARM runner)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      audit_on_intel:
+        type: boolean
+        default: false
+      verify_arm_runtime:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  cross-build:
+    name: Build and package ARM DMG on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-version
+        id: version
+        with:
+          version: ${{ inputs.version }}
+      - name: Download locked ARM QCA / OpenSSL SDK
+        id: sdk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -r tag commit digest qt < <(python3 -c '
+          import json
+          lock = json.load(open("dependencies.lock.json"))
+          print(lock["qca"]["tag"], lock["qca"]["commit"],
+                lock["macos_qca_sdk"]["sha256"]["arm64"], lock["macos_qca_sdk"]["qt_version"])
+          ')
+          gh api "repos/psi-im/qca/git/ref/tags/$tag" | jq -e --arg sha "$commit" \
+            '.object.type == "commit" and .object.sha == $sha' >/dev/null
+          asset="qca3-qt6-macos-arm64.zip"
+          root="$PWD/.osxcross-qca"
+          downloads="$(mktemp -d)"
+          trap 'rm -rf "$downloads"' EXIT
+          gh release download "$tag" --repo psi-im/qca -p "$asset" -D "$downloads"
+          (cd "$downloads"; printf '%s  %s\n' "$digest" "$asset" | sha256sum -c -)
+          mkdir "$root"
+          unzip -q "$downloads/$asset" -d "$root"
+          test "$(cat "$root/QT-SDK-VERSION.txt")" = "$qt"
+          versioned="libqca3-qt6.$(echo "$tag" | sed 's/^v//').dylib"
+          test -s "$root/lib/$versioned"
+          for alias in libqca3-qt6.3.dylib libqca3-qt6.dylib; do
+            if [[ ! -e "$root/lib/$alias" ]]; then
+              ln -s "$versioned" "$root/lib/$alias"
+            fi
+            cmp "$root/lib/$versioned" "$root/lib/$alias"
+          done
+          rm -f "$root/lib/qca3-qt6/crypto/libqca-cyrus-sasl.dylib"
+          test -s "$root/lib/cmake/Qca3-qt6/Qca3-qt6Config.cmake"
+          test -s "$root/share/licenses/qca3/openssl/OpenSSL-LICENSE.txt"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/psi-im/qca/contents/COPYING?ref=$commit" > "$root/share/licenses/qca3/QCA-COPYING.txt"
+          test -s "$root/share/licenses/qca3/QCA-COPYING.txt"
+          printf 'QCA source: https://github.com/psi-im/qca/tree/%s\n' "$commit" \
+            > "$root/share/licenses/qca3/QCA-Source.txt"
+          echo "qt_version=$qt" >> "$GITHUB_OUTPUT"
+      - name: Build Qt and osxcross toolchain image
+        run: |
+          docker build --progress=plain \
+            --build-arg QT_VERSION="${{ steps.sdk.outputs.qt_version }}" \
+            -t matterleast-osxcross:local .github/osxcross
+      - name: Restore cross-compilation cache
+        uses: actions/cache/restore@v5
+        id: ccache
+        with:
+          path: .ccache-osxcross
+          key: osxcross-arm64-qt${{ steps.sdk.outputs.qt_version }}-${{ hashFiles('.github/osxcross/Dockerfile', '.github/osxcross/toolchain.cmake') }}-${{ github.sha }}
+          restore-keys: |
+            osxcross-arm64-qt${{ steps.sdk.outputs.qt_version }}-${{ hashFiles('.github/osxcross/Dockerfile', '.github/osxcross/toolchain.cmake') }}-
+      - name: Cross-compile MatterLeast
+        id: build
+        run: |
+          mkdir -p .ccache-osxcross
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e CCACHE_DIR=/src/.ccache-osxcross -e CCACHE_MAXSIZE=2G \
+            -v "$PWD:/src" -w /src matterleast-osxcross:local \
+            bash .github/osxcross/build.sh
+      - uses: actions/cache/save@v5
+        if: ${{ always() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') && steps.ccache.outputs.cache-hit != 'true' }}
+        with:
+          path: .ccache-osxcross
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Deploy, ad-hoc sign, audit and write disk image
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/src" -w /src matterleast-osxcross:local \
+            bash .github/osxcross/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: matterleast-macos-arm64
+          path: package/*.dmg
+          if-no-files-found: error
+
+  # Regular CI / Packages audit this artifact on the existing Intel build
+  # runner. A standalone dispatch can also request Apple's audit without
+  # compiling again, or optionally launch the actual cross-built app on ARM.
+  audit-dmg:
+    if: inputs.audit_on_intel
+    name: Mount and audit ARM DMG on Intel (no compile)
+    needs: cross-build
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: matterleast-macos-arm64
+          path: package
+      - name: Native disk image and signature audit
+        env:
+          VERSION: ${{ needs.cross-build.outputs.version }}
+        run: bash scripts/audit-macos-dmg.sh "package/matterleast-${VERSION}-macos-arm64.dmg" arm64
+
+  smoke-arm:
+    if: inputs.verify_arm_runtime
+    name: Launch cross-built app on Apple Silicon (no compile)
+    needs: cross-build
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: matterleast-macos-arm64
+          path: package
+      - name: Relocated ARM app startup and TLS backend smoke
+        env:
+          VERSION: ${{ needs.cross-build.outputs.version }}
+        run: bash scripts/audit-macos-dmg.sh "package/matterleast-${VERSION}-macos-arm64.dmg" arm64 --smoke

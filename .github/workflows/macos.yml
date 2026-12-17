@@ -1,0 +1,343 @@
+name: macOS desktop
+
+on:
+  # With regular CI this workflow is called once, on Intel. A manual
+  # dispatch can still run the complete native ARM test suite.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional MatterLeast version override
+        type: string
+        default: ""
+      architecture:
+        description: Native architecture
+        type: choice
+        options: [arm64, x86_64]
+        default: arm64
+      package:
+        description: Produce a downloadable DMG
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      architecture:
+        type: string
+        required: true
+      package:
+        type: boolean
+        default: false
+      audit_cross_arm64:
+        description: Mount and audit the ARM64 artifact from this workflow run on Intel
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sdk_ready:
+    name: Verify published QCA and OpenSSL SDKs
+    runs-on: ubuntu-latest
+    outputs:
+      qca_tag: ${{ steps.lock.outputs.qca_tag }}
+      qca_commit: ${{ steps.lock.outputs.qca_commit }}
+      qca_sha256: ${{ steps.lock.outputs.qca_sha256 }}
+      qt_version: ${{ steps.lock.outputs.qt_version }}
+      openssl_version: ${{ steps.lock.outputs.openssl_version }}
+      openssl_revision: ${{ steps.lock.outputs.openssl_revision }}
+      openssl_sha256: ${{ steps.lock.outputs.openssl_sha256 }}
+      deployment_target: ${{ steps.lock.outputs.deployment_target }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read and verify locked SDK releases
+        id: lock
+        shell: bash
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$ARCH" in arm64|x86_64) ;; *) exit 1 ;; esac
+          read -r qca_tag qca_commit qca_sha256 qt_version version revision target source_sha256 < <(python3 -c '
+          import json, sys
+          lock = json.load(open("dependencies.lock.json"))
+          qca, sdk, openssl = lock["qca"], lock["macos_qca_sdk"], lock["macos_openssl"]
+          print(qca["tag"], qca["commit"], sdk["sha256"][sys.argv[1]], sdk["qt_version"],
+                openssl["version"], openssl["revision"], openssl["deployment_target"], openssl["sha256"])
+          ' "$ARCH")
+          asset="qca3-qt6-macos-$ARCH.zip"
+          gh api "repos/psi-im/qca/git/ref/tags/$qca_tag" | jq -e --arg sha "$qca_commit" \
+            '.object.type == "commit" and .object.sha == $sha' >/dev/null
+          gh api "repos/psi-im/qca/releases/tags/$qca_tag" | jq -e --arg asset "$asset" --arg digest "sha256:$qca_sha256" \
+            '(.draft | not) and any(.assets[]; .name == $asset and .state == "uploaded" and .size > 0 and .digest == $digest)' >/dev/null
+          tag="deps-openssl-$version-$revision"
+          asset="openssl-$version-$revision-macos-$ARCH.tar.gz"
+          gh api "repos/psi-im/qca/releases/tags/$tag" | jq -e --arg asset "$asset" '
+            [.assets[] | select(.state == "uploaded" and .size > 0) | .name]
+            | index($asset) != null and index($asset + ".sha256") != null
+          ' >/dev/null
+          {
+            echo "qca_tag=$qca_tag"
+            echo "qca_commit=$qca_commit"
+            echo "qca_sha256=$qca_sha256"
+            echo "qt_version=$qt_version"
+            echo "openssl_version=$version"
+            echo "openssl_revision=$revision"
+            echo "openssl_sha256=$source_sha256"
+            echo "deployment_target=$target"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sdk_ready
+    name: macOS ${{ inputs.architecture || 'x86_64' }} / Qt ${{ needs.sdk_ready.outputs.qt_version }}
+    runs-on: ${{ (inputs.architecture || 'x86_64') == 'x86_64' && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 75
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare version
+        id: version
+        uses: ./.github/actions/prepare-version
+        with:
+          version: ${{ inputs.version }}
+      - name: Download cross-built ARM disk image
+        if: inputs.audit_cross_arm64
+        uses: actions/download-artifact@v7
+        with:
+          name: matterleast-macos-arm64
+          path: cross-package
+      - name: Audit cross-built ARM disk image using Apple tooling
+        if: inputs.audit_cross_arm64
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          bash scripts/audit-macos-dmg.sh "cross-package/matterleast-${VERSION}-macos-arm64.dmg" arm64
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ needs.sdk_ready.outputs.qt_version }}
+          host: mac
+          target: desktop
+          modules: 'qtwebsockets qtmultimedia'
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b
+          cache: true
+      - name: Install prebuilt ccache
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Intel runner may lack Homebrew bottles. Installing ccache via
+          # brew can rebuild LLVM, Rust and OpenSSL before compiling MatterLeast.
+          version=4.14.4
+          archive="$RUNNER_TEMP/ccache-$version-darwin.tar.gz"
+          curl --fail --location --retry 3 --max-time 180 \
+            "https://github.com/ccache/ccache/releases/download/v$version/ccache-$version-darwin.tar.gz" \
+            -o "$archive"
+          printf '%s  %s\n' de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72 "$archive" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/ccache-dist" "$RUNNER_TEMP/ccache-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/ccache-dist"
+          binary=$(find "$RUNNER_TEMP/ccache-dist" -type f -name ccache -print -quit)
+          test -n "$binary"
+          install -m 755 "$binary" "$RUNNER_TEMP/ccache-bin/ccache"
+          lipo "$RUNNER_TEMP/ccache-bin/ccache" -verify_arch "$(uname -m)"
+          "$RUNNER_TEMP/ccache-bin/ccache" --version
+          echo "$RUNNER_TEMP/ccache-bin" >> "$GITHUB_PATH"
+      - name: Install native build dependencies
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          command -v cmake
+          command -v ninja >/dev/null || brew install ninja
+      - name: Install pinned prebuilt QCA SDK
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+          GH_TOKEN: ${{ github.token }}
+          QCA_TAG: ${{ needs.sdk_ready.outputs.qca_tag }}
+          QCA_COMMIT: ${{ needs.sdk_ready.outputs.qca_commit }}
+          QCA_SHA256: ${{ needs.sdk_ready.outputs.qca_sha256 }}
+          QT_VERSION: ${{ needs.sdk_ready.outputs.qt_version }}
+          TARGET: ${{ needs.sdk_ready.outputs.deployment_target }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/matterleast-qca-sdk"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          asset="qca3-qt6-macos-$ARCH.zip"
+          gh release download "$QCA_TAG" --repo psi-im/qca -p "$asset" -D "$work"
+          (cd "$work"; printf '%s  %s\n' "$QCA_SHA256" "$asset" | shasum -a 256 -c -)
+          mkdir -p "$root"
+          ditto -x -k "$work/$asset" "$root"
+          test "$(cat "$root/QT-SDK-VERSION.txt")" = "$QT_VERSION"
+          versioned="libqca3-qt6.${QCA_TAG#v}.dylib"
+          test -s "$root/lib/$versioned"
+          # Actions ZIPs do not preserve symlinks consistently. Restore the
+          # standard install-name aliases only if the archive omitted them.
+          for alias in libqca3-qt6.3.dylib libqca3-qt6.dylib; do
+            if [[ ! -e "$root/lib/$alias" ]]; then
+              ln -s "$versioned" "$root/lib/$alias"
+            fi
+            cmp "$root/lib/$versioned" "$root/lib/$alias"
+          done
+          provider="$root/lib/qca3-qt6/crypto/libqca-ossl.dylib"
+          rm -f "$root/lib/qca3-qt6/crypto/libqca-cyrus-sasl.dylib"
+          test -s "$root/lib/cmake/Qca3-qt6/Qca3-qt6Config.cmake"
+          test -s "$root/share/licenses/qca3/openssl/OpenSSL-LICENSE.txt"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/psi-im/qca/contents/COPYING?ref=$QCA_COMMIT" > "$root/share/licenses/qca3/QCA-COPYING.txt"
+          test -s "$root/share/licenses/qca3/QCA-COPYING.txt"
+          printf 'QCA source: https://github.com/psi-im/qca/tree/%s\n' "$QCA_COMMIT" \
+            > "$root/share/licenses/qca3/QCA-Source.txt"
+          for binary in "$root/lib/$versioned" "$provider" "$root/lib/libcrypto.3.dylib" "$root/lib/libssl.3.dylib"; do
+            test -s "$binary"
+            python3 scripts/macos_macho.py "$ARCH" "$TARGET" "$binary"
+            otool -L "$binary"
+            codesign --verify --strict "$binary"
+          done
+          echo "QCA_SDK_ROOT=$root" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=$TARGET" >> "$GITHUB_ENV"
+      - name: Install pinned OpenSSL CLI for TLS fixture generation
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.sdk_ready.outputs.openssl_version }}
+          REVISION: ${{ needs.sdk_ready.outputs.openssl_revision }}
+          SOURCE_SHA256: ${{ needs.sdk_ready.outputs.openssl_sha256 }}
+        run: |
+          set -euo pipefail
+          tag="deps-openssl-$VERSION-$REVISION"
+          asset="openssl-$VERSION-$REVISION-macos-$ARCH.tar.gz"
+          root="$RUNNER_TEMP/matterleast-openssl"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh release download "$tag" --repo psi-im/qca -p "$asset" -p "$asset.sha256" -D "$work"
+          (cd "$work"; shasum -a 256 -c "$asset.sha256")
+          mkdir -p "$root"
+          tar -xzf "$work/$asset" -C "$root"
+          grep -Fx "openssl=$VERSION" "$root/openssl-bundle.txt"
+          grep -Fx "arch=$ARCH" "$root/openssl-bundle.txt"
+          grep -Fx "macos-deployment-target=$MACOSX_DEPLOYMENT_TARGET" "$root/openssl-bundle.txt"
+          grep -Fx "source-sha256=$SOURCE_SHA256" "$root/openssl-bundle.txt"
+          grep -Fx "linkage=shared" "$root/openssl-bundle.txt"
+          python3 scripts/macos_macho.py "$ARCH" "$MACOSX_DEPLOYMENT_TARGET" \
+            "$root/lib/libcrypto.3.dylib" "$root/lib/libssl.3.dylib" "$root/bin/openssl"
+          "$root/bin/openssl" version | grep -F "OpenSSL $VERSION "
+          "$root/bin/openssl" list -providers -provider default -provider legacy
+          echo "$root/bin" >> "$GITHUB_PATH"
+      - name: Restore compilation cache
+        uses: actions/cache/restore@v5
+        id: ccache
+        with:
+          path: .ccache
+          key: macos-${{ inputs.architecture || 'x86_64' }}-qt${{ needs.sdk_ready.outputs.qt_version }}-ccache4.14.4-${{ github.sha }}
+          restore-keys: |
+            macos-${{ inputs.architecture || 'x86_64' }}-qt${{ needs.sdk_ready.outputs.qt_version }}-ccache4.14.4-
+      - name: Configure
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DQT_6=ON -DBUILD_TESTING=ON -DBUILD_MULTIMEDIA=ON \
+            -DMATTERLEAST_USE_KEYCHAIN=ON -DMATTERLEAST_BUNDLED_QCA=OFF \
+            "-DMATTERLEAST_QCA_SDK_ROOT=$QCA_SDK_ROOT" \
+            -DMATTERLEAST_ENABLE_UPDATE_CHECKS=OFF
+      - name: Build
+        id: build
+        run: |
+          ccache --zero-stats
+          cmake --build build --parallel 3
+      - name: Cache statistics
+        if: ${{ always() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+        run: ccache --show-stats
+      # Keep compiled objects even if a subsequent test or DMG audit fails.
+      - name: Save compilation cache
+        uses: actions/cache/save@v5
+        if: ${{ always() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') && steps.ccache.outputs.cache-hit != 'true' }}
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Unit and integration tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MATTERLEAST_TEST_OPENSSL_VERSION: ${{ needs.sdk_ready.outputs.openssl_version }}
+        run: |
+          # Unpackaged test executables have no application Frameworks directory.
+          # Use the SDK runtime for tests only; the installed app is tested with a clean environment.
+          export DYLD_LIBRARY_PATH="$QCA_SDK_ROOT/lib"
+          export QCA_PLUGIN_PATH="$QCA_SDK_ROOT/lib/qca3-qt6"
+          # Always log the native TLS and checkpoint probes, without running any test twice.
+          status=0
+          diagnostics='^(bundled-ca-test|sidebar-hidden-membership-unread-test)$'
+          ctest --test-dir build -V -R "$diagnostics" || status=$?
+          ctest --test-dir build --output-on-failure -E "$diagnostics" || status=$?
+          exit "$status"
+      - name: Stage, deploy and verify application
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/package-macos.sh build "$ARCH" "$VERSION"
+      - name: Verify deployed app launch
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+        run: python3 scripts/check-macos-bundle.py "macos-stage/MatterLeast.app" "$ARCH"
+      - name: Create and verify disk image
+        if: inputs.package
+        env:
+          ARCH: ${{ inputs.architecture || 'x86_64' }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          ln -s /Applications macos-stage/Applications
+          dmg="package/matterleast-${VERSION}-macos-${ARCH}.dmg"
+          # hdiutil can transiently fail to detach its temporary volume on
+          # hosted macOS runners (Resource busy). Retry only that error,
+          # discarding any incomplete output before the next attempt.
+          for attempt in 1 2 3 4; do
+            if output=$(LC_ALL=C hdiutil create -volname MatterLeast -srcfolder macos-stage -format UDZO "$dmg" 2>&1); then
+              printf '%s\n' "$output"
+              break
+            else
+              status=$?
+              printf '%s\n' "$output" >&2
+              if [[ "$output" != *"Resource busy"* || "$attempt" -eq 4 ]]; then
+                if [[ "$output" == *"Resource busy"* ]]; then
+                  hdiutil info || true
+                fi
+                exit "$status"
+              fi
+              rm -f "$dmg"
+              echo "hdiutil create: retrying after Resource busy (attempt $attempt/4)"
+              sleep "$((attempt * 5))"
+            fi
+          done
+          hdiutil verify "$dmg"
+          mount_dir="$(mktemp -d)"
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+          test "$(readlink "$mount_dir/Applications")" = /Applications
+          codesign --verify --deep --strict --verbose=2 "$mount_dir/MatterLeast.app"
+      - name: Upload disk image
+        if: inputs.package
+        uses: actions/upload-artifact@v7
+        with:
+          name: matterleast-macos-${{ inputs.architecture || 'x86_64' }}
+          path: package/*.dmg
+          if-no-files-found: error

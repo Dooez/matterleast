@@ -24,7 +24,10 @@ Commit/PR CI is primarily a compatibility gate, with these build/test targets:
 - Ubuntu 24.04 with distribution Qt 6.4.2.
 - Debian 13 with distribution Qt 6.8.2 (also verifies one DEB and
   matching debug-symbol package).
-- Windows 2025 with Qt 6.11.2.
+- Windows 2025 with Qt 6.12.0.
+- macOS 15 (Intel) with Qt 6.12.1; native tests, launch smoke test and Intel DMG.
+- Ubuntu-hosted osxcross with matching Qt 6.12.1; ARM64 DMG build and static
+  audit using the same Intel macOS runner.
 
 Keep full multiplatform release packaging out of commit CI. The Debian 13
 test-package job is the narrow exception because it catches package metadata
@@ -44,7 +47,7 @@ changes. Failed publications retain their branch for diagnosis; manual/tag-drive
 releases and Android backfill requests are unaffected. Create a maintenance
 branch from the immutable tag if backports are ever needed.
 
-The packaging workflow owns release artifacts for Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04, Fedora 44, a portable Linux AppImage and Windows. Ubuntu 24.04 is packaged only with Qt 6. The release workflow must verify the complete expected artifact set before publishing a GitHub release.
+The packaging workflow owns release artifacts for Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04, Fedora 44, a portable Linux AppImage, Windows and macOS DMGs (ARM64 and x86-64). Ubuntu 24.04 is packaged only with Qt 6. The release workflow must verify the complete expected artifact set before publishing a GitHub release.
 
 Stable releases additionally build Ubuntu 26.10 (amd64, distribution Qt 6), including runtime, debug symbols and plugin SDK DEBs. Release explicitly enables `include_ubuntu_2610` in the reusable Packages workflow. Nightly, regular CI and manual Packages runs retain the existing targets. The non-LTS target uses the official `ubuntu:26.10` container on an Ubuntu 26.04 hosted runner and verifies the container OS version before building. It shares the existing Ubuntu DEB compilation, unit tests, dependency checks, package-layout and SDK audits. Publication requires all five 26.10 assets (runtime, symbols, SDK, Calls and Calls symbols); no separate packaging implementation.
 
@@ -116,6 +119,86 @@ across event-loop polls, rather than calling qWait inside a QtTest retry predica
 Its idle watchdog allows ten seconds on loaded CI workers; viewport checks and
 the existing request-count limits remain unchanged.
 
+### macOS application bundles
+
+Both macOS DMGs target macOS 14.4 with pinned Qt 6.12.1. In commit CI
+and Packages (including nightly and stable release), the ARM64 DMG is built
+in a Linux osxcross container, followed by one native Intel macOS 15 job.
+That job mounts and audits the finished ARM64 image with Apple tools, then
+builds the x86_64 app, runs all native unit/integration tests and packages its
+own DMG. Both artifacts retain their standard names; there is no universal
+bundle and no routine Apple Silicon runner allocation.
+
+The cross workflow `.github/workflows/macos-cross.yml` uses matching target
+Qt and Linux host Qt tools, imports the released ARM QCA SDK and shared
+OpenSSL runtime, and saves a separate ccache before packaging. Linux host moc
+needs an explicit target-framework search path: its macOS-only fallback for
+CMake's framework -I arguments is not compiled into the Linux executable.
+The cross deployment walks Mach-O load commands, stages Qt frameworks and
+runtime plugins, thins binaries, rewrites rpaths and signs the relocated
+bundle with rcodesign. The pinned rcodesign verifier reports an empty CMS
+blob for an ad-hoc signature. Only its exact known report is accepted; a
+disposable signed binary copy is mutated and must fail with a code digest
+mismatch. The native Apple signature audit remains mandatory.
+Zapp creates the HFS+/UDIF image without a loop device or privileged container.
+
+The native Intel audit cannot execute ARM64 code. To verify the *actual cross-built*
+ARM64 application at runtime, dispatch the cross workflow with
+`verify_arm_runtime` enabled: it allocates an Apple Silicon runner only for
+mounting the image and running the relocated app smoke test. For a full native
+ARM64 compilation and unit/integration suite, dispatch the existing
+`.github/workflows/macos.yml` workflow with architecture arm64. These checks
+are intentionally manual until Apple Silicon runners are reliably available;
+cross-build and Intel audit are not evidence of ARM64 execution.
+
+The native macOS job uses the same pinned, SHA-256-verified upstream universal ccache
+binary as Psi's macOS profile. Do not install ccache via Homebrew: missing Intel
+bottles can trigger source builds of LLVM, Rust and OpenSSL on a hosted runner.
+Use existing Ninja when available, disable Homebrew auto-update and install-upgrade,
+and use the architecture-specific Actions cache for ccache objects. Save compilation
+results before tests and deployment so failures in later steps do not force a complete
+rebuild. A Linux preflight checks the pinned QCA release tag/commit and
+architecture-specific SDK SHA-256 digests before allocating a macOS runner.
+The macOS job imports the exact QCA SDK from that release with
+`MATTERLEAST_QCA_SDK_ROOT`, and rejects disagreement between the SDK and Qt
+versions. The independent locked shared OpenSSL dependency archive supplies the
+CLI for test fixture generation; no Homebrew OpenSSL is used.
+
+The desktop target installs a `MatterLeast.app` bundle; the bundled native
+plugin belongs under `Contents/PlugIns/matterleast`, separate from Qt's plugin
+categories. QtKeychain uses the existing locked fallback configuration; the
+prebuilt QCA core and `qca-ossl` provider use the same `libssl.3.dylib` and
+`libcrypto.3.dylib` in `Contents/Frameworks` as QtNetwork. Only
+`Contents/PlugIns/crypto/libqca-ossl.dylib` is needed; Cyrus SASL is omitted.
+The shared translation and CA resources are embedded as on Windows. The application icon is rendered from the existing
+`img/MatterLeast.svg` into an ICNS resource.
+
+`scripts/package-macos.sh` stages the Runtime component and uses the matching
+Qt SDK's macdeployqt to relocate frameworks and plugins and sign the result
+ad hoc. Unused database drivers are excluded without permanently modifying the
+Qt SDK. No Apple signing key, Apple account, notarization or system policy
+modification is needed or performed. This signature checks bundle integrity;
+it does not establish a trusted developer identity for Gatekeeper. Do not
+advertise the bundle as notarized or as accepted by corporate execution policy.
+Full Developer ID distribution and any corporate RSA detached plugin
+signatures require a separate post-deployment signing design, since macdeployqt
+modifies Mach-O contents.
+
+`scripts/check-macos-bundle.py` audits bundle metadata, native Mach-O
+architectures, deployment targets, signatures and absolute dependencies, then (unless invoked with --audit-only) runs a relocated copy
+on the native runner, confirming that QtNetwork selects the pinned OpenSSL
+runtime from the bundle (no dyld search-path overrides) and a real bundled
+seasonal plugin loads before graceful shutdown. Unpackaged tests use the SDK
+library/plugin directories; the local HTTPS/WSS CA test requires TLS 1.3 in
+the macOS job. The package job also mounts the final DMG read-only and
+checks its app signature and Applications link. The cross DMG follows the same
+native audit through `scripts/audit-macos-dmg.sh`. Both stable and rolling nightly
+assets are required by publication and participate in existing retention.
+Existing Windows manifest identity and promotion are unchanged; macOS does not
+use a Windows update manifest. Users replace the bundle manually. Keychain
+access after an ad-hoc-signed update and microphone access require real Mac
+verification; the launch smoke is not a substitute for either.
+
 ## Windows widget theme compatibility
 
 Qt 6 selects the `windowsvista` widget style on Windows 10. That style
@@ -168,7 +251,7 @@ normal package version (not the CI placeholder 0.0.0). It publishes a signed
 matterleast-VERSION-android-arm64.apk, checks the APK package ID, versionName,
 ABI, signature and alignment, and skips the unrelated optional Firebase smoke
 and host Quick smoke jobs (ordinary Android CI still covers them). Stable
-releases require one standard APK as part of the full release asset set (26 assets including source); nightly requires 21, including
+releases require one standard APK as part of the full release asset set; nightly requires
 the APK with the same buildId in its filename. Nightly cleanup manages APKs
 with their build. The signing secrets must be inherited through both reusable
 workflow levels. No private Firebase resources are included.

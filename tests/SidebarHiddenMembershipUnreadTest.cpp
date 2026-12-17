@@ -7,6 +7,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QPointer>
 #include <QUrl>
 
 
@@ -74,6 +75,28 @@ public:
     QJsonArray batchIds;
     QByteArray batchResponse = R"({"last_viewed_at_times":{"channel":3000}})";
 
+    QPointer<QTcpSocket> checkpointSocket;
+    QByteArray checkpointResponse;
+
+    void trace(const char* stage) const
+    {
+        qInfo() << "Read checkpoint fixture:" << stage
+                << "checkpoint requests:" << checkpointRequests
+                << "view requests:" << viewRequests
+                << "batch requests:" << batchRequests
+                << "checkpoint held:" << !checkpointSocket.isNull();
+    }
+
+    void releaseCheckpoint()
+    {
+        trace("release checkpoint");
+        if (!checkpointSocket)
+            return;
+        checkpointSocket->write(checkpointResponse);
+        checkpointSocket->disconnectFromHost();
+        checkpointSocket.clear();
+    }
+
     ReadCheckpointHttpServer()
     {
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -107,6 +130,9 @@ public:
                         ++batchRequests;
                         batchIds = QJsonDocument::fromJson(data.mid(headerEnd + 4, bodySize)).array();
                     }
+                    qInfo() << "Read checkpoint fixture HTTP:" << data.left(data.indexOf("\r\n"))
+                            << "body:" << data.mid(headerEnd + 4, bodySize);
+                    trace("received request");
                     const QByteArray body = batch ? batchResponse : checkpoint
                         ? QByteArrayLiteral(R"({"channel_id":"channel","last_viewed_at":999,"msg_count":3,"msg_count_root":3,"mention_count":0,"mention_count_root":0})")
                         : QByteArrayLiteral(R"({"status":"OK"})");
@@ -115,7 +141,13 @@ public:
                         "Connection: close\r\nContent-Length: ")
                         + QByteArray::number(body.size())
                         + "\r\n\r\n" + body;
-                    QTimer::singleShot(checkpoint ? 120 : 0, socket,
+                    if (checkpoint) {
+                        checkpointSocket = socket;
+                        checkpointResponse = response;
+                        trace("holding checkpoint response");
+                        return;
+                    }
+                    QTimer::singleShot(0, socket,
                         [socket, response] {
                         socket->write(response);
                         socket->disconnectFromHost();
@@ -193,18 +225,24 @@ private slots:
 
         bool checkpointFinished = false;
         bool checkpointSucceeded = false;
+        server.trace("sending partial checkpoint");
         sidebar.checkpointChannelRead(channel->id, QStringLiteral("post-next"),
             [&](bool success) {
             checkpointFinished = true;
             checkpointSucceeded = success;
+            server.trace(success ? "checkpoint callback succeeded" : "checkpoint callback failed");
         });
         QTRY_COMPARE(server.checkpointRequests, 1);
+        QVERIFY(server.checkpointSocket);
+        QVERIFY(!checkpointFinished);
 
         // A newer full read takes priority, including when the originating
         // viewport has disappeared before the partial request completes.
+        server.trace("sending full read while checkpoint held");
         sidebar.markChannelViewedLocally(*channel);
         backend.markChannelAsViewed(*channel);
         QTRY_COMPARE(server.viewRequests, 1);
+        server.trace("first full read received");
 
         // The server may deliver post_unread before the REST response. An
         // echo of our own partial checkpoint is not a manual unread action.
@@ -217,12 +255,18 @@ private slots:
             {"mention_count", 0},
             {"mention_count_root", 0}
         });
+        server.trace("applied checkpoint websocket echo");
         QCOMPARE(rewinds.count(), 0);
+        QVERIFY(!checkpointFinished);
+        QCOMPARE(server.viewRequests, 1);
+        QVERIFY(server.checkpointSocket);
+        server.releaseCheckpoint();
 
         QTRY_VERIFY(checkpointFinished);
         QVERIFY(checkpointSucceeded);
         QTRY_COMPARE(server.viewRequests, 2);
-        QCOMPARE(sidebar.channelLastViewedTime(channel->id), uint64_t(2000));
+        server.trace("corrective full read received");
+        QTRY_COMPARE(sidebar.channelLastViewedTime(channel->id), uint64_t(2000));
     }
 
     void bulkReadReconcilesOnlyAcknowledgedAccountAndPreservesNewerActivity()
