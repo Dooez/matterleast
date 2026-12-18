@@ -27,6 +27,7 @@
 #include "AccountTestSession.h"
 #include "chat-area/PostListWidget.h"
 #include "ui/IconUtils.h"
+#include "ui/ThemeIconWidgets.h"
 #include "chat-area/post/ReactionChipStyle.h"
 #include "chat-area/post/reactions/PostReaction.h"
 #include "chat-area/post/reactions/PostReactionList.h"
@@ -276,6 +277,7 @@ private slots:
 
         QPalette first = restore.original;
         first.setColor(QPalette::WindowText, Qt::white);
+        first.setColor(QPalette::ButtonText, Qt::white);
         first.setColor(QPalette::Base, QColor(30, 30, 30));
         first.setColor(QPalette::Highlight, QColor(210, 90, 60));
         qApp->setPalette(first);
@@ -296,7 +298,27 @@ private slots:
         QCOMPARE(list.hoverHighlightOverlayColor(), QColor(210, 90, 60, 40));
         QCOMPARE(toolbar->palette().color(QPalette::Window), first.color(QPalette::Base));
         QCOMPARE(toolbar->palette().color(QPalette::Button), first.color(QPalette::Base));
-        const auto buttons = toolbar->findChildren<QPushButton*>();
+        auto buttons = toolbar->findChildren<QPushButton*>();
+        auto* follow = toolbar->findChild<QPushButton*>(QStringLiteral("postThreadFollowButton"));
+        QVERIFY(follow);
+        QVERIFY(buttons.removeOne(follow));
+        QCOMPARE(follow->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
+        // ThemeIconButton paints the SVG directly, even though icon() is empty.
+        // Render without a background so a blank button cannot pass on a palette change.
+        const auto bellHasColor = [follow](const QColor& expected) {
+            QImage image(follow->size(), QImage::Format_ARGB32);
+            image.fill(Qt::transparent);
+            follow->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+            for (int y = 0; y < image.height(); ++y) {
+                for (int x = 0; x < image.width(); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    if (pixel.alpha() > 127 && pixel.rgb() == expected.rgb())
+                        return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(bellHasColor(Qt::white));
         auto* reply = toolbar->findChild<QPushButton*>(QStringLiteral("postReplyButton"));
         QVERIFY(reply);
         QVERIFY(reply->isHidden()); // No composer in this standalone fixture.
@@ -319,11 +341,13 @@ private slots:
 
         QPalette second = restore.original;
         second.setColor(QPalette::WindowText, Qt::black);
+        second.setColor(QPalette::ButtonText, Qt::black);
         second.setColor(QPalette::Base, QColor(250, 250, 250));
         second.setColor(QPalette::Highlight, QColor(30, 110, 210));
         qApp->setPalette(second);
         QApplication::processEvents();
         checkSavedIcon();
+        QVERIFY(bellHasColor(Qt::black));
 
         QCOMPARE(list.viewport()->findChild<QFrame*>(
             QStringLiteral("postHoverActions"), Qt::FindDirectChildrenOnly), toolbar);
@@ -339,6 +363,7 @@ private slots:
 
         qApp->setPalette(first);
         QApplication::processEvents();
+        QVERIFY(bellHasColor(Qt::white));
         QCOMPARE(toolbar->palette().color(QPalette::Window), first.color(QPalette::Base));
         for (int i = 0; i < buttons.size(); ++i) {
             QCOMPARE(buttons.at(i)->icon().pixmap(24, 24).toImage(),
