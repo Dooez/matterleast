@@ -474,15 +474,14 @@ void LongListWidget::commitReplacement(QWidget* previous,
     const ViewAnchor anchor = captureAnchor();
     const qint64 oldOffset = contentOffset();
     const int previousHeight = core.value(index);
-    const int replacementHeight = naturalWidgetHeight(replacement);
-
-    core.measureHeight(index, replacementHeight);
-
+    const int requestedHeight = naturalWidgetHeight(replacement);
     const int width = std::max(1, viewport()->width());
-    if (replacement->height() != replacementHeight
+    if (replacement->height() != requestedHeight
         || replacement->width() != width) {
-        replacement->resize(width, replacementHeight);
+        replacement->resize(width, requestedHeight);
     }
+    const int replacementHeight = std::max(1, replacement->height());
+    core.measureHeight(index, replacementHeight);
 
     if (replacementHeight == previousHeight) {
         const QRect oldRect = previous->geometry();
@@ -504,6 +503,9 @@ void LongListWidget::commitReplacement(QWidget* previous,
         materialized[index] = replacement;
 
         replacement->show();
+        if (std::max(1, replacement->height()) != replacementHeight) {
+            scheduleGeometryCommit(index);
+        }
         destroyItemWidget(index, previous);
         viewport()->update(affected);
         return;
@@ -1045,12 +1047,13 @@ void LongListWidget::resizeEvent(QResizeEvent* event)
     QSignalBlocker blocker(verticalScrollBar());
     viewport()->setUpdatesEnabled(false);
     committingGeometry = true;
-    for (int index : std::as_const(dirtyGeometry)) {
+    QSet<int> dirtyBatch;
+    dirtyBatch.swap(dirtyGeometry);
+    for (int index : std::as_const(dirtyBatch)) {
         if (QWidget* widget = materialized.value(index, nullptr)) {
             measureWidget(index, widget);
         }
     }
-    dirtyGeometry.clear();
     updateScrollBarRange(oldOffset);
     restoreViewport(anchor);
     layoutMaterialized();
@@ -1249,6 +1252,11 @@ void LongListWidget::layoutMaterialized()
         const int y = static_cast<int>(std::max<qint64>(INT_MIN,
             std::min<qint64>(INT_MAX, y64)));
         widget->setGeometry(0, y, width, core.value(index));
+        // Qt can constrain the requested geometry, including during child reflow.
+        // Reconcile the accepted height in an anchor-preserving transaction.
+        if (std::max(1, widget->height()) != core.value(index)) {
+            scheduleGeometryCommit(index);
+        }
     }
 }
 
@@ -1268,12 +1276,14 @@ int LongListWidget::naturalWidgetHeight(QWidget* widget)
     widget->updateGeometry();
 
     const int heightForWidth = widget->heightForWidth(width);
-    return std::max({
+    const int desiredHeight = std::max({
         1,
         heightForWidth,
         widget->sizeHint().height(),
         widget->minimumSizeHint().height(),
+        widget->minimumHeight(),
     });
+    return std::max(1, std::min(desiredHeight, widget->maximumHeight()));
 }
 
 bool LongListWidget::measureWidget(int index, QWidget* widget)
@@ -1284,12 +1294,11 @@ bool LongListWidget::measureWidget(int index, QWidget* widget)
 
     const int width = std::max(1, viewport()->width());
     const int height = naturalWidgetHeight(widget);
-    const bool changed = core.measureHeight(index, height);
-
-    if (widget->height() != height) {
+    if (widget->height() != height || widget->width() != width) {
         widget->resize(width, height);
     }
-    return changed;
+    // The index describes real row geometry, not just the requested size.
+    return core.measureHeight(index, widget->height());
 }
 
 void LongListWidget::scheduleGeometryCommit(int index)
@@ -1317,12 +1326,15 @@ void LongListWidget::commitGeometry(bool heightIndexChanged)
     committingGeometry = true;
 
     bool geometryChanged = heightIndexChanged;
-    for (int index : std::as_const(dirtyGeometry)) {
+    // Measuring a child can synchronously enqueue another geometry change.
+    // Consume only this batch so those notifications survive.
+    QSet<int> dirtyBatch;
+    dirtyBatch.swap(dirtyGeometry);
+    for (int index : std::as_const(dirtyBatch)) {
         if (QWidget* widget = materialized.value(index, nullptr)) {
             geometryChanged = measureWidget(index, widget) || geometryChanged;
         }
     }
-    dirtyGeometry.clear();
 
     if (geometryChanged) {
         updateScrollBarRange(oldOffset);

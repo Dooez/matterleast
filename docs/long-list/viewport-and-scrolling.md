@@ -50,6 +50,12 @@ That transaction updates the HeightIndex and physical QWidget atomically before 
 can reapply an obsolete estimated height. Generic Qt `LayoutRequest` / `Resize` events must not use
 this synchronous path because they may be presentation-only noise.
 
+The HeightIndex records the row height accepted by QWidget after its minimum/maximum constraints,
+not merely the requested height from its size hints. If layout applies a different physical height
+later, enqueue a corrective measurement through the same anchor-preserving path. A measurement batch
+must consume only its initial dirty set; semantic notifications raised synchronously during the batch
+remain pending for the next pass.
+
 Likewise, ordinary `insertItems()`/viewport synchronization must not globally disable and re-enable
 viewport updates merely to protect a synchronous geometry sequence. Those operations do not re-enter
 the event loop, so no intermediate paint can occur; re-enabling QWidget updates would instead

@@ -1385,7 +1385,12 @@ QWidget* ChatLogWidget::createItemWidget(int index)
             << " y=" << widget->y()
             << " height=" << widget->height()
             << " sizeHint=" << widget->sizeHint().height()
-            << " minHint=" << widget->minimumSizeHint().height();
+            << " minHint=" << widget->minimumSizeHint().height()
+            << " scroll=" << verticalScrollBar()->value()
+            << '/' << verticalScrollBar()->maximum()
+            << " atEnd=" << isAtEnd()
+            << " viewportLock=" << hasViewportLock()
+            << " navigationPost=" << navigationPostId;
         if (currentIndex >= 0) {
             // Same-index replacement may already exist as a hidden staged
             // widget while the old row is still resident at this index. Only
@@ -1401,6 +1406,14 @@ QWidget* ChatLogWidget::createItemWidget(int index)
             // measured height immediately so a queued scroll/sync cannot lay
             // this row out again using the stale default estimate.
             commitItemGeometryNow(currentIndex);
+            qCDebug(lcTimelineTrace).nospace()
+                << "DIMENSIONS_COMMITTED list=" << static_cast<const void*>(this)
+                << " postId=" << postId << " index=" << currentIndex
+                << " scroll=" << verticalScrollBar()->value()
+                << '/' << verticalScrollBar()->maximum()
+                << " atEnd=" << isAtEnd()
+                << " viewportLock=" << hasViewportLock()
+                << " navigationPost=" << navigationPostId;
             if (!isLocalPresentationIndex(currentIndex)) {
                 scheduleReadCursorUpdate();
             }
@@ -1779,6 +1792,14 @@ void ChatLogWidget::reconnectSource()
     sourceConnections.push_back(connect(&channel, &BackendChannel::onPostReactionUpdated,
                                         this, [this](BackendPost& post) {
         if (PostWidget* widget = findPost(post.id)) {
+            qCDebug(lcTimelineTrace).nospace()
+                << "REACTION_REFLOW list=" << static_cast<const void*>(this)
+                << " postId=" << post.id
+                << " scroll=" << verticalScrollBar()->value()
+                << '/' << verticalScrollBar()->maximum()
+                << " atEnd=" << isAtEnd()
+                << " viewportLock=" << hasViewportLock()
+                << " navigationPost=" << navigationPostId;
             widget->updateReactions();
             const int index = postSource ? postSource->indexOfPost(post.id) : -1;
             if (index >= 0) {

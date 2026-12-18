@@ -1,6 +1,8 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <functional>
+#include <utility>
 
 #include <QEvent>
 #include <QScrollBar>
@@ -54,6 +56,17 @@ public:
     {
         hintHeight = height;
         updateGeometry();
+    }
+
+    std::function<void()> onNextResize;
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWidget::resizeEvent(event);
+        if (auto callback = std::exchange(onNextResize, {})) {
+            callback();
+        }
     }
 
 private:
@@ -1103,6 +1116,72 @@ private slots:
         QCOMPARE(list.verticalScrollBar()->value(), list.verticalScrollBar()->maximum());
         QVERIFY2(qAbs(tail->y() + tail->height() - list.viewport()->height()) <= 2,
                  "An oversized appended tail must keep its lower edge inside a sticky-bottom viewport");
+    }
+
+    void constrainedTailHeightKeepsStickyBottom()
+    {
+        TestLongListWidget list;
+        list.resize(480, 320);
+        list.setDefaultItemHeight(60);
+        list.setItemCount(12);
+        list.setRangeAvailable(0, 11);
+        list.show();
+        settleEvents();
+        list.scrollToEnd();
+        settleEvents();
+
+        QVERIFY(list.verticalScrollBar()->maximum() > 0);
+        QVERIFY(list.isAtEnd());
+        auto* tail = list.itemWidget(11);
+        QVERIFY(tail);
+        QCOMPARE(tail->height(), 60);
+
+        // A size hint can be smaller than the actual QWidget constraint.
+        tail->setMinimumHeight(64);
+        QCOMPARE(tail->sizeHint().height(), 60);
+        list.itemsChanged(11, 11);
+        list.setSyntheticHeight(10, 92);
+        list.commitItemGeometryNow(10);
+        settleEvents(12);
+
+        QVERIFY(list.isAtEnd());
+        QCOMPARE(tail->height(), 64);
+        QCOMPARE(tail->y() + tail->height(), list.viewport()->height());
+        auto* previous = list.itemWidget(10);
+        QVERIFY(previous);
+        QCOMPARE(previous->y() + previous->height(), tail->y());
+    }
+
+    void reentrantGeometryNotificationSurvivesMeasurement()
+    {
+        TestLongListWidget list;
+        list.resize(480, 320);
+        list.setDefaultItemHeight(60);
+        list.setItemCount(12);
+        list.setRangeAvailable(0, 11);
+        list.show();
+        settleEvents();
+        list.scrollToEnd();
+        settleEvents();
+
+        auto* previous = static_cast<VariableRow*>(list.itemWidget(10));
+        auto* tail = list.itemWidget(11);
+        QVERIFY(previous && tail);
+        QVERIFY(list.isAtEnd());
+
+        // Reflow of one row may synchronously notify the list about another.
+        previous->onNextResize = [&] {
+            list.setSyntheticHeight(11, 96);
+            list.commitItemGeometryNow(11);
+        };
+        list.setSyntheticHeight(10, 92);
+        settleEvents(12);
+
+        QVERIFY(list.isAtEnd());
+        QCOMPARE(previous->height(), 92);
+        QCOMPARE(tail->height(), 96);
+        QCOMPARE(previous->y() + previous->height(), tail->y());
+        QCOMPARE(tail->y() + tail->height(), list.viewport()->height());
     }
 
     void appendedTailCanPreserveVisibleContentBeforeExplicitFollow()
