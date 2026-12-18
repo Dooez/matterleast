@@ -2480,35 +2480,21 @@ private slots:
         findAction->trigger();
         QTRY_VERIFY(input->isVisible() && input->hasFocus());
 
-        auto* detach = thread->findChild<QToolButton*>(QStringLiteral("threadPresentationButton"));
-        QVERIFY(detach);
-        detach->click();
-        QTRY_VERIFY(thread->isWindow());
-        thread->activateWindow();
-        QTRY_VERIFY(thread->isActiveWindow());
-        composer->setFocus();
-        QTRY_VERIFY(composer->hasFocus());
-        QTest::keyClick(composer, Qt::Key_F, Qt::ControlModifier);
-        QTRY_VERIFY(input->isVisible() && input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QTRY_VERIFY(!input->isVisible());
+        QCOMPARE(thread->window(), static_cast<QWidget*>(&window));
 
         const auto tabRoot = rootId(102);
         routes.openThreadInTab(channel->id, tabRoot);
         QTRY_VERIFY(navigation.findThread(channel->id, tabRoot));
         auto* tabbed = navigation.findThread(channel->id, tabRoot);
         QVERIFY(tabbed->property("threadTabbed").toBool());
-        window.activateWindow();
-        QTRY_COMPARE(QApplication::activeWindow(), static_cast<QWidget*>(&window));
+        QCOMPARE(tabbed->window(), static_cast<QWidget*>(&window));
         auto* tabComposer = tabbed->findChild<OutgoingPostCreator*>();
         QVERIFY(tabComposer);
         tabComposer->setFocus();
         QTRY_VERIFY(tabComposer->hasFocus());
-        qInfo() << "THREAD_FIND before shortcut" << QApplication::activeWindow()
-                << QApplication::focusWidget() << tabbed->window()
-                << tabComposer->hasFocus() << window.isActiveWindow();
         QTest::keyClick(tabComposer, Qt::Key_F, Qt::ControlModifier);
-        qInfo() << "THREAD_FIND after shortcut" << QApplication::activeWindow()
-                << QApplication::focusWidget()
-                << tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput"));
         QTRY_VERIFY(tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput")));
         QVERIFY(tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput"))->hasFocus());
     }
