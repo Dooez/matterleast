@@ -205,7 +205,13 @@ jobs:
             echo "::error::Desktop application links QML or Quick"
             exit 1
           fi
-          ctest --test-dir build --output-on-failure
+          if ! ctest --test-dir build --output-on-failure; then
+            apt-get install -y --no-install-recommends gdb
+            QT_QPA_PLATFORM=offscreen QTEST_DISABLE_STACK_DUMP=1 timeout 120s gdb --batch \
+              -ex 'set pagination off' -ex 'set disable-randomization off' -ex run \
+              -ex 'thread apply all bt full' --args ./build/tests/thread-tabs-integration-test || true
+            exit 1
+          fi
           cpack --config build/CPackConfig.cmake -G DEB -B package
           version=$(tr -d '[:space:]' < build/matterleast-version.txt)
           debs=(package/matterleast_*_*.deb)
