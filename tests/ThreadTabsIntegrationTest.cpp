@@ -2497,7 +2497,7 @@ private slots:
         auto* tabbed = navigation.findThread(channel->id, tabRoot);
         QVERIFY(tabbed->property("threadTabbed").toBool());
         window.activateWindow();
-        QTRY_VERIFY(window.isActiveWindow());
+        QTRY_COMPARE(QApplication::activeWindow(), static_cast<QWidget*>(&window));
         auto* tabComposer = tabbed->findChild<OutgoingPostCreator*>();
         QVERIFY(tabComposer);
         tabComposer->setFocus();
