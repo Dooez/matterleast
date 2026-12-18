@@ -31,7 +31,7 @@ qt_add_qml_module(matterleast-mobile
         MobileAnimatedEmoji.h MobileAnimatedEmoji.cpp
         MobileVideoFrameSource.h
         MobileFileSource.h MobileFileSource.cpp
-    QML_FILES Main.qml WorkspaceLayoutPage.qml DragRowPreview.qml SettingsPopup.qml ../settings-form/SettingsFormView.qml MessagePriorityPopup.qml PostTimePanel.qml UserGroupsPopup.qml MobileBackNavigation.qml BackLayer.qml BackComboBox.qml InteractiveDialogPopup.qml NewPollPopup.qml PollPopup.qml JoinTeamPopup.qml SidebarCategoryPopup.qml UserProfilePopup.qml MessageBubble.qml HorizontalSwipeHandler.qml AnimatedRichText.qml ReferencePreview.qml EmojiGlyph.qml CustomStatusEmoji.qml MobileEmojiPicker.qml PostActionsPopup.qml AttachmentFilePopup.qml CollectionPage.qml DirectoryPopup.qml DirectoryPopupBase.qml DirectoryTitle.qml DirectoryAvatar.qml DirectoryInlineAction.qml UserPickerPopup.qml ChannelDetailsPage.qml ChannelCreationPage.qml OwnStatusPopup.qml QueuePage.qml ScrollableToolbar.qml MobileScrollView.qml QuickLongList.qml PasswordField.qml
+    QML_FILES Main.qml WorkspaceLayoutPage.qml DragRowPreview.qml SettingsPopup.qml ../settings-form/SettingsFormView.qml MessagePriorityPopup.qml PostTimePanel.qml UserGroupsPopup.qml MobileBackNavigation.qml BackLayer.qml BackComboBox.qml InteractiveDialogPopup.qml NewPollPopup.qml PollPopup.qml JoinTeamPopup.qml SidebarCategoryPopup.qml UserProfilePopup.qml MessageBubble.qml MessageInsetCard.qml HorizontalSwipeHandler.qml AnimatedRichText.qml ReferencePreview.qml EmojiGlyph.qml CustomStatusEmoji.qml MobileEmojiPicker.qml PostActionsPopup.qml AttachmentFilePopup.qml CollectionPage.qml DirectoryPopup.qml DirectoryPopupBase.qml DirectoryTitle.qml DirectoryAvatar.qml DirectoryInlineAction.qml UserPickerPopup.qml ChannelDetailsPage.qml ChannelCreationPage.qml OwnStatusPopup.qml QueuePage.qml ScrollableToolbar.qml MobileScrollView.qml QuickLongList.qml PasswordField.qml
         MobileTheme.qml MobileDraftPreview.qml VoiceRecordGesture.qml ChatBackground.qml MessageImageGrid.qml MediaGallery.qml MediaTransportControls.qml InlineAudioPlayer.qml CallPopup.qml CallControls.qml MobileCallVideo.qml
     RESOURCES icons/clock.svg icons/show-password.svg icons/hide-password.svg icons/chevron-right.svg icons/back.svg icons/close.svg icons/up.svg icons/down.svg icons/send.svg icons/check.svg icons/call-video.svg icons/call-audio.svg icons/call-screen.svg icons/media-play.svg icons/media-pause.svg icons/media-download.svg icons/reply.svg icons/forward.svg artwork/chat-pattern.svg)
 # Use the original desktop assets, not copies in the QML source directory.
@@ -43,7 +43,7 @@ qt_add_resources(matterleast-mobile "mobile_sidebar_icons"
           "${_sidebar_icon_dir}/heart-filled.svg" "${_sidebar_icon_dir}/burger_icon.svg"
           "${_sidebar_icon_dir}/add.svg" "${_sidebar_icon_dir}/menu-power.svg" "${_sidebar_icon_dir}/search.svg"
           "${_sidebar_icon_dir}/menu-settings.svg" "${_sidebar_icon_dir}/copy.svg"
-          "${_sidebar_icon_dir}/bell.svg" "${_sidebar_icon_dir}/link.svg"
+          "${_sidebar_icon_dir}/bell.svg" "${_sidebar_icon_dir}/bell-filled.svg" "${_sidebar_icon_dir}/link.svg"
           "${_sidebar_icon_dir}/pin.svg" "${_sidebar_icon_dir}/unread.svg"
           "${_sidebar_icon_dir}/menu-folder.svg" "${_sidebar_icon_dir}/menu-logout.svg"
           "${_sidebar_icon_dir}/refresh.svg" "${_sidebar_icon_dir}/text-check.svg"

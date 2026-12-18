@@ -231,7 +231,7 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString rootId, Ch
     // not intrinsically belong to a team, but Mattermost's thread endpoint is
     // team-scoped; use the active team context for those conversations, matching
     // the service's direct-thread query semantics and the official client.
-    const QString teamId = this->teamContextId();
+    const QString teamId = ThreadFollowModel::teamFor(account_, channel, root_id, this->teamContextId());
 
     if (!root_id.isEmpty() && !teamId.isEmpty()) {
         threadFollowButton = new ThemeIconButton(this);
@@ -336,6 +336,7 @@ ChatArea::~ChatArea()
 
 void ChatArea::retireThreadSource()
 {
+    destroyThreadFind();
     if (!isThread || !postSource)
         return;
     // Invalidate queued positioning and disconnect the old presentation
@@ -455,6 +456,13 @@ void ChatArea::rebuildHeaderActions()
             channel.id, teamContextId(), this, root_id);
     }
 
+    if (isThread) {
+        auto* findAction = chatActionsMenu->addAction(tr("Find in thread"));
+        findAction->setObjectName(QStringLiteral("searchConversationAction"));
+        IconUtils::setMenuActionIcon(*findAction, QStringLiteral(":/icons/search"));
+        connect(findAction, &QAction::triggered, this, &ChatArea::openFind);
+    }
+
 #ifdef MATTERLEAST_ENABLE_AI
     if (isThread && session()) {
         chatActionsMenu->addSeparator();
@@ -560,7 +568,7 @@ void ChatArea::bindSession(Backend* transport)
         transport->retrieveChannelPinnedPosts(channel);
     }
     if (threadFollowButton)
-        _threadFollow.bind(transport, teamContextId(), root_id);
+        _threadFollow.bind(transport, ThreadFollowModel::teamFor(account_, channel, root_id, teamContextId()), root_id);
     refreshCallButton();
     updateTypingOverlay();
 }
@@ -983,7 +991,7 @@ void ChatArea::setTeamContextId(const QString& teamId)
         return;
     sidebarTeamId = teamId;
     if (threadFollowButton)
-        _threadFollow.bind(session(), teamContextId(), root_id);
+        _threadFollow.bind(session(), ThreadFollowModel::teamFor(account_, channel, root_id, teamContextId()), root_id);
     ui->statusLabel->setLinkTeamName(conversationTeamName(channel, teamId));
     rebuildHeaderActions();
     if (auto* transport = session())

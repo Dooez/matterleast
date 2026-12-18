@@ -121,6 +121,7 @@
 #include "ui/BusyIndicator.h"
 #include "ui/IconUtils.h"
 #include "ui/ThemeIconWidgets.h"
+#include "application/ThreadFollowModel.h"
 #include "ui/SvgRasterCache.h"
 #include "ui/EmojiFont.h"
 #include "ui/UserStatusEmoji.h"
@@ -360,6 +361,14 @@ PostWidget::PostWidget(Account& account,
                 QString(), tr("Reply"));
             replyAffordance_->setObjectName(QStringLiteral("postReplyButton"));
             connect(replyAffordance_, &QPushButton::clicked, this, &PostWidget::beginQuotedReply);
+            if (canThread) {
+                followAffordance_ = createThreadFollowButton(actionsContainer);
+                followAffordance_->installEventFilter(this);
+                actionsLayout->addWidget(followAffordance_);
+                connect(followAffordance_, &QPushButton::clicked, this, [this] {
+                    showThreadFollowMenu(followAffordance_->mapToGlobal(QPoint(0, followAffordance_->height())));
+                });
+            }
         }
 
         saveAffordance_ = makeActionButton({}, QString(), tr("Save message"));
@@ -703,9 +712,11 @@ void PostWidget::bindSession(Backend* transport)
     delete sessionConnections_;
     sessionConnections_ = nullptr;
     session_ = transport;
+    if (postThreadFollow_) postThreadFollow_->clear();
     updateReceiptIndicator();
     refreshCallActions();
     if (reactionAffordance_) reactionAffordance_->setEnabled(transport != nullptr);
+    if (followAffordance_) followAffordance_->setVisible(!postThreadFollowTeam().isEmpty());
     if (!postListWidget()) refreshSaveAffordance();
     if (poll) poll->setSession(transport);
     if (ktalkMeeting_) ktalkMeeting_->setSession(transport);
@@ -813,6 +824,7 @@ void PostWidget::retirePresentation()
     delete sessionConnections_;
     sessionConnections_ = nullptr;
     session_.clear();
+    if (postThreadFollow_) postThreadFollow_->clear();
     parentChatArea.clear();
     if (timestampRefreshTimer_) timestampRefreshTimer_->stop();
     if (hoverActionsHideTimer_) hoverActionsHideTimer_->stop();
@@ -1944,6 +1956,81 @@ void PostWidget::beginQuotedReply()
         QuotedReplyController::instance(*parentChatArea).begin(post);
 }
 
+QString PostWidget::postThreadFollowTeam() const
+{
+    if (!parentChatArea || !session() || !_account || post.isDeleted || post.id.isEmpty()
+        || presentationMode_ != PresentationMode::Interactive)
+        return {};
+    const auto& channel = parentChatArea->getChannel();
+    if (post.channel_id != channel.id)
+        return {};
+    return ThreadFollowModel::teamFor(*_account, channel,
+        post.root_id.isEmpty() ? post.id : post.root_id, parentChatArea->teamContextId());
+}
+
+QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
+{
+    auto* button = new ThemeIconButton(parent);
+    button->setObjectName(QStringLiteral("postThreadFollowButton"));
+    button->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/bell"));
+    button->setProperty(ThemeIconToolbarProperty, true);
+    button->setFlat(true);
+    button->setFixedSize(28, 28);
+    button->setIconSize(QSize(18, 18));
+    button->setCursor(Qt::PointingHandCursor);
+    button->setToolTip(tr("Thread subscription"));
+    button->setAccessibleName(button->toolTip());
+    return button;
+}
+
+void PostWidget::addThreadFollowAction(QMenu& menu)
+{
+    const auto team = postThreadFollowTeam();
+    if (team.isEmpty())
+        return;
+    const auto root = post.root_id.isEmpty() ? post.id : post.root_id;
+    if (!postThreadFollow_) {
+        postThreadFollow_ = new ThreadFollowModel;
+        postThreadFollow_->setParent(this);
+        connect(postThreadFollow_, &ThreadFollowModel::failed, this, [this] {
+            auto* warning = new QMessageBox(QMessageBox::Warning, tr("Thread subscription"),
+                tr("Could not change thread subscription."), QMessageBox::Ok, window());
+            warning->setAttribute(Qt::WA_DeleteOnClose);
+            warning->open();
+        });
+    }
+    auto* model = postThreadFollow_;
+    QAction* action = menu.addAction(QString());
+    action->setObjectName(QStringLiteral("postThreadFollowAction"));
+    const auto refresh = [action, model] {
+        action->setText(model->loading() ? tr("Checking thread subscription…")
+            : !model->known() ? tr("Thread subscription unavailable")
+            : model->following() ? tr("Unfollow thread") : tr("Follow thread"));
+        action->setEnabled(model->canToggle());
+        IconUtils::setMenuActionIcon(*action, model->following()
+            ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
+    };
+    connect(model, &ThreadFollowModel::changed, action, refresh);
+    connect(action, &QAction::triggered, this, [this, model, team] {
+        if (postThreadFollowTeam() == team)
+            model->toggle();
+    });
+    model->bind(session(), team, root);
+    refresh();
+}
+
+void PostWidget::showThreadFollowMenu(const QPoint& globalPos)
+{
+    auto* menu = new QMenu(this);
+    addThreadFollowAction(*menu);
+    if (menu->isEmpty()) {
+        delete menu;
+        return;
+    }
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    menu->popup(globalPos);
+}
+
 void PostWidget::showPostContextMenu(const QPoint& globalPos)
 {
     if (post.isDeleted) {
@@ -2177,6 +2264,8 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos)
     connect(unreadAction, &QAction::triggered, this, [this] {
         emit markUnreadRequested(post.id);
     });
+
+    addThreadFollowAction(menu);
 
     const bool saved = session() && session()->isPostFlagged(post.id);
     QAction* saveAction = menu.addAction(

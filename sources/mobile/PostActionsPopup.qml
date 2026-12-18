@@ -12,7 +12,7 @@ Popup {
         dismiss: function() {
             if (popup.submitting)
                 return
-            if (popup.mode === "actions" || (popup.mode === "react" && popup.directReaction)) {
+            if (popup.mode === "actions" || popup.mode === "react" || popup.mode === "follow") {
                 popup.close()
             } else {
                 if (popup.mode === "forward") {
@@ -32,7 +32,6 @@ Popup {
     property string conversation: ""
     property string mode: "actions"
     signal quoteSelected(string quote, string destination)
-    property bool directReaction: false
     property bool submitting: false
     property string error: ""
     property var forwardState: ({})
@@ -74,7 +73,14 @@ Popup {
         error = ""
         mode = "forward"
     }
+    function prepareFollow() {
+        if ((mode === "actions" || mode === "follow") && details.follow === true)
+            controller.preparePostThreadFollow(key, details.context)
+    }
+    onAboutToShow: prepareFollow()
+    onModeChanged: if (opened) prepareFollow()
     onClosed: {
+        controller.closePostThreadFollow()
         forwardSearchTimer.stop()
         controller.abandonForward(details.context || "")
         remoteForwardRows = []
@@ -87,13 +93,13 @@ Popup {
     function openFor(postId, initialMode) {
         let info = controller.postActionDetails(postId)
         if (info.context === undefined || (initialMode === "react" && info.online !== true)
+            || (initialMode === "follow" && info.follow !== true)
             || (initialMode === "delete" && (info.online !== true || info.own !== true)))
             return
         key = postId
         details = info
         conversation = currentConversation()
-        directReaction = initialMode === "react"
-        mode = directReaction ? "react" : initialMode === "delete" ? "delete" : "actions"
+        mode = initialMode || "actions"
         submitting = false
         error = ""
         open()
@@ -163,6 +169,33 @@ Popup {
         background: Rectangle {
             radius: 8
             color: parent.down ? MobileTheme.headerBackground : "transparent"
+        }
+    }
+    Connections {
+        target: popup.controller.postThreadFollow
+        function onFailed() {
+            if (popup.opened)
+                popup.error = qsTr("Could not change thread subscription.")
+        }
+    }
+    component ThreadFollowRow: ActionRow {
+        readonly property var subscription: popup.controller.postThreadFollow
+        visible: popup.details.follow === true
+        enabled: subscription.canToggle
+        text: subscription.loading ? qsTr("Checking thread subscription…")
+            : !subscription.known ? qsTr("Thread subscription unavailable")
+            : subscription.following ? qsTr("Unfollow thread") : qsTr("Follow thread")
+        icon.source: subscription.following ? "qrc:/sidebar-icons/bell-filled.svg"
+                                            : "qrc:/sidebar-icons/bell.svg"
+        icon.color: enabled ? MobileTheme.secondaryText : MobileTheme.placeholderText
+        onClicked: {
+            popup.error = ""
+            if (!popup.sameConversation()) {
+                popup.close()
+                return
+            }
+            if (!popup.controller.togglePostThreadFollow(popup.key, popup.details.context))
+                popup.error = qsTr("Message is no longer available for this action.")
         }
     }
     contentItem: MobileScrollView {
@@ -260,32 +293,6 @@ Popup {
             Column {
                 width: parent.width
                 visible: popup.mode === "actions"
-                Flow {
-                    width: parent.width
-                    spacing: 4
-                    visible: popup.details.online === true
-                    Repeater {
-                        model: popup.opened && popup.details.online === true && popup.mode === "actions"
-                            ? popup.controller.rankedReactions(popup.controller.emojiRevision) : []
-                        delegate: ToolButton {
-                            required property var modelData
-                            width: 34
-                            height: 38
-                            Accessible.name: String(modelData.name)
-                            contentItem: EmojiGlyph {
-                                presentation: modelData
-                                rasterizeUnicode: true
-                            }
-                            onClicked: popup.invoke("react", String(modelData.name))
-                        }
-                    }
-                }
-                ActionRow {
-                    visible: popup.details.online === true
-                    text: qsTr("Add reaction")
-                    icon.source: "qrc:/sidebar-icons/emoji.svg"
-                    onClicked: popup.mode = "react"
-                }
                 ActionRow {
                     text: qsTr("Copy message")
                     icon.source: "qrc:/sidebar-icons/copy.svg"
@@ -314,6 +321,7 @@ Popup {
                     icon.source: "image://sidebar-icons/thread/b7ced9"
                     onClicked: popup.invoke("thread")
                 }
+                ThreadFollowRow {}
                 ActionRow {
                     visible: popup.details.online === true
                     text: qsTr("Copy message link")
@@ -477,17 +485,38 @@ Popup {
                     }
                 }
             }
-            MobileEmojiPicker {
+            ThreadFollowRow {
+                visible: popup.mode === "follow" && popup.details.follow === true
+            }
+            Column {
+                id: reactionPanel
                 width: parent.width
                 visible: popup.mode === "react"
-                active: popup.opened && visible
-                controller: popup.controller
-                onPicked: function(name) { popup.invoke("react", name) }
-                onCancelled: {
-                    if (popup.directReaction)
-                        popup.close()
-                    else
-                        popup.mode = "actions"
+                Flow {
+                    width: parent.width
+                    spacing: 4
+                    Repeater {
+                        model: popup.opened && reactionPanel.visible
+                            ? popup.controller.rankedReactions(popup.controller.emojiRevision) : []
+                        delegate: ToolButton {
+                            required property var modelData
+                            width: 44
+                            height: 44
+                            Accessible.name: String(modelData.name)
+                            contentItem: EmojiGlyph {
+                                presentation: modelData
+                                rasterizeUnicode: true
+                            }
+                            onClicked: popup.invoke("react", String(modelData.name))
+                        }
+                    }
+                }
+                MobileEmojiPicker {
+                    width: parent.width
+                    active: popup.opened && reactionPanel.visible
+                    controller: popup.controller
+                    onPicked: function(name) { popup.invoke("react", name) }
+                    onCancelled: popup.close()
                 }
             }
             Column {

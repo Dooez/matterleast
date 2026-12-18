@@ -357,6 +357,9 @@ void PostListWidget::ensureHoverActions()
     threadButton_ = makeButton(QStringLiteral(":/icons/message-balloon"), tr("Open thread"));
     replyButton_ = makeButton(QStringLiteral(":/icons/reply"), PostWidget::tr("Reply"));
     replyButton_->setObjectName(QStringLiteral("postReplyButton"));
+    followButton_ = PostWidget::createThreadFollowButton(actionsContainer);
+    followButton_->installEventFilter(this);
+    actionsLayout->addWidget(followButton_);
     saveButton_ = makeButton(QStringLiteral(":/icons/bookmark"), tr("Save message"));
     saveButton_->setObjectName(QStringLiteral("postSaveButton"));
     moreButton_ = makeButton(QStringLiteral(":/icons/more-horizontal"), tr("More actions"));
@@ -381,6 +384,10 @@ void PostListWidget::ensureHoverActions()
     connect(replyButton_, &QPushButton::clicked, this, [this] {
         if (toolbarPost_)
             toolbarPost_->beginQuotedReply();
+    });
+    connect(followButton_, &QPushButton::clicked, this, [this] {
+        if (toolbarPost_)
+            toolbarPost_->showThreadFollowMenu(followButton_->mapToGlobal(QPoint(0, followButton_->height())));
     });
     connect(saveButton_, &QPushButton::clicked, this, [this] {
         if (!toolbarPost_ || toolbarPost_->post.isDeleted || !toolbarPost_->session()) {
@@ -520,6 +527,9 @@ void PostListWidget::updateToolbarActions()
     threadButton_->setVisible(post.parentChatArea
         && !post.parentChatArea->isThread && post.post.root_id.isEmpty());
     replyButton_->setVisible(bool(post.parentChatArea));
+    followButton_->setVisible(!post.post.isDeleted && post.parentChatArea
+        && !post.parentChatArea->isThread && post.post.root_id.isEmpty()
+        && !post.postThreadFollowTeam().isEmpty());
     reactionButton_->setEnabled(post.session() != nullptr);
     post.refreshSaveAffordance();
 }

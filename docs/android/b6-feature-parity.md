@@ -301,3 +301,67 @@ The previous profile-only Android APK succeeded on 3019fca0. Later intermediate 
 - Widgets and Quick share the persisted interface-language choice in the Appearance form. It is not a preview field; Save/OK changes the next startup only. System restores OS UI language detection. The QtCore loader owns the single translator; regional formatting and Android native resource language are unchanged. Catalog/override regression coverage is in ApplicationTranslationTest; physical Android and affected Windows machine acceptance remain pending.
 
 - External Markdown image parity: typed HTTP(S) image part in the live post projection, with the shared account AttachmentService handling proxy/direct selection and bounded raster decoding. No arbitrary local/resource URLs, account credentials on direct requests, or hidden preview downloads. Draft and secondary rich-text projections retain their previous restrictions. Failed or disabled previews offer the original link. See [chat rendering](../chat-rendering-typography.md). CI and device acceptance pending.
+
+### Ranked reactions in the Quick picker
+
+The message footer's reaction button opens the picker with ranked shortcuts above
+the full emoji catalog. The general post menu no longer duplicates these entry
+points. Both choices still submit through the same scoped post-action command
+with the captured message key and conversation context. The server-specific
+ranking and emoji resolution still come from the existing tracker and account
+registry. The signed Android arm64 build deployed and launched on a physical device
+through Qt Creator. Picker layout and interaction on that device remain to be checked.
+
+### Structured attachment accents
+
+Quick takes the accent from the existing attachment projection's `color` field
+and uses the shared appearance contrast calculation against the actual card
+surface. Missing, invalid and fully transparent colors use the live theme accent.
+This applies to colored attachment cards. The `mm_blocks` text fallback uses the
+theme accent because it has no projected attachment color. The signed build
+deployed and launched on a physical device. Visual color acceptance is pending.
+
+### Markdown quote cards
+
+The Quick timeline and collection bubbles group contiguous blocks using the
+quote depth in the parsed document. Quotes and bot attachments share the same
+inset card. A quote uses a theme-derived background and a neutral stripe, with
+a small leading inset for nested text. The text and image parts inside the card
+use the regular message delegates. The single parse preserves cross-paragraph
+reference links, mentions and emoji. The image projection keeps the same
+authorization and gallery indices, and the timeline owns vertical scrolling.
+
+Treat tables as whole frames when forming quote ranges. Some Qt Markdown
+versions omit quote depth for a table-only quote. In that case the table keeps
+its regular table layout. The host Quick smoke checks a nested quote, a
+reference link defined outside it, an inline attachment, an adjacent table and
+card layout at a narrow width. The signed Android arm64 build deployed and
+launched through Qt Creator. Physical visual verification is pending.
+
+### Activity tap feedback
+
+Use the mobile controller's existing pending semantic navigation to identify
+the accepted account/channel/thread row. The queue delegate paints that row
+after the click, using the sidebar selection color. Ordinary press and flick
+feedback stay transparent. Completion, navigation failure, and the existing
+cancellation paths release the highlight.
+
+The host Quick smoke exercises rejected row admission, an exact account/channel/
+thread match, release after opening and release with an error when the target is
+unavailable. The signed Android build installed and launched on a physical
+device. Touch and slow-network verification remain pending.
+
+### Follow threads from messages
+
+Use the same follow command model as the thread header. A message action
+resolves the post to its thread root and uses the owning account's session and
+team context. The dedicated bell opens the subscription control for a root post.
+Replies expose that control in their message menu. Request membership when the
+user opens the control, keeping list rendering and delegate reuse independent
+of follow lookups.
+
+The session service prevents concurrent mutations for the same root. A missing
+subscription and a failed lookup have distinct states. The desktop loopback
+fixture covers both results, updates across two command models, duplicate
+admission and failed unfollow. Host Quick smoke covers the root-post touch
+shortcut. Authenticated interaction on a physical device remains pending.

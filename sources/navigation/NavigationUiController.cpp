@@ -150,6 +150,19 @@ void NavigationUiController::setupMainWindow()
 
     setupSidebarHeader();
     setupThreadPane();
+    auto* find = new QShortcut(QKeySequence::Find, &window);
+    connect(find, &QShortcut::activated, this, [this] {
+        for (auto* widget = QApplication::focusWidget(); widget; widget = widget->parentWidget()) {
+            if (auto* area = qobject_cast<ChatArea*>(widget); area && area->window() == &window) {
+                area->openFind();
+                return;
+            }
+        }
+        if (auto* area = centralTabArea())
+            area->openFind();
+        else
+            window.openMessageSearchInChannel({});
+    });
 
     auto* contextualOption = MLOptions::instance()->optionObject<bool>(
         THREAD_SIDEBAR_FOLLOWS_CHANNEL, THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT);

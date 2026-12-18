@@ -2,6 +2,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 #include <QWidget>
@@ -206,7 +207,16 @@ private slots:
 
         FormattingToolbarOverlay overlay(host, *editor, *toolbar,
                                          *footerLayout);
-        auto* preview = new QWidget(overlay.panel());
+        auto* preview = new QScrollArea(overlay.panel());
+        preview->setFrameShape(QFrame::NoFrame);
+        preview->setWidgetResizable(true);
+        auto* previewBody = new QWidget;
+        auto* previewLayout = new QVBoxLayout(previewBody);
+        previewLayout->setContentsMargins(0, 0, 0, 0);
+        auto* previewText = new QWidget(previewBody);
+        previewText->setFixedHeight(28);
+        previewLayout->addWidget(previewText);
+        preview->setWidget(previewBody);
         auto* eye = new QPushButton(overlay.panel());
         eye->setFixedSize(30, 30);
         overlay.installPreview(*preview, *eye);
@@ -223,6 +233,11 @@ private slots:
         overlay.setPreviewVisible(true);
         QApplication::processEvents();
         QVERIFY(preview->isVisible());
+        QCOMPARE(preview->height(), 28);
+        previewText->setFixedHeight(80);
+        QTRY_COMPARE(preview->height(), 80);
+        previewText->setFixedHeight(400);
+        QTRY_COMPARE(preview->height(), host.height() / 3);
         QVERIFY(overlay.panel()->height() > collapsedHeight);
         QCOMPARE(log->height(), logHeight);
         QTRY_COMPARE(editor->mapTo(&host, QPoint()).y()

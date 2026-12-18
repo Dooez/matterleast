@@ -17,8 +17,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -37,6 +39,7 @@ public:
     // read boundary used by thread navigation.
     struct ThreadState {
         bool available = false;
+        bool notFound = false;
         uint64_t lastViewedAt = 0;
         uint64_t lastReplyAt = 0;
         int unreadReplies = 0;
@@ -66,7 +69,7 @@ public:
     void queryThread(const QString& teamId, const QString& threadId,
                      ThreadStateCallback callback);
     void queryFollowing(const QString& teamId, const QString& threadId,
-                        std::function<void(bool)> callback);
+                        std::function<void(std::optional<bool>)> callback);
     /** Re-query server follow membership and publish the authoritative state. */
     void refreshFollowing(const QString& teamId, const QString& threadId);
     /** Apply a server-originated follow state to local listeners. */
@@ -77,6 +80,7 @@ public:
     void queryUnreadThreads(ThreadListCallback callback);
     void setFollowing(const QString& teamId, const QString& threadId, bool following,
                       std::function<void(bool)> callback = {});
+    bool followUpdatePending(const QString& threadId) const { return _pendingUpdates.contains(threadId); }
     void markThreadUnread(const QString& teamId, const QString& threadId,
                           const QString& postId,
                           std::function<void(bool)> callback = {});
@@ -94,6 +98,7 @@ signals:
      * metadata changes without changing follow membership.
      */
     void followingChanged(const QString& teamId, const QString& threadId, bool following);
+    void followUpdateChanged(const QString& threadId);
 
 private:
     explicit ThreadFollowService(Backend& backend);
@@ -108,6 +113,7 @@ private:
 
     Backend& _backend;
     HTTPConnector _httpConnector;
+    QSet<QString> _pendingUpdates;
 };
 
 } // namespace Mattermost

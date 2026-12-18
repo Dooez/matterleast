@@ -12,6 +12,7 @@
 #include <QLayout>
 #include <QMargins>
 #include <QPalette>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -139,7 +140,7 @@ QWidget* FormattingToolbarOverlay::panel() const
     return _panel;
 }
 
-void FormattingToolbarOverlay::installPreview(QWidget& preview,
+void FormattingToolbarOverlay::installPreview(QScrollArea& preview,
                                                QWidget& toggleButton)
 {
     if (!_panel || !_panelLayout || !_toolbarRow || _preview) {
@@ -155,6 +156,7 @@ void FormattingToolbarOverlay::installPreview(QWidget& preview,
     _toolbarRow->addWidget(&toggleButton, 0, Qt::AlignTop);
     toggleButton.show();
     preview.installEventFilter(this);
+    preview.widget()->installEventFilter(this);
     toggleButton.installEventFilter(this);
     scheduleGeometryRefresh();
 }
@@ -339,6 +341,9 @@ bool FormattingToolbarOverlay::eventFilter(QObject* watched, QEvent* event)
         // Position after the whole footer (including staged attachments) has
         // settled rather than reacting to an intermediate editor geometry.
         scheduleGeometryRefresh();
+    } else if (_preview && watched == _preview->widget()
+               && type == QEvent::LayoutRequest) {
+        scheduleGeometryRefresh();
     } else if ((watched == _toolbar || watched == _previewToggle || watched == _pinToggle)
                && (type == QEvent::LayoutRequest || type == QEvent::FontChange
                    || type == QEvent::StyleChange)) {
@@ -420,9 +425,10 @@ void FormattingToolbarOverlay::refreshGeometry()
     if (_previewVisible && _preview) {
         const int available = std::max(0, footerTop
             - controlsHeight - _panelLayout->spacing() - 4);
-        previewHeight = std::min({280, std::max(100, _host->height() / 3),
-                                  available});
-        if (_preview->height() != previewHeight) {
+        previewHeight = std::min({_preview->widget()->minimumSizeHint().height(),
+                                  280, _host->height() / 3, available});
+        if (_preview->minimumHeight() != previewHeight
+            || _preview->maximumHeight() != previewHeight) {
             _preview->setFixedHeight(previewHeight);
         }
     }

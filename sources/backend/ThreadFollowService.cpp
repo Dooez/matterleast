@@ -89,9 +89,10 @@ void ThreadFollowService::queryThread(const QString& teamId,
     // same last_viewed_at boundary as the Mattermost web client.
     NetworkRequest request(_backend.networkSession(), threadPath(teamId, threadId));
     _httpConnector.get(request, HttpResponseCallback(
-        [callback = std::move(callback)](QVariant status, const QJsonDocument& doc) mutable {
+        [callback = std::move(callback)](const QJsonDocument& doc, const QNetworkReply& reply) {
             ThreadState state;
-            state.available = status.toInt() == QNetworkReply::NoError && doc.isObject();
+            state.available = reply.error() == QNetworkReply::NoError && doc.isObject();
+            state.notFound = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 404;
             if (state.available) {
                 const QJsonObject object = doc.object();
                 state.lastViewedAt = object.value(QStringLiteral("last_viewed_at"))
@@ -109,23 +110,27 @@ void ThreadFollowService::queryThread(const QString& teamId,
 
 void ThreadFollowService::queryFollowing(const QString& teamId,
                                          const QString& threadId,
-                                         std::function<void(bool)> callback)
+                                         std::function<void(std::optional<bool>)> callback)
 {
     queryThread(teamId, threadId,
-                [callback = std::move(callback)](const ThreadState& state) mutable {
-        if (callback) {
-            callback(state.available);
-        }
-    });
+        [callback = std::move(callback)](const ThreadState& state) {
+            if (!callback)
+                return;
+            if (state.available || state.notFound)
+                callback(state.available);
+            else
+                callback(std::nullopt);
+        });
 }
 
 void ThreadFollowService::refreshFollowing(const QString& teamId,
                                            const QString& threadId)
 {
     queryFollowing(teamId, threadId,
-                   [this, teamId, threadId](bool following) {
-        applyServerFollowingState(teamId, threadId, following);
-    });
+        [this, teamId, threadId](std::optional<bool> following) {
+            if (following)
+                applyServerFollowingState(teamId, threadId, *following);
+        });
 }
 
 void ThreadFollowService::applyServerFollowingState(const QString& teamId,
@@ -398,13 +403,16 @@ void ThreadFollowService::setFollowing(const QString& teamId,
                                        bool following,
                                        std::function<void(bool)> callback)
 {
-    if (teamId.isEmpty() || threadId.isEmpty() || _backend.getLoginUser().id.isEmpty()) {
+    if (teamId.isEmpty() || threadId.isEmpty() || _backend.getLoginUser().id.isEmpty()
+        || _backend.networkSession().retired() || followUpdatePending(threadId)) {
         if (callback) {
             callback(false);
         }
         return;
     }
 
+    _pendingUpdates.insert(threadId);
+    emit followUpdateChanged(threadId);
     NetworkRequest request(_backend.networkSession(), threadPath(teamId, threadId) + QStringLiteral("/following"));
     const auto completed = HttpResponseCallback(
         [this, teamId, threadId, following, callback = std::move(callback)](
@@ -414,6 +422,8 @@ void ThreadFollowService::setFollowing(const QString& teamId,
                 && status >= 200 && status < 300;
             if (success)
                 applyServerFollowingState(teamId, threadId, following);
+            _pendingUpdates.remove(threadId);
+            emit followUpdateChanged(threadId);
             if (callback)
                 callback(success);
         });

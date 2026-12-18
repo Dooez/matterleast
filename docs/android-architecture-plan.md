@@ -436,3 +436,13 @@ Start with thread tab pinning and bare-URL punctuation regression fixes; these a
   no stable/nightly release publication changes in this slice.
 
 - B7 APK footprint follow-up: all application-owned Quick components select the Basic controls style at compile time, including the shared settings form (previously the sole generic Controls import). Avoid pulling alternative styles through application-owned runtime style selection. No manual dependency exclusion: Qt Quick Dialogs or other Qt modules may still deploy additional styles. Measure actual APK contents before further pruning, and retain existing Quick settings smoke coverage and device acceptance.
+
+- [B6](android/b6-feature-parity.md#ranked-reactions-in-the-quick-picker): ranked shortcuts moved to the reaction picker. The signed arm64 build deployed and launched on a physical device. Interaction verification is pending.
+
+- [B6](android/b6-feature-parity.md#structured-attachment-accents): Quick derives the card accent from structured attachment metadata and the current theme.
+
+- [B6](android/b6-feature-parity.md#markdown-quote-cards): Quick uses the structured attachment card for quotes projected from the parsed post body. Host smoke and signed device deployment passed.
+
+- [B6](android/b6-feature-parity.md#activity-tap-feedback): Activity rows use the controller's pending destination for feedback after a tap, with completion and failure verification in Quick smoke.
+
+- [B6](android/b6-feature-parity.md#follow-threads-from-messages): root-post bell and message menu share the confirmed subscription command with the thread header.

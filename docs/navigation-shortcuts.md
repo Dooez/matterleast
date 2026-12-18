@@ -6,6 +6,7 @@ route through the existing tab controller.
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+F` (platform Find) | Search the focused channel or find text in the focused thread |
 | `Ctrl+W` | Close the active central navigation tab |
 | `Ctrl+PgUp` | Activate the previous navigation tab (wrap-around) |
 | `Ctrl+PgDn` | Activate the next navigation tab (wrap-around) |
@@ -31,6 +32,15 @@ shortcuts. They are created in `setupTabShortcuts()` once the tab bar exists.
   An out-of-range `activeTabIndex` (for example `-1` before any tab is active)
   seeds the move from just before the first entry when going forward and from the
   first entry when going backward, rather than restarting from `0`.
+
+## Find shortcut
+
+The main window picks the visible conversation that owns keyboard focus. If focus
+is outside a conversation it uses the central conversation, or the ordinary
+message search when a collection is visible. A detached thread has its own
+window-level Find shortcut. Docked and tabbed threads share the main shortcut.
+Find in thread in the thread menu opens the same inline control. Enter starts
+the query or advances to the next match. Escape from the control closes it.
 
 ## Exit shortcut
 

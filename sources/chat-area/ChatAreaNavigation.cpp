@@ -61,7 +61,7 @@ bool ChatArea::lockNavigationToPost(const QString& postId, int quietPeriodMs)
 }
 
 void ChatArea::highlightPostWhenReady(const QString& postId,
-                                              std::function<void()> onPresented)
+                                              std::function<void()> onPresented, bool focusPost)
 {
     if (postId.isEmpty() || !ui || !ui->listWidget) {
         return;
@@ -72,7 +72,7 @@ void ChatArea::highlightPostWhenReady(const QString& postId,
         ? qobject_cast<ThreadPostSource*>(listSource->authoritativeSource())
         : nullptr;
     if (!source || source->isPostReadyForNavigation(postId)) {
-        ui->listWidget->highlightPost(postId);
+        ui->listWidget->highlightPost(postId, focusPost);
         if (onPresented) {
             onPresented();
         }
@@ -88,7 +88,7 @@ void ChatArea::highlightPostWhenReady(const QString& postId,
     auto finishConnection = std::make_shared<QMetaObject::Connection>();
     auto availableConnection = std::make_shared<QMetaObject::Connection>();
     const auto tryPresent =
-        [guard, source, postId, generation, finishConnection, availableConnection,
+        [guard, source, postId, generation, finishConnection, availableConnection, focusPost,
          onPresented = std::move(onPresented)](int, int) mutable {
         if (!guard || generation != guard->viewportNavigationGeneration) {
             QObject::disconnect(*finishConnection);
@@ -102,7 +102,7 @@ void ChatArea::highlightPostWhenReady(const QString& postId,
         QObject::disconnect(*finishConnection);
         QObject::disconnect(*availableConnection);
         if (guard->ui && guard->ui->listWidget) {
-            guard->ui->listWidget->highlightPost(postId);
+            guard->ui->listWidget->highlightPost(postId, focusPost);
             if (onPresented) {
                 onPresented();
             }

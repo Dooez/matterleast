@@ -76,6 +76,7 @@ private:
     QPushButton* reactionButton_ = nullptr;
     QPushButton* threadButton_ = nullptr;
     QPushButton* replyButton_ = nullptr;
+    QPushButton* followButton_ = nullptr;
     QPushButton* saveButton_ = nullptr;
     QPushButton* moreButton_ = nullptr;
     QGraphicsOpacityEffect* toolbarOpacity_ = nullptr;

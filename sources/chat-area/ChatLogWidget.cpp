@@ -580,7 +580,7 @@ void ChatLogWidget::flashVisibleAttention()
     }
 }
 
-void ChatLogWidget::highlightPost(const QString& postId)
+void ChatLogWidget::highlightPost(const QString& postId, bool focusPost)
 {
     if (!postSource || postId.isEmpty()) {
         return;
@@ -598,7 +598,8 @@ void ChatLogWidget::highlightPost(const QString& postId)
     }
 
     if (PostWidget* widget = findPost(postId)) {
-        widget->setFocus(Qt::OtherFocusReason);
+        if (focusPost)
+            widget->setFocus(Qt::OtherFocusReason);
         if (auto* interactive = dynamic_cast<InteractivePostWidget*>(widget)) {
             interactive->animateNavigationHighlight();
         }
@@ -613,6 +614,7 @@ void ChatLogWidget::highlightPost(const QString& postId)
     // materialized the newly loaded target. Keep only the latest target and
     // deliver the cue after the same post becomes a concrete widget.
     pendingHighlightPostId = postId;
+    pendingHighlightFocus = focusPost;
     scheduleNavigationFinalize();
 }
 
@@ -906,7 +908,7 @@ bool ChatLogWidget::finalizeNavigationLock()
     }
 
     if (pendingHighlightPostId == navigationPostId) {
-        highlightPost(pendingHighlightPostId);
+        highlightPost(pendingHighlightPostId, pendingHighlightFocus);
     }
     scheduleReadCursorUpdate();
     return true;
@@ -930,7 +932,7 @@ void ChatLogWidget::scheduleNavigationFinalize()
         // Do not post another zero-timeout callback for an unavailable row.
         // A materialization/source change will wake the deferred highlight.
         if (!pendingHighlightPostId.isEmpty() && findPost(pendingHighlightPostId))
-            highlightPost(pendingHighlightPostId);
+            highlightPost(pendingHighlightPostId, pendingHighlightFocus);
     });
 }
 

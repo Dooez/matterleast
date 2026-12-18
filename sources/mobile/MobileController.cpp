@@ -751,19 +751,48 @@ void MobileController::bindThreadFollow()
         _threadFollow.clear();
         return;
     }
-    QString team = _channel->team ? _channel->team->id : _composerTeamContext;
-    if (!_channel->team) {
-        const auto* entry = _account->following().findEntry(channelId(), _rootId);
-        if (entry && !entry->teamId.isEmpty())
-            team = entry->teamId;
-    }
-    _threadFollow.bind(_account->backend(), team, _rootId);
+    _threadFollow.bind(_account->backend(),
+        ThreadFollowModel::teamFor(*_account, *_channel, _rootId, _composerTeamContext), _rootId);
 }
 
 void MobileController::toggleThreadFollowing()
 {
     if (canSend())
         _threadFollow.toggle();
+}
+
+bool MobileController::postThreadFollowAvailable() const
+{
+    return _account && _channel
+        && !ThreadFollowModel::teamFor(*_account, *_channel, {}, _composerTeamContext).isEmpty();
+}
+
+void MobileController::preparePostThreadFollow(const QString& key, const QString& context)
+{
+    const auto* post = canSend() && context == postActionContext() ? actionablePost(key) : nullptr;
+    if (!post) {
+        closePostThreadFollow();
+        return;
+    }
+    const auto root = post->root_id.isEmpty() ? post->id : post->root_id;
+    _postThreadFollowKey = key;
+    _postThreadFollow.bind(_account->backend(),
+        ThreadFollowModel::teamFor(*_account, *_channel, root, _composerTeamContext), root);
+}
+
+bool MobileController::togglePostThreadFollow(const QString& key, const QString& context)
+{
+    if (!canSend() || context != postActionContext() || key != _postThreadFollowKey
+        || !actionablePost(key) || !_postThreadFollow.canToggle())
+        return false;
+    _postThreadFollow.toggle();
+    return true;
+}
+
+void MobileController::closePostThreadFollow()
+{
+    _postThreadFollowKey.clear();
+    _postThreadFollow.clear();
 }
 
 void MobileController::copyChannelReference()
@@ -1265,11 +1294,17 @@ void MobileController::bindAccount(Account* account)
                 if (!_account)
                     return;
                 const auto target = _pendingNavigation;
-                if (target.kind == NavigationTarget::None
-                    || (target.kind != NavigationTarget::Link
-                        && target.id != (target.kind == NavigationTarget::Queue ? channel : post)))
+                if (target.kind == NavigationTarget::None)
                     return;
-                _pendingNavigation = {};
+                if (target.kind == NavigationTarget::Queue && target.id != channel) {
+                    clearPendingNavigation();
+                    setStatus(tr("This conversation is no longer available."));
+                    return;
+                }
+                if (target.kind != NavigationTarget::Link && target.kind != NavigationTarget::Queue
+                    && target.id != post)
+                    return;
+                clearPendingNavigation();
                 if (target.kind == NavigationTarget::Draft) {
                     openConversation(channel, target.id);
                     if (channelId() == channel && _rootId == target.id && !target.recoveredKey.isEmpty())
@@ -1277,6 +1312,9 @@ void MobileController::bindAccount(Account* account)
                     return;
                 }
                 openConversation(channel, root, post.isEmpty());
+                if (target.kind == NavigationTarget::Queue
+                    && (channelId() != channel || _rootId != root))
+                    setStatus(tr("This conversation is no longer available."));
                 if (post.isEmpty() || channelId() != channel || _rootId != root || !activeTimeline().source())
                     return;
                 cancelViewportRestore();
@@ -1289,8 +1327,9 @@ void MobileController::bindAccount(Account* account)
             });
         connect(&account->navigation(), &AppNavigationService::navigationFailed, _accountContext,
             [this](const QString& reason) {
-                if (_pendingNavigation.kind == NavigationTarget::Link) {
-                    _pendingNavigation = {};
+                if (_pendingNavigation.kind == NavigationTarget::Link
+                    || _pendingNavigation.kind == NavigationTarget::Queue) {
+                    clearPendingNavigation();
                     setStatus(reason);
                 }
             });
@@ -1310,6 +1349,7 @@ void MobileController::bindAccount(Account* account)
         });
         connect(account, &Account::sessionChanged, _accountContext, [this](Backend* session) {
             cancelPendingNavigation();
+            closePostThreadFollow();
             bindServerUi();
             bindThreadFollow();
             resetReadCheckpoint();
@@ -2786,6 +2826,7 @@ void MobileController::closeChannel(bool flush, bool retainParent)
     _userGroups.clear();
     cancelVoice();
     _threadFollow.clear();
+    closePostThreadFollow();
     if (flush)
         saveViewportBookmark();
     cancelViewportRestore();
@@ -2960,6 +3001,11 @@ void MobileController::scheduleQueueRefresh()
 
 void MobileController::refreshQueue()
 {
+    if (_pendingNavigation.kind == NavigationTarget::Queue && _pendingNavigation.threadId.isEmpty()
+        && _account && !_account->storage()->getChannelById(_pendingNavigation.id)) {
+        cancelPendingNavigation();
+        setStatus(tr("This conversation is no longer available."));
+    }
     const auto unread = _account
         ? _queueSources.projectUnread(_unreadFilters, {}, nullptr, _queueMode == 1)
         : SidebarQueueSources::Projection{};
@@ -2989,13 +3035,29 @@ void MobileController::markActivityRead()
     emit queueChanged();
 }
 
+QVariantMap MobileController::pendingQueueEntry() const
+{
+    if (_pendingNavigation.kind != NavigationTarget::Queue)
+        return {};
+    return {{"account", accountId()}, {"channel", _pendingNavigation.id},
+            {"thread", _pendingNavigation.threadId}};
+}
+
+void MobileController::clearPendingNavigation()
+{
+    const bool wasQueueEntry = _pendingNavigation.kind == NavigationTarget::Queue;
+    _pendingNavigation = {};
+    if (wasQueueEntry)
+        emit pendingQueueEntryChanged();
+}
+
 void MobileController::cancelPendingNavigation()
 {
     if (_pendingNavigation.kind == NavigationTarget::None)
         return;
-    _pendingNavigation = {};
     if (_account)
         _account->navigation().cancelPendingNavigation();
+    clearPendingNavigation();
 }
 
 void MobileController::activateQueueEntry(const QString& account, const QString& channel, const QString& thread)
@@ -3022,23 +3084,24 @@ void MobileController::activateQueueEntry(const QString& account, const QString&
         recordHistoryLocation();
     if (!bindVisibleAccount(account))
         return;
-    const auto* modelEntry = _account->following().findEntry(channel, thread);
-    if (!modelEntry && thread.isEmpty() && !unread) {
-        cancelPendingNavigation();
-        _pendingNavigation = {NavigationTarget::Queue, channel, {}};
-        _account->navigation().openChannel(channel);
+    if (_pendingNavigation.kind == NavigationTarget::Queue
+        && _pendingNavigation.id == channel && _pendingNavigation.threadId == thread)
         return;
-    }
+    const auto* modelEntry = _account->following().findEntry(channel, thread);
+    if (!modelEntry && !thread.isEmpty())
+        return;
     FollowingModel::Entry entry;
     if (modelEntry)
         entry = *modelEntry;
-    else {
-        if (!thread.isEmpty())
-            return;
+    else
         entry.channelId = channel;
-    }
     cancelPendingNavigation();
-    _pendingNavigation = {NavigationTarget::Queue, channel, {}};
+    _pendingNavigation = {NavigationTarget::Queue, channel, {}, thread};
+    emit pendingQueueEntryChanged();
+    if (!modelEntry && !unread) {
+        _account->navigation().openChannel(channel);
+        return;
+    }
     if (entry.isThread()) {
         openFollowingThread(*_account, entry);
         return;
@@ -4638,6 +4701,7 @@ QVariantMap MobileController::postActionDetails(const QString& key) const
     if (!post)
         return {};
     const bool online = canSend();
+    const auto root = post->root_id.isEmpty() ? post->id : post->root_id;
     return {{QStringLiteral("context"), postActionContext()},
             {QStringLiteral("online"), online},
             {QStringLiteral("own"), post->isOwnPost()},
@@ -4646,6 +4710,8 @@ QVariantMap MobileController::postActionDetails(const QString& key) const
                 && _scheduledEdit.isEmpty() && !scheduling() && !voiceBusy() && !importingFiles()},
             {QStringLiteral("reminder"), online && QVersionNumber::fromString(_account->backend()->serverVersion()) >= QVersionNumber(7, 2)},
             {QStringLiteral("message"), QuotedReplyFormat::stripFallback(post->message)},
+            {QStringLiteral("follow"), online && !ThreadFollowModel::teamFor(
+                *_account, *_channel, root, _composerTeamContext).isEmpty()},
             {QStringLiteral("saved"), online && _account->backend()->isPostFlagged(key)},
             {QStringLiteral("pinned"), post->is_pinned},
             {QStringLiteral("thread"), _rootId.isEmpty() && post->root_id.isEmpty()}};

@@ -305,7 +305,7 @@ are rewritten to use the same View-owned persisted format. It is not used by
 production windows. The QtCore snapshot test also links the dated migration
 implementation to exercise the actual import path.
 
-Semantic route resolution in `AppNavigationService` uses an optional frontend binding: the existing-destination activator is scoped to a weak QObject owner, and external links are emitted as data. Desktop `MainWindow` binds those signals to its existing presentation controller and browser adapter. The resolver does not include Widgets or launch a browser itself.
+Semantic route resolution in `AppNavigationService` uses an optional frontend binding: the existing-destination activator is scoped to a weak QObject owner, and external links are emitted as data. Desktop `MainWindow` binds those signals to its existing presentation controller and browser adapter. The resolver does not include Widgets or launch a browser itself. Failed channel membership checks and post or thread lookups report through `navigationFailed` only while the request generation is current.
 
 ### Comfortable width of the right-hand pane
 With automatic window resizing enabled, opening a dock in a normal window

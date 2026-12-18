@@ -9,6 +9,7 @@ class QHBoxLayout;
 class QVBoxLayout;
 class QGraphicsOpacityEffect;
 class QLayout;
+class QScrollArea;
 class QVariantAnimation;
 class QTimer;
 class QWidget;
@@ -25,7 +26,7 @@ public:
     FormattingToolbarOverlay(QWidget& host, QWidget& editor,
                              QWidget& toolbar, QLayout& footerLayout);
     QWidget* panel() const;
-    void installPreview(QWidget& preview, QWidget& toggleButton);
+    void installPreview(QScrollArea& preview, QWidget& toggleButton);
     void setPreviewVisible(bool visible);
     void installPin(QWidget& button, QVBoxLayout& dockLayout);
     void setPinned(bool pinned);
@@ -51,7 +52,7 @@ private:
     QPointer<QWidget> _footerOwner;
     QPointer<QWidget> _toolbar;
     QPointer<QWidget> _editorViewport;
-    QPointer<QWidget> _preview;
+    QPointer<QScrollArea> _preview;
     QPointer<QWidget> _previewToggle;
     QPointer<QWidget> _pinToggle;
     QPointer<QVBoxLayout> _dockLayout;

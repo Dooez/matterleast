@@ -235,3 +235,14 @@ A named search is an account-scoped server preference (stable ID, label, canonic
 ### Server synchronization
 
 Use `matterleast_saved_searches` in the existing User Preferences API, one record per canonical query and team scope. The name is a deterministic 32-character hex key (truncated SHA-256 of the JSON scope/query pair); the value is a compact JSON object with name, terms and teamId. This prevents duplicate concurrent creation; server order decides concurrent renames of the same key. No migration from the previous unreleased local-only format. Store the cache and per-key pending values/tombstones in the account catalog, preserve across restart, clear pending only on acknowledgment of the matching request. The Account consumes UserPreferencesSync snapshot, changed and writeFinished signals, filters by category and overlays outstanding edits; the session-owned synchronizer handles HTTP, WS, mutation ordering and stale snapshot rejection. Reconnect refreshes preferences and retries pending writes. Failed unchanged writes remain queued without a polling loop; retry on the next edit or successful reconnect/snapshot. The synchronizer applies acknowledged writes and refreshes if a conflicting same-key realtime event makes their ordering ambiguous. A single snapshot is shared with Saved Posts and the conversation sidebar; no consumer performs a separate preferences GET. No frontend-specific network path. Server preferences are private to the user by ordinary API permissions, not end-to-end encrypted.
+
+### Find in a thread
+
+The desktop thread finder stays inside the originating thread presentation.
+The application model scans the current account and root using the repository's
+descending thread cursor. It reads only as many pages as needed to find the next
+match and keeps matching IDs for Previous. Search pages do not assign timeline
+indices or load their bodies into the resident conversation. Opening a match
+uses normal semantic post loading and thread navigation. The query matches
+message text case-insensitively. Closing, editing the query or replacing the
+session supersedes outstanding search work.

@@ -1079,6 +1079,66 @@ void PostRepository::loadThreadFromTime(BackendChannel& channel,
                QStringLiteral("down"), std::move(callback));
 }
 
+QString PostRepository::threadRequestPath(const QString& rootId, int perPage,
+                                          const QString& fromPost, uint64_t fromCreateAt,
+                                          const QString& direction)
+{
+    const int safePerPage = std::max(1, perPage);
+    QString path = QStringLiteral("posts/") + rootId
+        + QStringLiteral("/thread?perPage=") + QString::number(safePerPage)
+        + QStringLiteral("&direction=") + direction
+        + QStringLiteral("&skipFetchThreads=true&collapsedThreads=true");
+    if (!fromPost.isEmpty()) {
+        path += QStringLiteral("&fromPost=") + fromPost;
+    }
+    if (fromCreateAt != 0) {
+        path += QStringLiteral("&fromCreateAt=") + QString::number(fromCreateAt);
+    }
+
+    return path;
+}
+
+void PostRepository::loadThreadSearchPage(BackendChannel& channel, const QString& rootId,
+                                          const QString& beforePost, uint64_t beforeCreateAt,
+                                          int perPage, ThreadSearchCallback callback)
+{
+    const auto path = threadRequestPath(rootId, perPage, beforePost, beforeCreateAt, QStringLiteral("up"));
+    coalescedGet(path, [channelId = channel.id, rootId, beforePost,
+                        callback = std::move(callback)](QVariant status, const QJsonDocument& doc,
+                                                         const RequestContext&) {
+        const auto object = doc.object();
+        const auto posts = object.value(QStringLiteral("posts"));
+        ThreadSearchPage page;
+        if (status.toInt() != QNetworkReply::NoError || !posts.isObject()) {
+            callback(page);
+            return;
+        }
+
+        const auto bodies = posts.toObject();
+        page.postIds = sortedPostIds(bodies, [&rootId](const QString&, const QString& postRoot) {
+            return postRoot == rootId;
+        });
+        page.postIds.removeAll(beforePost);
+        page.createAtById = postPageCursorCreateAtById(bodies, page.postIds);
+        for (const auto& id : page.postIds) {
+            const auto body = bodies.value(id).toObject();
+            if (body.value(QStringLiteral("channel_id")).toString() == channelId
+                && body.value(QStringLiteral("delete_at")).toVariant().toULongLong() == 0)
+                page.messages.insert(id, body.value(QStringLiteral("message")).toString());
+        }
+        const auto root = bodies.value(rootId).toObject();
+        const bool validRoot = root.value(QStringLiteral("channel_id")).toString() == channelId
+            && root.value(QStringLiteral("root_id")).toString().isEmpty();
+        if (validRoot && root.value(QStringLiteral("delete_at")).toVariant().toULongLong() == 0) {
+            page.messages.insert(rootId, root.value(QStringLiteral("message")).toString());
+        }
+        const auto hasNext = object.value(QStringLiteral("has_next"));
+        page.hasMore = hasNext.isBool() ? hasNext.toBool() : !page.postIds.isEmpty();
+        page.success = !beforePost.isEmpty() || validRoot;
+        callback(page);
+    });
+}
+
 void PostRepository::loadThread(BackendChannel& channel,
                                 const QString& rootId,
                                 int perPage,
@@ -1108,19 +1168,9 @@ void PostRepository::loadThread(BackendChannel& channel,
         effectiveFromCreateAt = cursor->create_at;
     }
 
-    const int safePerPage = std::max(1, perPage);
     const QString safeDirection = direction == QLatin1String("up")
         ? QStringLiteral("up") : QStringLiteral("down");
-    QString path = QStringLiteral("posts/") + rootId
-        + QStringLiteral("/thread?perPage=") + QString::number(safePerPage)
-        + QStringLiteral("&direction=") + safeDirection
-        + QStringLiteral("&skipFetchThreads=true&collapsedThreads=true");
-    if (!fromPost.isEmpty()) {
-        path += QStringLiteral("&fromPost=") + fromPost;
-    }
-    if (effectiveFromCreateAt != 0) {
-        path += QStringLiteral("&fromCreateAt=") + QString::number(effectiveFromCreateAt);
-    }
+    const QString path = threadRequestPath(rootId, perPage, fromPost, effectiveFromCreateAt, safeDirection);
 
     const bool initialPage = safeDirection == QLatin1String("down")
         && fromPost.isEmpty() && effectiveFromCreateAt == 0;

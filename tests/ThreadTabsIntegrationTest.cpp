@@ -10,6 +10,8 @@
 #include <QJsonDocument>
 #include <QDateTime>
 #include <QLabel>
+#include <QLineEdit>
+#include <QTextEdit>
 #include <QScopeGuard>
 #include <QPalette>
 #include <QImage>
@@ -188,6 +190,9 @@ public:
     bool threadSnapshotFixture = false;
     bool failUnreadThreadSnapshot = false;
     bool emptyThreadSnapshot = false;
+    int threadMembershipStatus = 404;
+    bool rejectFollowMutation = false;
+    QList<QByteArray> followMutations;
     bool malformedCategorySnapshot = false;
     bool rejectSidebarMutation = false;
     QJsonObject sidebarMutationSnapshot;
@@ -225,6 +230,7 @@ public:
                     const QStringList parts = url.path().split('/', Qt::SkipEmptyParts);
                     QByteArray body = "[]";
                     bool failed = false;
+                    QByteArray status;
                     const bool teamChannels = url.path().startsWith("/api/v4/users/me/teams/")
                         && url.path().endsWith("/channels");
                     const bool accountChannels = url.path() == "/api/v4/users/me/channels";
@@ -298,6 +304,21 @@ public:
                             }
                         }
                         body = sidebarPayload.toJson(QJsonDocument::Compact);
+                    } else if (threadSnapshotFixture
+                               && url.path() == "/api/v4/users/user/teams/team/threads/" + rootId(101)) {
+                        if (threadMembershipStatus == 404)
+                            status = "404 Not Found";
+                        else if (threadMembershipStatus == 500)
+                            failed = true;
+                        body = "{}";
+                    } else if (threadSnapshotFixture
+                               && url.path() == "/api/v4/users/user/teams/team/threads/" + rootId(101) + "/following") {
+                        const auto method = input.split(' ').value(0);
+                        followMutations.append(method);
+                        failed = rejectFollowMutation;
+                        if (!failed)
+                            threadMembershipStatus = method == "PUT" ? 200 : 404;
+                        body = "{}";
                     } else if (threadSnapshotFixture && url.path().endsWith("/threads")) {
                         const bool unread = QUrlQuery(url).queryItemValue("unread") == "true";
                         failed = unread && failUnreadThreadSnapshot;
@@ -435,7 +456,7 @@ public:
                                                              {"has_next", hasNext}}).toJson(QJsonDocument::Compact);
                         }
                     }
-                    const QByteArray response = "HTTP/1.1 " + QByteArray(failed ? "500 Failed" : "200 OK")
+                    const QByteArray response = "HTTP/1.1 " + (status.isEmpty() ? QByteArray(failed ? "500 Failed" : "200 OK") : status)
                         + "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
                         + QByteArray::number(body.size()) + "\r\n\r\n" + body;
                     QTimer::singleShot(delayMs, socket, [this, socket, response, accountChannels, publicSearch] {
@@ -2293,15 +2314,38 @@ private slots:
         QTRY_VERIFY(!model.findEntry("channel", rootId(101)));
 
         ThreadFollowModel header;
+        ThreadFollowModel postMenu;
+        server.threadMembershipStatus = 500;
         header.bind(session.get(), "team", rootId(101));
-        QVERIFY(!header.canToggle());
-        auto& followService = ThreadFollowService::instance(*session);
-        followService.applyServerFollowingState("team", rootId(101), true);
-        QVERIFY(header.canToggle() && header.following());
+        QTRY_VERIFY(!header.loading());
+        QVERIFY(!header.known() && !header.canToggle());
+
+        server.threadMembershipStatus = 404;
+        header.bind(session.get(), "team", rootId(101));
+        postMenu.bind(session.get(), "team", rootId(101));
+        QTRY_VERIFY(header.canToggle() && postMenu.canToggle());
+        QVERIFY(!header.following() && !postMenu.following());
+
+        postMenu.toggle();
+        QVERIFY(!header.canToggle() && !postMenu.canToggle());
         header.toggle();
-        QVERIFY(!header.canToggle());
-        QTRY_VERIFY(header.canToggle());
-        QVERIFY(!header.following());
+        QTRY_VERIFY(header.canToggle() && postMenu.canToggle());
+        QCOMPARE(server.followMutations, QList<QByteArray>{"PUT"});
+        QVERIFY(header.following() && postMenu.following());
+
+        QSignalSpy rejected(&postMenu, &ThreadFollowModel::failed);
+        server.rejectFollowMutation = true;
+        postMenu.toggle();
+        QTRY_COMPARE(rejected.size(), 1);
+        QVERIFY(header.canToggle() && postMenu.canToggle());
+        QVERIFY(header.following() && postMenu.following());
+
+        server.rejectFollowMutation = false;
+        header.toggle();
+        QTRY_VERIFY(header.canToggle() && postMenu.canToggle());
+        QVERIFY(!header.following() && !postMenu.following());
+        QCOMPARE(server.followMutations, (QList<QByteArray>{"PUT", "DELETE", "DELETE"}));
+        auto& followService = ThreadFollowService::instance(*session);
         header.clear();
         followService.applyServerFollowingState("team", rootId(101), true);
         QVERIFY(!header.canToggle() && !header.following());
@@ -2357,6 +2401,110 @@ private slots:
         model.markThreadRead(team->id, root->id);
         QVERIFY(!tabs->tabText(0).startsWith(QStringLiteral("★ ")));
         QVERIFY(tabs->tabText(1).startsWith(QStringLiteral("★ ")));
+    }
+
+    void findShortcutUsesFocusedConversationAndSearchesOlderReplies()
+    {
+        Server server;
+        server.startupChannels = true;
+        server.replyCount = 70;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("find-fixture"));
+        auto& [manager, account, backendSession, backend] = fixture;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        QVERIFY(AccountTestSession::seedLoginUser(backend, QJsonObject{{"id", "user"}, {"username", "tester"}}));
+
+        QSystemTrayIcon tray;
+        MainWindow window(nullptr, tray);
+        QVERIFY(attachSnapshotFixture(window, account));
+        window.resize(1100, 700);
+        window.show();
+        window.activateWindow();
+        QTRY_VERIFY(window.isActiveWindow());
+        QTRY_VERIFY(backend.getStorage().getChannelById("channel"));
+        auto* channel = backend.getStorage().getChannelById("channel");
+        auto& navigation = NavigationUiController::instance(window);
+        auto& routes = account.navigation();
+        routes.openChannel(channel->id);
+        auto* tree = window.findChild<ChannelTree*>(QStringLiteral("channelList"));
+        QVERIFY(tree);
+        QTRY_VERIFY(tree->getCurrentPage());
+        auto* channelArea = tree->getCurrentPage();
+        auto* channelComposer = channelArea->findChild<OutgoingPostCreator*>();
+        QVERIFY(channelComposer);
+        channelComposer->setFocus();
+        QTRY_VERIFY(channelComposer->hasFocus());
+        QTest::keyClick(channelComposer, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window.findChild<QTextEdit*>(QStringLiteral("messageSearchEdit")));
+        auto* channelSearch = window.findChild<QTextEdit*>(QStringLiteral("messageSearchEdit"));
+        QTRY_VERIFY(channelSearch->isVisible() && channelSearch->hasFocus());
+        QVERIFY(channelSearch->toPlainText().startsWith(QStringLiteral("in:")));
+
+        routes.openChannel(channel->id);
+        QTRY_VERIFY(channelArea->isVisible());
+        const auto root = rootId(101);
+        routes.openThread(channel->id, root);
+        QTRY_VERIFY(navigation.findThread(channel->id, root));
+        auto* thread = navigation.findThread(channel->id, root);
+        auto* composer = thread->findChild<OutgoingPostCreator*>();
+        QVERIFY(composer);
+        composer->setFocus();
+        QTRY_VERIFY(composer->hasFocus());
+        QTest::keyClick(composer, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(thread->findChild<QLineEdit*>(QStringLiteral("threadFindInput")));
+        auto* input = thread->findChild<QLineEdit*>(QStringLiteral("threadFindInput"));
+        QTRY_VERIFY(input->isVisible() && input->hasFocus());
+        QVERIFY(!channelSearch->isVisible());
+        auto* log = thread->findChild<ChatLogWidget*>();
+        QVERIFY(log);
+        const auto olderReply = replyId(101, 19);
+        QVERIFY(!log->findPost(olderReply));
+        input->setText(QStringLiteral("discard this query"));
+        QTest::keyClick(input, Qt::Key_Return);
+        input->setText(QStringLiteral("post 1"));
+        QTest::keyClick(input, Qt::Key_Return);
+        auto* status = thread->findChild<QLabel*>(QStringLiteral("threadFindStatus"));
+        QVERIFY(status);
+        QTRY_VERIFY(status->text().startsWith(QStringLiteral("Match 1")));
+        QTRY_VERIFY(log->findPost(olderReply));
+        QVERIFY(input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Return);
+        QTRY_VERIFY(status->text().startsWith(QStringLiteral("Match 2")));
+
+        QTest::keyClick(input, Qt::Key_Escape);
+        QTRY_VERIFY(!input->isVisible());
+        const auto* menu = thread->headerActionsMenu();
+        QVERIFY(menu);
+        auto* findAction = menu->findChild<QAction*>(QStringLiteral("searchConversationAction"));
+        QVERIFY(findAction);
+        findAction->trigger();
+        QTRY_VERIFY(input->isVisible() && input->hasFocus());
+
+        auto* detach = thread->findChild<QToolButton*>(QStringLiteral("threadPresentationButton"));
+        QVERIFY(detach);
+        detach->click();
+        QTRY_VERIFY(thread->isWindow());
+        thread->activateWindow();
+        QTRY_VERIFY(thread->isActiveWindow());
+        composer->setFocus();
+        QTRY_VERIFY(composer->hasFocus());
+        QTest::keyClick(composer, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(input->isVisible() && input->hasFocus());
+
+        const auto tabRoot = rootId(102);
+        routes.openThreadInTab(channel->id, tabRoot);
+        QTRY_VERIFY(navigation.findThread(channel->id, tabRoot));
+        auto* tabbed = navigation.findThread(channel->id, tabRoot);
+        QVERIFY(tabbed->property("threadTabbed").toBool());
+        window.activateWindow();
+        QTRY_VERIFY(window.isActiveWindow());
+        auto* tabComposer = tabbed->findChild<OutgoingPostCreator*>();
+        QVERIFY(tabComposer);
+        tabComposer->setFocus();
+        QTRY_VERIFY(tabComposer->hasFocus());
+        QTest::keyClick(tabComposer, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput")));
+        QVERIFY(tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput"))->hasFocus());
     }
 
     void dockedThreadCoexistsWithActiveThreadTab()

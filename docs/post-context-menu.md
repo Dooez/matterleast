@@ -50,3 +50,10 @@ changes; the context menu selects the same silhouette when opened. No separate
 saved-state cache is owned by the toolbar.
 
 The interactive desktop context menu also offers **Quote selection** for non-whitespace selected text when the post has a composer. It captures the existing exclusive text selection and delegates insertion to QuotedReplyController. Full Reply remains available. The selection is not a whole-message checkbox operation or a thread action. See [quoted replies](quoted-replies.md#partial-text-quotes).
+
+The follow action resolves the current post to its root in the exact account and
+channel. The root-post hover bell opens the same action in a compact menu.
+Subscription lookup starts when the menu opens. The thread header and both
+message actions observe confirmed service updates and share the session's
+one-in-flight mutation per root. A missing membership permits Follow. A
+transport failure leaves membership unknown until a later lookup.

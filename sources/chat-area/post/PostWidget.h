@@ -56,7 +56,11 @@ namespace Ui {
 class PostWidget;
 }
 
+class QMenu;
+
 namespace Mattermost {
+
+class ThreadFollowModel;
 
 class Account;
 class Backend;
@@ -231,6 +235,10 @@ private:
 
     void showPostContextMenu(const QPoint& globalPos);
     void beginQuotedReply();
+    QString postThreadFollowTeam() const;
+    void addThreadFollowAction(QMenu& menu);
+    void showThreadFollowMenu(const QPoint& globalPos);
+    static QPushButton* createThreadFollowButton(QWidget* parent);
     void inviteEphemeralMentionedUsers();
     void animateHoverActions(bool visible, bool immediate = false);
     void positionHoverActions();
@@ -318,6 +326,8 @@ private:
     QPushButton*                       threadAffordance_ = nullptr;
     QPushButton*                       reactionAffordance_ = nullptr;
     QPushButton*                       replyAffordance_ = nullptr;
+    QPushButton*                       followAffordance_ = nullptr;
+    ThreadFollowModel*                  postThreadFollow_ = nullptr;
     QPushButton*                       saveAffordance_ = nullptr;
     QPushButton*                       moreAffordance_ = nullptr;
     QLabel*                            continuationTime_ = nullptr;

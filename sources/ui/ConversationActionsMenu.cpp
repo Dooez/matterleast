@@ -241,19 +241,21 @@ void ConversationActionsMenu::populate(
         });
     }
 
-    addAction(menu, QStringLiteral("searchConversationAction"),
-              QObject::tr("Search in conversation"), QStringLiteral(":/icons/search"),
-              [backendPtr, channelId] {
-        // Both the header and the sidebar route through the same search page.
-        if (!backendPtr) return;
-        for (QWidget* widget : QApplication::topLevelWidgets()) {
-            auto* window = qobject_cast<MainWindow*>(widget);
-            if (window && window->admitsNavigationBackend(*backendPtr)) {
-                window->openMessageSearchForBackend(*backendPtr, channelId);
-                break;
+    if (!thread) {
+        addAction(menu, QStringLiteral("searchConversationAction"),
+                  QObject::tr("Search in conversation"), QStringLiteral(":/icons/search"),
+                  [backendPtr, channelId] {
+            // Both the header and the sidebar route through the same search page.
+            if (!backendPtr) return;
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                auto* window = qobject_cast<MainWindow*>(widget);
+                if (window && window->admitsNavigationBackend(*backendPtr)) {
+                    window->openMessageSearchForBackend(*backendPtr, channelId);
+                    break;
+                }
             }
-        }
-    });
+        });
+    }
 
     QAction* copyReference = addAction(
         menu, QStringLiteral("copyConversationReferenceAction"),

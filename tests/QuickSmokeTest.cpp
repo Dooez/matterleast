@@ -655,6 +655,30 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
     }
     if (externalCount != 1 || !externalProjection.value("remaining").toList().isEmpty())
         return 1;
+    const auto quoteProjection = markdown.project(QStringLiteral(
+        "Before\n\n> [Quoted link][target]\n>\n> > Nested\n>\n"
+        "> ![Inline](/api/v4/files/a)\n>\n> After image\n\n"
+        "| Left | Right |\n| --- | --- |\n| A | B |\n\n"
+        "> Another quote\n\n[target]: https://example.invalid/target"),
+        media, app.font(), QColor(Qt::white), QColor(Qt::cyan));
+    const auto quoteRanges = quoteProjection.value("parts").toList();
+    if (quoteRanges.size() != 4) {
+        qWarning() << "Markdown quote smoke: unexpected top-level range count" << quoteRanges.size();
+        return 1;
+    }
+    const auto quoted = quoteRanges.at(1).toMap().value("quoteParts").toList();
+    if (quoted.size() != 3
+        || !quoted.first().toMap().value("html").toString().contains(
+            QStringLiteral("href=\"https://example.invalid/target\""))
+        || !quoted.first().toMap().value("html").toString().contains(QStringLiteral("margin-left:12px"))
+        || quoted.at(1).toMap().value("mediaIndex", -1).toInt() != 0
+        || !quoted.last().toMap().value("html").toString().contains(QStringLiteral("After image"))
+        || quoteRanges.at(2).toMap().value("html").toString().count(QStringLiteral("<table")) != 1
+        || quoteRanges.last().toMap().value("quoteParts").toList().size() != 1
+        || quoteProjection.value("remaining").toList() != QVariantList{1, 2, 3}) {
+        qWarning("Markdown quote smoke: link, nested indent, image or table ownership failed");
+        return 1;
+    }
     const QJsonObject structuredProps{{"attachments", QJsonArray{QJsonObject{
         {"title", "Review"}, {"text", "A structured message"},
         {"actions", QJsonArray{QJsonObject{{"id", "approve"}, {"name", "Approve"}, {"type", "button"}},
@@ -1676,6 +1700,17 @@ ListModel {
                 app.exit(1);
                 return;
             }
+            auto* follow = smokeBubble->findChild<QQuickItem*>(QStringLiteral("messageThreadFollowButton"));
+            QSignalSpy followRequested(smokeBubble.get(), SIGNAL(threadFollowRequested()));
+            if (!follow || follow->isVisible()
+                || !smokeBubble->setProperty("threadFollowAvailable", true)
+                || !follow->isVisible() || follow->width() < 44
+                || !QMetaObject::invokeMethod(follow, "clicked") || followRequested.size() != 1) {
+                qWarning("Thread subscription smoke: root-message shortcut admission failed");
+                app.exit(1);
+                return;
+            }
+            smokeBubble->setProperty("threadFollowAvailable", false);
             auto* editMarker = smokeBubble->findChild<QQuickItem*>(QStringLiteral("messageEditedIndicator"));
             if (!editMarker || editMarker->isVisible()) {
                 app.exit(1);
@@ -1767,6 +1802,28 @@ ListModel {
                     }
                     return nullptr;
                 };
+            {
+                auto* item = qobject_cast<QQuickItem*>(smokeBubble.get());
+                const auto previousMessage = item->property("message");
+                const auto previousWidth = item->width();
+                item->setWidth(240);
+                item->setProperty("message", QStringLiteral("Before\n\n> Quote with enough text to wrap on a narrow screen.\n\nAfter"));
+                const bool laidOut = waitFor([&] {
+                    auto* card = findVisual(item, QStringLiteral("markdownQuoteCard"));
+                    auto* bubble = findVisual(item, QStringLiteral("messageBubbleSurface"));
+                    return card && bubble && card->isVisible() && card->height() > 28
+                        && card->width() > 0 && card->width() < bubble->width()
+                        && card->mapToItem(bubble, QPointF(0, card->height())).y() < bubble->height()
+                        && card->property("color").value<QColor>() != bubble->property("color").value<QColor>();
+                });
+                item->setProperty("message", previousMessage);
+                item->setWidth(previousWidth);
+                if (!laidOut) {
+                    qWarning("Markdown quote smoke: inset card did not lay out inside a narrow bubble");
+                    app.exit(1);
+                    return;
+                }
+            }
             // A standalone square preview is narrower than the available
             // conversation width. Its bubble must follow the tile, not a
             // fixed maximum-media-width reservation.
@@ -2287,10 +2344,20 @@ ListModel {
                     app.exit(1);
                     return;
                 }
+                QList<QVariantMap> pendingEntries;
+                const auto pendingConnection = QObject::connect(&controller,
+                    &Mattermost::MobileController::pendingQueueEntryChanged, &controller,
+                    [&] { pendingEntries.append(controller.pendingQueueEntry()); });
+                controller.activateQueueEntry(QStringLiteral("b"), QStringLiteral("smoke-one"),
+                                              QStringLiteral("absent-thread"));
                 controller.activateQueueEntry(QStringLiteral("b"), QStringLiteral("smoke-one"), rootId);
-                if (!waitFor([&] { return controller.rootId() == rootId; })
+                const bool openedThread = waitFor([&] { return controller.rootId() == rootId; });
+                QObject::disconnect(pendingConnection);
+                const QVariantMap expectedEntry{{"account", QStringLiteral("b")},
+                                                {"channel", QStringLiteral("smoke-one")}, {"thread", rootId}};
+                if (!openedThread || pendingEntries != QList<QVariantMap>{expectedEntry, {}}
                     || controller.historySwipeTitle(false) != QStringLiteral("Activity")) {
-                    qWarning("Queue history smoke: failed to open thread directly from list");
+                    qWarning("Queue history smoke: wrong pending row or failure to open the thread");
                     app.exit(1);
                     return;
                 }
@@ -2337,6 +2404,30 @@ ListModel {
                     app.exit(1);
                     return;
                 }
+            }
+            const auto missingChannel = QStringLiteral("missing-activity-channel");
+            const auto missingThread = QStringLiteral("missing-activity-thread");
+            account->following().markPostUnread(missingChannel, missingThread,
+                                                QStringLiteral("missing-activity-reply"), 3000);
+            if (!waitFor([&] {
+                    const auto* model = controller.queue();
+                    for (int row = 0; row < model->rowCount(); ++row) {
+                        if (model->index(row, 0).data(Mattermost::SidebarItem::ThreadIdRole).toString() == missingThread)
+                            return true;
+                    }
+                    return false;
+                })) {
+                qWarning("Queue failure smoke: missing synthetic Activity entry");
+                app.exit(1);
+                return;
+            }
+            QSignalSpy failedQueueEntry(&controller, &Mattermost::MobileController::pendingQueueEntryChanged);
+            controller.activateQueueEntry(QStringLiteral("b"), missingChannel, missingThread);
+            if (failedQueueEntry.size() != 2 || !controller.pendingQueueEntry().isEmpty()
+                || !controller.channelId().isEmpty() || controller.status().isEmpty()) {
+                qWarning("Queue failure smoke: a failed open must release the highlight and report an error");
+                app.exit(1);
+                return;
             }
             controller.setQueueMode(0);
             // Channel actions and the on-demand filter share the header.

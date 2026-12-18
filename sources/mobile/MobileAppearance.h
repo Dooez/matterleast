@@ -40,6 +40,14 @@ public:
         return AppearancePalette::receiptColor(preferred, background);
     }
 
+    Q_INVOKABLE QColor structuredCardAccent(const QString& color, const QColor& fallback,
+                                            const QColor& background) const
+    {
+        const QColor requested(color);
+        return requested.isValid() && requested.alpha() > 0
+            ? AppearancePalette::receiptColor(requested, background) : fallback;
+    }
+
     Q_INVOKABLE QVariantMap colors(const QString& scheme) const
     {
         const auto p = AppearancePalette::forScheme(scheme);

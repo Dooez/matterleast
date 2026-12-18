@@ -80,6 +80,8 @@ Item {
     signal reactionDetailsRequested(string name)
     signal addReactionRequested()
     signal mediaActivated(int index)
+    property bool threadFollowAvailable: false
+    signal threadFollowRequested()
     property bool threadAvailable: false
     property int replyCount: 0
     signal threadRequested()
@@ -103,6 +105,7 @@ Item {
         function onAudioActivated(file) { root.consumeActionTap() }
         function onReactionActivated(name) { root.consumeActionTap() }
         function onAddReactionRequested() { root.consumeActionTap() }
+        function onThreadFollowRequested() { root.consumeActionTap() }
         function onThreadRequested() { root.consumeActionTap() }
         function onCallActionRequested(action) { root.consumeActionTap() }
         function onKtalkMeetingRequested(link) { root.consumeActionTap() }
@@ -265,6 +268,62 @@ Item {
     }
     readonly property real timestampWidth: Math.ceil(timestampMetrics.advanceWidth)
         + (root.receipt > 0 ? footer.receiptWidth + 4 : 0)
+    component MarkdownPart: Loader {
+        id: part
+        required property var modelData
+        width: parent.width
+        sourceComponent: modelData.mediaIndex >= 0 ? inlineTile : modelData.externalUrl ? externalTile : richPart
+        Component {
+            id: richPart
+            AnimatedRichText {
+                html: String(part.modelData.html || "")
+                animations: root.markdownProjection.animations
+                font: body.font
+                color: MobileTheme.primaryText
+                onLinkActivated: function(link) { root.activateLink(link) }
+            }
+        }
+        Component {
+            id: externalTile
+            Column {
+                width: part.width
+                MobileAttachmentImage {
+                    id: externalImage
+                    width: parent.width
+                    height: ready ? Math.min(480, width * imageSize.height / Math.max(1, imageSize.width)) : 0
+                    visible: ready
+                    service: root.attachmentService
+                    previewLoadingEnabled: root.previewLoadingEnabled
+                    externalUrl: root.imagePreviewsVisible ? String(part.modelData.externalUrl) : ""
+                    TapHandler {
+                        enabled: !root.selectionMode
+                        onTapped: root.activateLink(String(part.modelData.externalUrl))
+                    }
+                }
+                Button {
+                    width: parent.width
+                    visible: !externalImage.ready
+                    text: String(part.modelData.label || qsTr("Image"))
+                    enabled: !root.selectionMode
+                    onClicked: root.activateLink(String(part.modelData.externalUrl))
+                }
+            }
+        }
+        Component {
+            id: inlineTile
+            MessageImageGrid {
+                media: [root.media[part.modelData.mediaIndex]]
+                uploadLabels: root.uploadLabels
+                uploadProgress: root.uploadProgress
+                service: root.attachmentService
+                imagePreviewsVisible: root.imagePreviewsVisible
+                previewLoadingEnabled: root.previewLoadingEnabled
+                onMediaActivated: root.mediaActivated(part.modelData.mediaIndex)
+                onFileRequested: function(file) { root.fileActivated(file) }
+            }
+        }
+    }
+
     Rectangle {
         id: bubble
         objectName: "messageBubbleSurface"
@@ -501,57 +560,24 @@ Item {
             Repeater {
                 model: root.markdownProjection.parts
                 delegate: Loader {
-                    id: part
+                    id: projectedPart
                     required property var modelData
                     width: content.width
-                    sourceComponent: modelData.mediaIndex >= 0 ? inlineTile : modelData.externalUrl ? externalTile : richPart
+                    sourceComponent: modelData.quoteParts === undefined ? ordinaryPart : quotePart
+
                     Component {
-                        id: richPart
-                        AnimatedRichText {
-                            html: String(part.modelData.html || "")
-                            animations: root.markdownProjection.animations
-                            font: body.font
-                            color: MobileTheme.primaryText
-                            onLinkActivated: function(link) { root.activateLink(link) }
-                        }
+                        id: ordinaryPart
+                        MarkdownPart { modelData: projectedPart.modelData }
                     }
                     Component {
-                        id: externalTile
-                        Column {
-                            width: part.width
-                            MobileAttachmentImage {
-                                id: externalImage
-                                width: parent.width
-                                height: ready ? Math.min(480, width * imageSize.height / Math.max(1, imageSize.width)) : 0
-                                visible: ready
-                                service: root.attachmentService
-                                previewLoadingEnabled: root.previewLoadingEnabled
-                                externalUrl: root.imagePreviewsVisible ? String(part.modelData.externalUrl) : ""
-                                TapHandler {
-                                    enabled: !root.selectionMode
-                                    onTapped: root.activateLink(String(part.modelData.externalUrl))
-                                }
+                        id: quotePart
+                        MessageInsetCard {
+                            objectName: "markdownQuoteCard"
+                            accent: MobileTheme.secondaryText
+                            Repeater {
+                                model: projectedPart.modelData.quoteParts
+                                delegate: MarkdownPart {}
                             }
-                            Button {
-                                width: parent.width
-                                visible: !externalImage.ready
-                                text: String(part.modelData.label || qsTr("Image"))
-                                enabled: !root.selectionMode
-                                onClicked: root.activateLink(String(part.modelData.externalUrl))
-                            }
-                        }
-                    }
-                    Component {
-                        id: inlineTile
-                        MessageImageGrid {
-                            media: [root.media[part.modelData.mediaIndex]]
-                            uploadLabels: root.uploadLabels
-                            uploadProgress: root.uploadProgress
-                            service: root.attachmentService
-                            imagePreviewsVisible: root.imagePreviewsVisible
-                            previewLoadingEnabled: root.previewLoadingEnabled
-                            onMediaActivated: root.mediaActivated(part.modelData.mediaIndex)
-                            onFileRequested: function(file) { root.fileActivated(file) }
                         }
                     }
                 }
@@ -702,51 +728,38 @@ Item {
                         wrapMode: Text.Wrap
                         onLinkActivated: function(link) { root.activateLink(link) }
                     }
-                    Rectangle {
+                    MessageInsetCard {
                         width: parent.width
-                        implicitHeight: cardContent.implicitHeight + 12
-                        radius: 6
-                        color: MobileTheme.surface
-                        Rectangle {
-                            width: 3
-                            height: parent.height
-                            radius: 2
-                            color: MobileTheme.accent
+                        accent: MobileAppearance.structuredCardAccent(
+                            String(structuredCard.modelData.color || ""),
+                            MobileTheme.accent, MobileTheme.surface)
+                        Text {
+                            width: parent.width
+                            textFormat: Text.RichText
+                            text: MobileMarkdown.render(String(structuredCard.modelData.markdown || ""), font,
+                                MobileTheme.primaryText, MobileTheme.senderText, root.mentionGroups,
+                                root.emojiController ? root.emojiController.markdownEmojiRegistry : null,
+                                root.emojiController ? root.emojiController.emojiRevision : 0)
+                            color: MobileTheme.primaryText
+                            wrapMode: Text.Wrap
+                            onLinkActivated: function(link) { root.activateLink(link) }
                         }
-                        Column {
-                            id: cardContent
-                            x: 10
-                            y: 6
-                            width: Math.max(0, parent.width - 16)
-                            spacing: 4
-                            Text {
+                        Repeater {
+                            model: structuredCard.modelData.actions || []
+                            delegate: Button {
+                                required property var modelData
                                 width: parent.width
-                                textFormat: Text.RichText
-                                text: MobileMarkdown.render(String(structuredCard.modelData.markdown || ""), font,
-                                    MobileTheme.primaryText, MobileTheme.senderText, root.mentionGroups,
-                            root.emojiController ? root.emojiController.markdownEmojiRegistry : null,
-                            root.emojiController ? root.emojiController.emojiRevision : 0)
-                                color: MobileTheme.primaryText
-                                wrapMode: Text.Wrap
-                                onLinkActivated: function(link) { root.activateLink(link) }
-                            }
-                            Repeater {
-                                model: structuredCard.modelData.actions || []
-                                delegate: Button {
-                                    required property var modelData
-                                    width: cardContent.width
-                                    enabled: root.structuredInteractive
+                                enabled: root.structuredInteractive
+                                text: String(modelData.name)
+                                contentItem: Label {
                                     text: String(modelData.name)
-                                    contentItem: Label {
-                                        text: String(modelData.name)
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.Wrap
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        color: MobileTheme.primaryText
-                                    }
-                                    onClicked: root.structuredActionRequested(String(modelData.id))
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: MobileTheme.primaryText
                                 }
+                                onClicked: root.structuredActionRequested(String(modelData.id))
                             }
                         }
                     }
@@ -851,7 +864,7 @@ Item {
                 readonly property real chipRadius: 9
                 readonly property real gap: 4
                 readonly property bool hasActions: root.threadAvailable || root.reactions.length > 0
-                    || root.reactionInteractive || root.scheduledDeleteAvailable
+                    || root.reactionInteractive || root.threadFollowAvailable || root.scheduledDeleteAvailable
                 property int reactionMetricsRevision: 0
                 readonly property real reactionWidth: {
                     // Delegate implicit widths are unconstrained by the flow.
@@ -867,10 +880,12 @@ Item {
                 readonly property real actionWidth: (root.threadAvailable ? threadButton.width
                     + (root.reactions.length ? gap : 0) : 0)
                     + (root.reactionInteractive ? addReactionButton.width : 0)
+                    + (root.threadFollowAvailable ? followButton.width : 0)
                     + reactionWidth
                     + (root.scheduledDeleteAvailable ? scheduledDeleteButton.width : 0)
                     + Math.max(0, root.reactions.length + (root.threadAvailable ? 1 : 0)
-                        + (root.reactionInteractive ? 1 : 0) + (root.scheduledDeleteAvailable ? 1 : 0) - 1) * gap
+                        + (root.reactionInteractive ? 1 : 0) + (root.threadFollowAvailable ? 1 : 0)
+                        + (root.scheduledDeleteAvailable ? 1 : 0) - 1) * gap
                 visible: hasActions || footer.visible
                 width: parent.width
                 implicitWidth: actionWidth + (footer.visible ? root.timestampWidth + (hasActions ? 6 : 0) : 0)
@@ -915,6 +930,25 @@ Item {
                             }
                             onClicked: root.threadRequested()
                         }
+                    }
+                    ToolButton {
+                        id: followButton
+                        objectName: "messageThreadFollowButton"
+                        visible: root.threadFollowAvailable
+                        width: 44
+                        height: 44
+                        padding: 4
+                        focusPolicy: Qt.NoFocus
+                        icon.source: "qrc:/sidebar-icons/bell.svg"
+                        icon.width: 18
+                        icon.height: 18
+                        icon.color: MobileTheme.secondaryText
+                        Accessible.name: qsTr("Thread subscription")
+                        background: Rectangle {
+                            radius: footerRow.chipRadius
+                            color: followButton.down ? MobileTheme.surface : "transparent"
+                        }
+                        onClicked: root.threadFollowRequested()
                     }
                     Repeater {
                         id: reactionRepeater
@@ -1013,6 +1047,7 @@ Item {
                         (footerRow.hasActions ? Math.min(parent.width * 0.6,
                             (root.threadAvailable ? threadButton.width + footerRow.gap : 0)
                             + (root.reactionInteractive ? addReactionButton.width : 0)
+                            + (root.threadFollowAvailable ? followButton.width : 0)
                             + (root.reactions.length ? 40 : 0)
                             + (root.scheduledDeleteAvailable ? scheduledDeleteButton.width : 0)) + 6 : 0)))
                     height: implicitHeight

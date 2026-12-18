@@ -381,12 +381,23 @@ void AppNavigationService::openChannel(const QString& channelId)
 {
     const auto generation = beginNavigation();
     auto* channel = storage.getChannelById(channelId);
-    if (!channel) return;
+    if (!channel) {
+        emit navigationFailed(tr("Could not load the channel."));
+        return;
+    }
     if (storage.channelMembershipUnconfirmed(channelId)) {
-        if (!backend) return;
+        if (!backend) {
+            emit navigationFailed(tr("Reconnect to open this channel."));
+            return;
+        }
         QPointer<AppNavigationService> guard(this);
         backend->ensureChannelMembership(*channel, [guard, generation, channelId](bool ok) {
-            if (guard && ok && guard->isNavigationCurrent(generation)) guard->openChannel(channelId);
+            if (!guard || !guard->isNavigationCurrent(generation))
+                return;
+            if (ok)
+                guard->openChannel(channelId);
+            else
+                emit guard->navigationFailed(guard->tr("Could not load the channel."));
         });
         return;
     }
@@ -424,6 +435,7 @@ void AppNavigationService::openThread(const QString& channelId, const QString& r
     beginNavigation();
     if (channelId.isEmpty() || rootId.isEmpty()
         || !storage.getChannelById(channelId)) {
+        emit navigationFailed(tr("Could not open the thread."));
         return;
     }
 
@@ -690,9 +702,10 @@ void AppNavigationService::openThreadAtLastViewed(const QString& channelId,
     const quint64 navigationGeneration = beginNavigation();
     BackendChannel* channel = storage.getChannelById(channelId);
     if (!channel || rootId.isEmpty()) {
-        if (callback) {
+        if (callback)
             callback(false);
-        }
+        else
+            emit navigationFailed(tr("Could not open the thread."));
         return;
     }
 
@@ -778,9 +791,10 @@ void AppNavigationService::openThreadAtLastViewed(const QString& channelId,
                 return;
             }
 
-            if (callback) {
+            if (callback)
                 callback(false);
-            }
+            else
+                emit guard->navigationFailed(guard->tr("Could not open the thread."));
         });
 }
 
@@ -825,13 +839,20 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
         return;
     }
     if (storage.channelMembershipUnconfirmed(channel.id)) {
-        if (!backend) return;
+        if (!backend) {
+            emit navigationFailed(tr("Reconnect to open this message."));
+            return;
+        }
         const QString channelId = channel.id;
         QPointer<AppNavigationService> guard(this);
         backend->ensureChannelMembership(channel, [guard, navigationGeneration, channelId, postId, inTab](bool ok) {
-            if (!guard || !ok || !guard->isNavigationCurrent(navigationGeneration)) return;
-            if (auto* current = guard->storage.getChannelById(channelId))
+            if (!guard || !guard->isNavigationCurrent(navigationGeneration))
+                return;
+            auto* current = ok ? guard->storage.getChannelById(channelId) : nullptr;
+            if (current)
                 guard->openPostInChannel(*current, postId, navigationGeneration, inTab);
+            else
+                emit guard->navigationFailed(guard->tr("Could not load the channel."));
         });
         return;
     }
@@ -867,18 +888,18 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                 [guard, channelId, postId, rootId, navigationGeneration, inTab](
                     const PostRepository::PostResult& result) {
                     if (!guard
-                        || !guard->navigationRequests.isCurrent(navigationGeneration)
-                        || !result.success || result.channelId != channelId) {
+                        || !guard->navigationRequests.isCurrent(navigationGeneration)) {
                         return;
                     }
 
-                    BackendChannel* currentChannel =
-                        guard->storage.getChannelById(channelId);
+                    BackendChannel* currentChannel = result.success && result.channelId == channelId
+                        ? guard->storage.getChannelById(channelId) : nullptr;
                     BackendPost* root = currentChannel
                         ? currentChannel->postIdToPost.value(rootId, nullptr) : nullptr;
                     BackendPost* target = currentChannel
                         ? currentChannel->postIdToPost.value(postId, nullptr) : nullptr;
                     if (!root || !target || target->root_id != rootId) {
+                        emit guard->navigationFailed(guard->tr("Could not open the thread."));
                         return;
                     }
 
@@ -894,6 +915,8 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
         // or forcing a network operation while the account is disconnected.
         if (const auto* cached = channel.postIdToPost.value(postId, nullptr))
             presentPost(channel.id, postId, cached->root_id, QStringList(), false, false, inTab);
+        else
+            emit navigationFailed(tr("Reconnect to open this message."));
         return;
     }
 
@@ -903,8 +926,10 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
         channel, postId,
         [guard, channelId, postId, navigationGeneration, inTab](
             const PostRepository::Context& context) {
-            if (!guard || !guard->navigationRequests.isCurrent(navigationGeneration)
-                || !context.success) {
+            if (!guard || !guard->navigationRequests.isCurrent(navigationGeneration))
+                return;
+            if (!context.success) {
+                emit guard->navigationFailed(guard->tr("Could not resolve the message."));
                 return;
             }
 

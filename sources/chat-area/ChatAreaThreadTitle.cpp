@@ -62,6 +62,7 @@ void ChatArea::updateThreadWindowTitle()
 
 void ChatArea::showEvent(QShowEvent* event)
 {
+    updateDetachedFindShortcut();
     QWidget::showEvent(event);
     setSessionViewVisible(session(), true);
     updateTypingOverlay();

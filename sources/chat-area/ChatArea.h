@@ -50,6 +50,7 @@ class QMenu;
 class QPropertyAnimation;
 class QResizeEvent;
 class QShowEvent;
+class QShortcut;
 class QStackedWidget;
 class QTimer;
 class QToolButton;
@@ -68,6 +69,7 @@ class ChannelTree;
 class PostCollectionView;
 class ThemeIconButton;
 class TypingIndicatorToast;
+class ThreadFindBar;
 class ViewChannelMembersListDialog;
 
 class ChatArea: public QWidget {
@@ -86,6 +88,7 @@ public:
 	BackendChannel& getChannel ();
     QMenu* headerActionsMenu() const { return chatActionsMenu; }
     void refreshHeaderAppearance();
+    void openFind();
     QString teamContextId() const;
     ChatArea* parentChatArea() const { return parentArea.data(); }
     /** Last semantic centre captured when an inactive channel view was detached. */
@@ -139,7 +142,8 @@ public:
 	 * only for the still-current navigation after that authoritative placement.
 	 */
 	void highlightPostWhenReady(const QString& postId,
-	                                    std::function<void()> onPresented = {});
+	                                    std::function<void()> onPresented = {},
+                                        bool focusPost = true);
 
 	void onActivate ();
 	void onDeactivate ();
@@ -166,6 +170,7 @@ private:
     friend class ChannelTree;
     friend class ChannelPageHost;
     friend class NavigationUiController;
+    friend class ThreadFindBar;
     void retireThreadSource();
     bool eventFilter(QObject* watched, QEvent* event) override;
 	void changeEvent(QEvent* event) override;
@@ -184,6 +189,8 @@ private:
     void bindSession(Backend* session);
     void setSessionViewVisible(Backend* session, bool visible);
     void bindComposerSession(QObject& context);
+    void updateDetachedFindShortcut();
+    void destroyThreadFind();
     void refreshScheduledIndicator();
     void refreshThreadFollowButton();
     void refreshCallButton();
@@ -218,6 +225,8 @@ private:
 	QTimer* loadingDelayTimer = nullptr;
 	ThemeIconButton* threadFollowButton = nullptr;
     ThreadFollowModel _threadFollow;
+    ThreadFindBar* threadFindBar_ = nullptr;
+    QShortcut* detachedFind_ = nullptr;
     QToolButton* chatActionsButton = nullptr;
     QToolButton* chatCallButton = nullptr;
     QMenu* chatActionsMenu = nullptr;

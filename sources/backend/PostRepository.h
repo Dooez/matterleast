@@ -64,6 +64,15 @@ public:
         bool success = false;
     };
 
+    struct ThreadSearchPage {
+        QStringList postIds; // chronological replies, excluding the root
+        QHash<QString, uint64_t> createAtById;
+        QHash<QString, QString> messages;
+        bool hasMore = false;
+        bool success = false;
+    };
+    using ThreadSearchCallback = std::function<void(const ThreadSearchPage&)>;
+
     struct Context {
         QStringList postIds; // chronological: oldest -> newest
         bool reachedOldest = false;
@@ -175,6 +184,11 @@ public:
                         uint64_t fromCreateAt,
                         PageCallback callback);
 
+    /** Read a descending thread page for search without populating the resident timeline. */
+    void loadThreadSearchPage(BackendChannel& channel, const QString& rootId,
+                              const QString& beforePost, uint64_t beforeCreateAt,
+                              int perPage, ThreadSearchCallback callback);
+
     /** Fetch up to perPage replies immediately older than a known thread post. */
     void loadThreadBefore(BackendChannel& channel,
                           const QString& rootId,
@@ -275,6 +289,9 @@ private:
                            PageCallback callback,
                            bool quietIngest = false);
 
+    static QString threadRequestPath(const QString& rootId, int perPage,
+                                     const QString& fromPost, uint64_t fromCreateAt,
+                                     const QString& direction);
     void loadThread(BackendChannel& channel,
                     const QString& rootId,
                     int perPage,

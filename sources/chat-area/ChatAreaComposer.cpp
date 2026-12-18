@@ -153,9 +153,14 @@ void ChatArea::setupComposerUi()
     previewTimer->setInterval(120);
     auto* previewEditor = ui->outgoingPostCreator;
     connect(previewTimer, &QTimer::timeout, this,
-            [previewEditor, previewContent] {
+            [previewEditor, previewContent, formattingOverlay] {
         const auto prepared = ComposerPreviewMarkdown::prepare(
             previewEditor->toPlainText(), previewEditor->previewAttachments());
+        if (prepared.markdown.trimmed().isEmpty()) {
+            formattingOverlay->setPreviewVisible(false);
+            previewContent->clear();
+            return;
+        }
         QSet<QString> imageIds;
         for (auto it = prepared.imagePaths.cbegin();
              it != prepared.imagePaths.cend(); ++it) {
@@ -172,6 +177,7 @@ void ChatArea::setupComposerUi()
                     ? file.readAll() : QByteArray{});
             });
         previewContent->setMessage(prepared.markdown);
+        formattingOverlay->setPreviewVisible(true);
         // Browsing/scrolling the preview must not steal editor focus and
         // immediately dismiss the entire mouse-only formatting overlay.
         for (QTextEdit* edit : previewContent->findChildren<QTextEdit*>()) {
@@ -195,11 +201,11 @@ void ChatArea::setupComposerUi()
             [formattingOverlay, previewTimer, previewToggle](bool visible) {
         previewToggle->setToolTip(
             visible ? tr("Hide Markdown preview") : tr("Show Markdown preview"));
-        formattingOverlay->setPreviewVisible(visible);
         if (visible) {
             previewTimer->start(0);
         } else {
             previewTimer->stop();
+            formattingOverlay->setPreviewVisible(false);
         }
     });
 

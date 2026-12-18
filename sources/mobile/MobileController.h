@@ -76,6 +76,7 @@ class MobileController final : public QObject
     Q_PROPERTY(QObject* userGroups READ userGroups CONSTANT)
     Q_PROPERTY(QAbstractItemModel* queue READ queue CONSTANT)
     Q_PROPERTY(int queueMode READ queueMode NOTIFY queueChanged)
+    Q_PROPERTY(QVariantMap pendingQueueEntry READ pendingQueueEntry NOTIFY pendingQueueEntryChanged)
     Q_PROPERTY(uint unreadQueueCount READ unreadQueueCount NOTIFY queueCountsChanged)
     Q_PROPERTY(bool activityMarkReadBusy READ activityMarkReadBusy NOTIFY queueChanged)
     Q_PROPERTY(bool unreadFollowing READ unreadFollowing NOTIFY queueChanged)
@@ -97,6 +98,8 @@ class MobileController final : public QObject
     Q_PROPERTY(bool personalConversation READ personalConversation NOTIFY channelChanged)
     Q_PROPERTY(bool channelMuted READ channelMuted NOTIFY channelChanged)
     Q_PROPERTY(bool canCopyChannelReference READ canCopyChannelReference NOTIFY channelChanged)
+    Q_PROPERTY(QObject* postThreadFollow READ postThreadFollow CONSTANT)
+    Q_PROPERTY(bool postThreadFollowAvailable READ postThreadFollowAvailable NOTIFY channelChanged)
     Q_PROPERTY(bool threadFollowing READ threadFollowing NOTIFY threadFollowChanged)
     Q_PROPERTY(bool canToggleThreadFollowing READ canToggleThreadFollowing NOTIFY threadFollowChanged)
     Q_PROPERTY(QString server READ server NOTIFY accountChanged)
@@ -182,6 +185,7 @@ public:
     Q_INVOKABLE void openInvitePicker();
     QAbstractItemModel* queue() { return &_queueModel; }
     int queueMode() const { return _queueMode; }
+    QVariantMap pendingQueueEntry() const;
     uint unreadQueueCount() const { return _unreadQueueCount; }
     bool activityMarkReadBusy() const { return _queueSources.markingRead(); }
     Q_INVOKABLE void markActivityRead();
@@ -215,6 +219,11 @@ public:
     Q_INVOKABLE void requestConversionTeams(const QString& context, const QString& request);
     Q_INVOKABLE void convertCurrentGroup(const QString& context, const QString& request,
         const QString& team, const QString& name, const QString& display);
+    QObject* postThreadFollow() { return &_postThreadFollow; }
+    bool postThreadFollowAvailable() const;
+    Q_INVOKABLE void preparePostThreadFollow(const QString& key, const QString& context);
+    Q_INVOKABLE bool togglePostThreadFollow(const QString& key, const QString& context);
+    Q_INVOKABLE void closePostThreadFollow();
     bool threadFollowing() const { return _threadFollow.following(); }
     bool canToggleThreadFollowing() const;
     Q_INVOKABLE void toggleThreadFollowing();
@@ -421,6 +430,7 @@ signals:
     void mentionGroupRequested();
     void typingChanged();
     void queueChanged();
+    void pendingQueueEntryChanged();
     void queueCountsChanged();
     void threadFollowChanged();
     void channelActionFinished(const QString& context, const QString& request, bool success, const QString& error);
@@ -464,6 +474,7 @@ private:
     bool _replayingHistory = false;
     void scheduleQueueRefresh();
     void refreshQueue();
+    void clearPendingNavigation();
     void cancelPendingNavigation();
     void closeChannel(bool flush = true, bool retainParent = false);
     MobileTimelineModel& activeTimeline() { return _rootId.isEmpty() ? _channelTimeline : _threadTimeline; }
@@ -535,6 +546,7 @@ private:
         Kind kind = None;
         QString id;
         QString recoveredKey;
+        QString threadId = {};
     } _pendingNavigation;
     QPointer<Backend> _serverUiSession;
     quint64 _serverActionEpoch = 0;
@@ -562,6 +574,8 @@ private:
     QString _channelViewId;
     QString _rootId;
     ThreadFollowModel _threadFollow;
+    ThreadFollowModel _postThreadFollow;
+    QString _postThreadFollowKey;
     QString _composerTeamContext;
     ComposerAutocomplete* _autocomplete = nullptr;
     ComposerDraftSession _draftSession;

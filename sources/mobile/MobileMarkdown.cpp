@@ -20,6 +20,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextFragment>
+#include <QTextFrame>
 #include <QTextDocumentFragment>
 #include <QHash>
 #include <QFileInfo>
@@ -31,6 +32,7 @@
 #include "backend/emoji/EmojiMessagePolicy.h"
 #include "ui/EmojiPresentation.h"
 #include "chat-area/outgoing-post/LocalAttachmentMarkdown.h"
+#include <algorithm>
 #include <functional>
 
 namespace Mattermost {
@@ -82,17 +84,77 @@ void rasterizeUnicode(QTextDocument& document, const QFont& font, bool jumbo)
     }
 }
 
+struct MarkdownRange {
+    int start;
+    int end;
+    bool quoted;
+};
+
+QVector<MarkdownRange> quoteAwareRanges(QTextDocument& document)
+{
+    QVector<MarkdownRange> ranges;
+    const auto quoteDepth = [](const QTextBlock& block) {
+        return block.blockFormat().intProperty(QTextFormat::BlockQuoteLevel);
+    };
+    const auto append = [&ranges](int start, int end, bool quoted) {
+        if (!ranges.isEmpty() && ranges.last().quoted == quoted)
+            ranges.last().end = end;
+        else
+            ranges.append({start, end, quoted});
+    };
+    const auto compactQuoteIndent = [&quoteDepth](const QTextBlock& block) {
+        const int depth = quoteDepth(block);
+        if (depth == 0)
+            return;
+        auto format = block.blockFormat();
+        const int indent = 12 * qMin(depth - 1, 3);
+        const bool rtl = block.text().isRightToLeft();
+        format.setLeftMargin(rtl ? 0 : indent);
+        format.setRightMargin(rtl ? indent : 0);
+        QTextCursor(block).setBlockFormat(format);
+    };
+
+    // A table is a child frame. Keep it in a single range even when Qt only
+    // marks one cell as quoted. Selection across individual cells would
+    // make QTextDocumentFragment include the whole table in multiple parts.
+    const auto* root = document.rootFrame();
+    for (auto it = root->begin(); !it.atEnd(); ++it) {
+        if (const auto* frame = it.currentFrame()) {
+            bool quoted = false;
+            const int end = frame->lastPosition();
+            for (auto block = document.findBlock(frame->firstPosition());
+                 block.isValid() && block.position() <= end; block = block.next()) {
+                if (quoteDepth(block) > 0) {
+                    quoted = true;
+                    compactQuoteIndent(block);
+                }
+            }
+            append(frame->firstPosition(), end, quoted);
+            continue;
+        }
+        const auto block = it.currentBlock();
+        const bool quoted = quoteDepth(block) > 0;
+        // Empty frame boundary blocks do not start or end a quote.
+        if (!quoted && block.text().isEmpty()
+            && !block.blockFormat().hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth))
+            continue;
+        compactQuoteIndent(block);
+        append(block.position(), block.position() + block.length() - 1, quoted);
+    }
+    return ranges;
+}
+
 QVariantMap projectImages(const QString& message, int mediaCount,
     const std::function<int(const QString&)>& resolve, const QFont& font,
     const QColor& textColor, const QColor& linkColor,
     const QVariantMap* groupMentionIds = nullptr, const QString& teamName = {},
-    bool enlargeEmojiOnly = false, EmojiRegistry* registry = nullptr,
-    Account* mentionAccount = nullptr, bool projectExternalImages = false)
+    bool livePost = false, EmojiRegistry* registry = nullptr,
+    Account* mentionAccount = nullptr)
 {
     QTextDocument document;
     document.setDefaultFont(font);
     MessageFormatter::buildMarkdownDocument(document, message, registry, textColor);
-    const auto mode = enlargeEmojiOnly && isEmojiOnlyMessage(message, registry)
+    const auto mode = livePost && isEmojiOnlyMessage(message, registry)
         ? EmojiPresentation::Mode::Jumbo : EmojiPresentation::Mode::Inline;
     if (groupMentionIds) {
         QPalette palette;
@@ -148,7 +210,7 @@ QVariantMap projectImages(const QString& message, int mediaCount,
                         emoji.setName(fallback);
                         // Reserve stable geometry, without painting a static
                         // first frame underneath an alpha animation.
-                        if (enlargeEmojiOnly && !EmojiRaster::animationFormat(source).isEmpty()) {
+                        if (livePost && !EmojiRaster::animationFormat(source).isEmpty()) {
                             const QString blank = path + QStringLiteral(".blank.png");
                             QImage transparent(1, 1, QImage::Format_ARGB32_Premultiplied);
                             transparent.fill(Qt::transparent);
@@ -173,7 +235,7 @@ QVariantMap projectImages(const QString& message, int mediaCount,
             }
             const auto alt = format.stringProperty(QTextFormat::ImageAltText);
             const auto index = resolve(format.name());
-            const QUrl external = index < 0 && projectExternalImages
+            const QUrl external = index < 0 && livePost
                 ? ExternalImagePolicy::url(format.name()) : QUrl();
             images.append({fragment.position(), fragment.length(),
                            alt.isEmpty() ? QObject::tr("[Image]") : alt, index, {}, external});
@@ -212,7 +274,7 @@ QVariantMap projectImages(const QString& message, int mediaCount,
                 && !format.hasProperty(MessageFormatter::RegistryEmojiSourceProperty)) {
                 const auto image = format.toImageFormat();
                 const int index = resolve(image.name());
-                const QUrl external = index < 0 && projectExternalImages
+                const QUrl external = index < 0 && livePost
                     ? ExternalImagePolicy::url(image.name()) : QUrl();
                 if (index >= 0 || !external.isEmpty()) {
                     const auto alt = image.stringProperty(QTextFormat::ImageAltText);
@@ -237,7 +299,11 @@ QVariantMap projectImages(const QString& message, int mediaCount,
     for (int index = 0; index < mediaCount; ++index)
         if (!inlineIndices.contains(index))
             remaining.append(index);
-    if (inlineImages.isEmpty())
+    const auto ranges = livePost && message.contains(QLatin1Char('>'))
+        ? quoteAwareRanges(document) : QVector<MarkdownRange>{};
+    const bool hasQuotes = std::any_of(ranges.cbegin(), ranges.cend(),
+                                      [](const MarkdownRange& range) { return range.quoted; });
+    if (inlineImages.isEmpty() && !hasQuotes)
         return {{"html", document.toHtml()}, {"parts", QVariantList{}}, {"remaining", remaining},
                 {"naturalWidth", document.idealWidth()}, {"animations", animations},
                 {"userMentions", userMentions}};
@@ -252,10 +318,13 @@ QVariantMap projectImages(const QString& message, int mediaCount,
         cursor.setPosition(it->position + 1, QTextCursor::KeepAnchor);
         cursor.insertText(QString(QChar(0x200b)), QTextCharFormat());
     }
-    QVariantList parts;
-    const auto addText = [&](int from, int to) {
-        if (from >= to)
+    const auto addText = [&document](QVariantList& parts, int from, int to) {
+        if (from >= to) {
+            if (from == to && document.findBlock(from).blockFormat()
+                    .hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth))
+                parts.append(QVariantMap{{"html", QStringLiteral("<hr />")}, {"mediaIndex", -1}});
             return;
+        }
         QTextCursor cursor(&document);
         cursor.setPosition(from);
         cursor.setPosition(to, QTextCursor::KeepAnchor);
@@ -263,19 +332,41 @@ QVariantMap projectImages(const QString& message, int mediaCount,
         if (!fragment.toPlainText().trimmed().isEmpty())
             parts.append(QVariantMap{{"html", fragment.toHtml()}, {"mediaIndex", -1}});
     };
-    int start = 0;
-    for (const auto& image : inlineImages) {
-        addText(start, image.position);
-        if (image.external.isEmpty())
-            parts.append(QVariantMap{{"mediaIndex", image.mediaIndex}});
-        else
-            parts.append(QVariantMap{{"mediaIndex", -1},
-                                     {"externalUrl", image.external.toString(QUrl::FullyEncoded)},
-                                     {"label", image.label}});
-        start = image.position + 1;
+
+    auto image = inlineImages.cbegin();
+    const auto projectRange = [&](QVariantList& parts, int start, int end) {
+        while (image != inlineImages.cend() && image->position < end) {
+            addText(parts, start, image->position);
+            if (image->external.isEmpty())
+                parts.append(QVariantMap{{"mediaIndex", image->mediaIndex}});
+            else
+                parts.append(QVariantMap{{"mediaIndex", -1},
+                    {"externalUrl", image->external.toString(QUrl::FullyEncoded)},
+                    {"label", image->label}});
+            start = image->position + 1;
+            ++image;
+        }
+        addText(parts, start, end);
+    };
+
+    QVariantList parts;
+    if (hasQuotes) {
+        for (const auto& range : ranges) {
+            if (range.quoted) {
+                QVariantList quoteParts;
+                projectRange(quoteParts, range.start, range.end);
+                if (!quoteParts.isEmpty())
+                    parts.append(QVariantMap{{"quoteParts", quoteParts}});
+            } else {
+                projectRange(parts, range.start, range.end);
+            }
+        }
+    } else {
+        projectRange(parts, 0, document.characterCount() - 1);
     }
-    addText(start, document.characterCount() - 1);
-    return {{"html", QString()}, {"parts", parts}, {"remaining", remaining}, {"naturalWidth", hasExternal ? 320 : 0},
+    const auto naturalWidth = hasQuotes ? qMax<qreal>(220, document.idealWidth() + 16) : 0;
+    return {{"html", QString()}, {"parts", parts}, {"remaining", remaining},
+            {"naturalWidth", qMax<qreal>(naturalWidth, hasExternal ? 320 : 0)},
             {"animations", animations}, {"userMentions", userMentions}};
 }
 
@@ -325,7 +416,7 @@ QVariantMap MobileMarkdown::project(const QString& message, const QVariantList& 
     return projectImages(message, int(media.size()), [&allowed](const QString& source) {
         return allowed.value(MessageFormatter::attachmentFileIdForImageSource(source), -1);
     }, font, textColor, linkColor, &groupMentionIds, teamName, true,
-        qobject_cast<EmojiRegistry*>(emojiRegistry), qobject_cast<Account*>(mentionAccount), true);
+        qobject_cast<EmojiRegistry*>(emojiRegistry), qobject_cast<Account*>(mentionAccount));
 }
 
 QVariantMap MobileMarkdown::projectDraft(const QString& message, const QVariantList& imageFlags,

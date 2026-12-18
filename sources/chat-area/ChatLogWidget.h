@@ -71,7 +71,7 @@ public:
 
     bool ensurePostVisible(const QString& postId,
                            Alignment alignment = Alignment::EnsureVisible);
-    void highlightPost(const QString& postId);
+    void highlightPost(const QString& postId, bool focusPost = true);
 
     /** Flash only currently rendered, unread Attention posts in this viewport. */
     void flashVisibleAttention();
@@ -182,6 +182,7 @@ private:
 
     QString navigationPostId;
     QString pendingHighlightPostId;
+    bool pendingHighlightFocus = true;
     QString unreadBoundaryPostId_;
     QString unreadNavigationTarget_;
     bool unreadBoundaryEntryPending_ = true;

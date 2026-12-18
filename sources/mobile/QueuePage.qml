@@ -105,13 +105,22 @@ ColumnLayout {
                 color: MobileTheme.divider
             }
             ItemDelegate {
+                id: action
                 anchors.fill: parent
                 visible: !queueRow.queueDivider
                 enabled: visible
                 leftPadding: 16
                 rightPadding: 16
-                // Suppress the default pressed/hover fill while flicking.
-                background: null
+                highlighted: {
+                    const pending = page.controller.pendingQueueEntry
+                    return pending.account === String(queueRow.accountId || "")
+                        && pending.channel === String(queueRow.channelId || "")
+                        && pending.thread === String(queueRow.threadId || "")
+                }
+                // The controller changes highlight only after onClicked.
+                background: Rectangle {
+                    color: action.highlighted ? MobileTheme.sidebarSelected : "transparent"
+                }
                 contentItem: RowLayout {
                     spacing: 12
                     Item {
