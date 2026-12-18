@@ -2061,6 +2061,10 @@ void NavigationUiController::attachThread(ChatArea* area)
         && previousSizes.size() == 2 && previousSizes.at(1) > 0;
     const int channelWidth = previousSizes.value(0);
     const bool resizeWindow = !wasExpanded && channelWidth > 0 && canResizeForThreadPane();
+    // Capture the original screen and window chrome before revealing the dock.
+    // Showing the new pane can change the top-level minimum size and geometry.
+    const int frameWidthLimit = resizeWindow ? threadFrameWidthLimit() : 0;
+    const int chrome = std::max(0, window.width() - contentSplitter->width());
 
     const int releasedTabIndex = releaseThreadFromTabSurface(area);
     if (releasedTabIndex >= 0) {
@@ -2094,22 +2098,35 @@ void NavigationUiController::attachThread(ChatArea* area)
     area->setProperty("threadTabbed", false);
     threadStack->setCurrentWidget(area);
 
-    // Grow before exposing the second pane, then divide the actual space
-    // that the window manager and splitter granted us.
+    // Grow before revealing the dock and suppress intermediate painting.
+    const bool updatesEnabled = window.updatesEnabled();
+    if (!wasExpanded && updatesEnabled)
+        window.setUpdatesEnabled(false);
+    QWidget* preservedPane = resizeWindow ? contentSplitter->widget(0) : nullptr;
+    const int previousMaximum = preservedPane ? preservedPane->maximumWidth() : 0;
+    if (preservedPane)
+        preservedPane->setMaximumWidth(std::min(previousMaximum, channelWidth));
     if (resizeWindow)
-        resizeForThreadPane(true, channelWidth);
+        resizeForThreadPane(true, channelWidth, chrome, frameWidthLimit);
     threadStack->show();
     area->show();
     syncSplitterEdgeGutters();
+    if (!wasExpanded)
+        contentSplitter->refresh();
+    if (preservedPane)
+        preservedPane->setMaximumWidth(previousMaximum);
     if (wasExpanded) {
         contentSplitter->setSizes(previousSizes);
     } else {
         const int available = contentSplitter->contentsRect().width()
             - contentSplitter->handleWidth();
         contentSplitter->setSizes(resizeWindow
-            ? preservedChannelPaneSizes(available, channelWidth, threadStack->minimumWidth())
+            ? preservedChannelPaneSizes(available, channelWidth, threadStack->minimumWidth(),
+                                        comfortableChatPaneWidth())
             : threadPaneSizes(available, comfortableChatPaneWidth()));
     }
+    if (!wasExpanded && updatesEnabled)
+        window.setUpdatesEnabled(true);
     updateThreadButton(area);
     recordArea(area);
 }
@@ -2182,30 +2199,37 @@ bool NavigationUiController::canResizeForThreadPane() const
         && !restoringSession && !applyingViewSession && window.screen();
 }
 
-void NavigationUiController::resizeForThreadPane(bool opening, int channelWidth)
+int NavigationUiController::threadFrameWidthLimit() const
 {
     const auto* screen = window.screen();
     if (!screen)
-        return;
-    const QRect available = screen->availableGeometry();
-    const int frameExtra = std::max(0, window.frameGeometry().width() - window.width());
-    const int maxClient = std::min(window.maximumWidth(), std::max(0, available.width() - frameExtra));
-    const int requested = threadWindowWidth(window.width(), contentSplitter->width(),
-        channelWidth, contentSplitter->handleWidth(), threadStack->minimumWidth(), maxClient, opening);
-    // Do not request a shrink below the top-level layout's minimum; in
-    // particular, don't compute the screen position from an impossible width.
-    const int minimum = std::max(window.minimumWidth(), window.minimumSizeHint().width());
-    const int target = opening ? requested : std::min(window.width(), std::max(requested, minimum));
-    if (target == window.width())
-        return;
+        return 0;
+    const bool positionKnown = !QApplication::platformName().startsWith(QLatin1String("wayland"));
+    return availableThreadFrameWidth(window.frameGeometry().left(),
+                                     screen->availableGeometry(), positionKnown);
+}
 
-    const int left = fittedThreadFrameLeft(window.frameGeometry().left(),
-                                            target + frameExtra, available);
-    // Window positioning is best effort (e.g. Wayland compositors can refuse
-    // a move). The fallback split is based on actual client geometry.
-    if (left != window.frameGeometry().left())
-        window.move(left, window.pos().y());
-    window.resize(target, window.height());
+void NavigationUiController::resizeForThreadPane(bool opening, int channelWidth, int chrome,
+                                                 int frameWidthLimit)
+{
+    if (frameWidthLimit <= 0)
+        return;
+    const int frameExtra = std::max(0, window.frameGeometry().width() - window.width());
+    const int maxClient = std::min(window.maximumWidth(), std::max(0, frameWidthLimit - frameExtra));
+    const int requested = threadWindowWidth(window.width(), window.width() - chrome,
+        channelWidth, contentSplitter->handleWidth(), threadStack->minimumWidth(),
+        comfortableChatPaneWidth(), maxClient, opening);
+    // The visible dock can impose a larger minimum than the original window.
+    // Only exceed the screen limit if the actual widget minimum requires it.
+    const int minimum = std::min(window.maximumWidth(),
+        std::max(window.minimumWidth(), window.minimumSizeHint().width()));
+    const int target = opening ? std::max(requested, minimum)
+        : std::min(window.width(), std::max(requested, minimum));
+
+    // Change only the size. In particular, Wayland compositors own the
+    // global window position; do not attempt to move the window.
+    if (target != window.width())
+        window.resize(target, window.height());
     if (window.layout())
         window.layout()->activate();
     if (window.centralWidget() && window.centralWidget()->layout())
@@ -2223,9 +2247,26 @@ void NavigationUiController::hideThreadPane()
     const auto sizes = contentSplitter ? contentSplitter->sizes() : QList<int>();
     const bool resizeWindow = sizes.value(0) > 0 && sizes.value(1) > 0
         && canResizeForThreadPane();
+    const int frameWidthLimit = resizeWindow ? threadFrameWidthLimit() : 0;
+    const int chrome = resizeWindow ? std::max(0, window.width() - contentSplitter->width()) : 0;
+    const bool updatesEnabled = window.updatesEnabled();
+    if (updatesEnabled)
+        window.setUpdatesEnabled(false);
+    QWidget* preservedPane = resizeWindow ? contentSplitter->widget(0) : nullptr;
+    const int previousMaximum = preservedPane ? preservedPane->maximumWidth() : 0;
+    if (preservedPane)
+        preservedPane->setMaximumWidth(std::min(previousMaximum, sizes.value(0)));
     threadStack->hide();
+    if (contentSplitter)
+        contentSplitter->refresh();
     if (resizeWindow)
-        resizeForThreadPane(false, sizes.value(0));
+        resizeForThreadPane(false, sizes.value(0), chrome, frameWidthLimit);
+    if (preservedPane) {
+        preservedPane->setMaximumWidth(previousMaximum);
+        contentSplitter->refresh();
+    }
+    if (updatesEnabled)
+        window.setUpdatesEnabled(true);
 }
 
 void NavigationUiController::syncSplitterEdgeGutters()
@@ -2251,9 +2292,8 @@ void NavigationUiController::syncSplitterEdgeGutters()
         && threadArea && !threadArea->property("threadDetached").toBool();
 
     if (centralArea) {
-        // Whatever occupies the central surface touches the outer/sidebar edge
-        // on the left and the thread splitter only while a docked pane is open.
-        centralArea->setSplitterEdgeGutters(true, threadDocked);
+        // Keep central content geometry independent of dock visibility.
+        centralArea->setSplitterEdgeGutters(true, false);
     }
     if (threadArea && threadDocked) {
         threadArea->setSplitterEdgeGutters(true, false);
