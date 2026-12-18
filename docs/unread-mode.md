@@ -39,10 +39,11 @@ The projection is a union with **three priority groups**, top to bottom:
 3. **Read Following** — already-read followed threads and other read items
    still owned by Following, after every unread item.
 
-Within a group, sorting is descending by activity timestamp. Following
-unread uses `attentionSince` when available, otherwise `lastReplyAt`;
-read Following uses `lastReplyAt`; channel-only and muted entries use
-`ConversationsManager::channelActivityTime()`. Equal timestamps break ties by the
+Within a group, sorting is descending by activity timestamp. Unread thread
+rows use `attentionSince` when available, otherwise `lastReplyAt`; read thread
+rows use `lastReplyAt`. All conversation rows use
+`ConversationsManager::channelLastMessageTime()` (including Following and muted
+channels), independent of channel views or when a conversation became unread. Equal timestamps break ties by the
 stable semantic key, and unknown timestamps sort last within their group.
 
 Stable identity is `c:<channelId>` for conversations and `t:<threadId>`
@@ -57,6 +58,13 @@ Neither tab computes its own unread state.
 The Unread tab label counts the unread entries in this deduplicated projection,
 across the visible accounts and enabled source filters, before the temporary
 text filter. Read Following and retained read rows are excluded; zero is omitted.
+Activity's text filter operates on the already-projected queue, including the
+ordinary bounded recent DM/GM catalog. It neither expands the complete cached
+conversation directory nor emits catalog updates. The Channels tab alone runs
+the directory search (including older cached DMs/GM); a shared sidebar text
+field applies that search when Channels becomes visible. A text-only Activity
+filter does not reconcile either model, and a row reorder rechecks only moved
+rows against the flat filter.
 A selected Following conversation may remain momentarily after being read
 for click stability, but it belongs to the **read** group, never to the
 unread Following or Channels groups. A read Channels/Muted-only row cannot
