@@ -49,7 +49,16 @@ QVariant MLOptions::value(const QString& name,
         ensureOptionType(name, existing, requestedType);
         return existing->value();
     }
-    return settings.value(name, defaultValue);
+    auto stored = settings.value(name, defaultValue);
+    if (stored.userType() != requestedType && defaultValue.isValid()) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        if (!stored.convert(defaultValue.metaType()))
+#else
+        if (!stored.convert(requestedType))
+#endif
+            return defaultValue;
+    }
+    return stored;
 }
 
 void MLOptions::setValue(const QString& name, const QVariant& value)
