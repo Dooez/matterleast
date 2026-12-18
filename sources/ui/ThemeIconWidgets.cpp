@@ -18,6 +18,7 @@
 #include <QLayoutItem>
 #include <QPainter>
 #include <QPalette>
+#include <QPen>
 #include <QSizePolicy>
 #include <QVector>
 #include <QWidget>
@@ -262,7 +263,7 @@ void ThemeIconButton::syncBusyAnimation()
 void ThemeIconButton::invalidateRenderedIcon()
 {
     _renderedTint.clear();
-    _renderedResource.clear();
+    _renderedGlyphKey.clear();
     _renderedSize = {};
     _renderedPixmap = {};
     _renderedDprMilli = 0;
@@ -333,26 +334,48 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
 
     const QPalette::ColorGroup group = isEnabled() || toolbarAction
         ? QPalette::Active : QPalette::Disabled;
-    QColor color = isChecked() && isEnabled()
-        ? currentPalette.color(QPalette::Highlight)
-        : currentPalette.color(group, QPalette::ButtonText);
+    const bool checkedToolbarAction = toolbarAction && isChecked();
+    QColor color = currentPalette.color(group, QPalette::ButtonText);
+    if (checkedToolbarAction) {
+        color = currentPalette.color(QPalette::HighlightedText);
+    } else if (isChecked() && isEnabled()) {
+        color = currentPalette.color(QPalette::Highlight);
+    }
     if (toolbarAction) {
-        // A toolbar action must look enabled even without mouse hover.
-        // Use the same foreground for both states, attenuating only disabled.
+        // Checked toolbar toggles use a persistent, contrasting selection
+        // background. Mouse focus must not look like another checked toggle.
         color.setAlphaF(isEnabled() ? 1.0 : 0.35);
-        if (isEnabled() && (underMouse() || isDown() || hasFocus())) {
-            QColor hover = currentPalette.color(QPalette::Highlight);
-            hover.setAlphaF(isDown() ? 0.26 : 0.14);
+        if (checkedToolbarAction || (isEnabled() && (underMouse() || isDown()))) {
+            QColor background = currentPalette.color(QPalette::Highlight);
+            background.setAlphaF(checkedToolbarAction
+                ? (isEnabled() ? 1.0 : 0.35)
+                : (isDown() ? 0.26 : 0.14));
             painter.setPen(Qt::NoPen);
-            painter.setBrush(hover);
+            painter.setBrush(background);
             painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 4, 4);
+        }
+        if (isEnabled() && hasFocus()
+            && window()->testAttribute(Qt::WA_KeyboardFocusChange)) {
+            // Keep keyboard navigation visible without filling the background
+            // of the last mouse-clicked action.
+            QPen focusPen(currentPalette.color(checkedToolbarAction
+                ? QPalette::HighlightedText : QPalette::Highlight));
+            focusPen.setStyle(Qt::DotLine);
+            painter.setPen(focusPen);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 3, 3);
         }
     } else if (!underMouse() && !isChecked()) {
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
 
     const QString resource = symbolicResource();
-    if (!resource.isEmpty()) {
+    // Some toolbar glyphs are already supplied as symbolic QIcons by the
+    // channel list or the platform style. Tint those masks exactly like SVGs.
+    const QIcon suppliedIcon = toolbarAction && resource.isEmpty() ? icon() : QIcon();
+    if (!resource.isEmpty() || !suppliedIcon.isNull()) {
+        const QString glyphKey = suppliedIcon.isNull()
+            ? resource : QString::number(suppliedIcon.cacheKey());
         const bool formattingIcon = isFormattingToolbarIcon(objectName());
         const QSize targetSize = formattingIcon
             ? QSize(formattingToolbarOpticalExtent(*this),
@@ -362,10 +385,20 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         const int currentDprMilli = qRound(currentDpr * 1000.0);
         const QString desiredTint = tintKey(color);
         if (_renderedTint != desiredTint
-            || _renderedResource != resource
+            || _renderedGlyphKey != glyphKey
             || _renderedSize != targetSize
             || _renderedDprMilli != currentDprMilli) {
-            if (formattingIcon || toolbarAction) {
+            if (!suppliedIcon.isNull()) {
+                const QSize deviceSize = targetSize * currentDpr;
+                _renderedPixmap = suppliedIcon.pixmap(deviceSize);
+                if (!_renderedPixmap.isNull()) {
+                    if (_renderedPixmap.size() != deviceSize)
+                        _renderedPixmap = _renderedPixmap.scaled(
+                            deviceSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    _renderedPixmap.setDevicePixelRatio(currentDpr);
+                    tintPixmap(_renderedPixmap, color);
+                }
+            } else if (formattingIcon || toolbarAction) {
                 _renderedPixmap = SvgRasterCache::instance().raster(
                     resource, targetSize, currentDpr);
                 tintPixmap(_renderedPixmap, color);
@@ -374,7 +407,7 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
                     IconUtils::tintedSymbolicIcon(resource, color).pixmap(targetSize);
             }
             _renderedTint = desiredTint;
-            _renderedResource = resource;
+            _renderedGlyphKey = glyphKey;
             _renderedSize = targetSize;
             _renderedDprMilli = currentDprMilli;
         }

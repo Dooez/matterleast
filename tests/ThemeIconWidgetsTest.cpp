@@ -475,6 +475,97 @@ private slots:
         }
     }
 
+    void activityFilterIconsTrackCheckedStateAndPalette_data()
+    {
+        QTest::addColumn<QIcon>("icon");
+        QTest::newRow("following") << ChannelIcons::thread();
+        QTest::newRow("channels") << ChannelIcons::conversation(BackendChannel::publicChannel);
+        QTest::newRow("muted") << IconUtils::mutedIcon(*qApp->style());
+    }
+
+    void activityFilterIconsTrackCheckedStateAndPalette()
+    {
+        QFETCH(QIcon, icon);
+        QVERIFY(!icon.pixmap(20, 20).isNull());
+
+        ThemeIconButton button;
+        button.setFixedSize(28, 28);
+        button.setIconSize(QSize(20, 20));
+        button.setIcon(icon);
+        button.setProperty(ThemeIconToolbarProperty, true);
+        button.setCheckable(true);
+        for (const bool dark : {true, false}) {
+            const QColor fg = dark ? Qt::white : Qt::black;
+            const QColor bg = dark ? Qt::black : Qt::white;
+            const QColor accent(255, 0, 0);
+            const QColor selectedText(0, 255, 0);
+            QPalette p = button.palette();
+            p.setColor(QPalette::Window, bg);
+            p.setColor(QPalette::Button, bg);
+            p.setColor(QPalette::ButtonText, fg);
+            p.setColor(QPalette::Highlight, accent);
+            p.setColor(QPalette::HighlightedText, selectedText);
+            button.setPalette(p);
+            button.setChecked(false);
+            const auto unchecked = renderButton(button);
+            button.setChecked(true);
+            const auto checked = renderButton(button);
+            button.setEnabled(false);
+            const auto disabled = renderButton(button);
+            button.setEnabled(true);
+
+            // The edge is outside the 20x20 glyph and inside the checked
+            // background. Only a checked, enabled action gets the solid fill.
+            const QPoint edge(2, button.height() / 2);
+            QCOMPARE(checked.pixelColor(edge), accent);
+            QVERIFY(unchecked.pixelColor(edge) != accent);
+            QVERIFY(disabled.pixelColor(edge) != accent);
+
+            // The selection background is red; the existing symbolic glyph
+            // must be painted with HighlightedText (green), not ButtonText.
+            // Detect ink without requiring platform-specific pixel coverage.
+            bool hasSelectedGlyph = false;
+            for (int y = 4; y < checked.height() - 4; ++y) {
+                for (int x = 4; x < checked.width() - 4; ++x) {
+                    const QColor pixel = checked.pixelColor(x, y);
+                    if (pixel.green() > pixel.blue() + 20)
+                        hasSelectedGlyph = true;
+                }
+            }
+            QVERIFY2(hasSelectedGlyph, "Checked icon must use HighlightedText on the selected background");
+        }
+    }
+
+    void toolbarMouseFocusDoesNotFillUncheckedButton()
+    {
+        QWidget host;
+        ThemeIconButton button(&host);
+        button.setFixedSize(28, 28);
+        button.setIconSize(QSize(20, 20));
+        button.setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/mark-all-read"));
+        button.setProperty(ThemeIconToolbarProperty, true);
+        button.setCheckable(true);
+        QPalette palette = button.palette();
+        const QColor accent(255, 0, 0);
+        palette.setColor(QPalette::Highlight, accent);
+        button.setPalette(palette);
+        host.resize(100, 80);
+        host.show();
+        QApplication::setActiveWindow(&host);
+        button.setFocus(Qt::MouseFocusReason);
+        QCoreApplication::processEvents();
+        QVERIFY(button.hasFocus());
+        host.setAttribute(Qt::WA_KeyboardFocusChange, false);
+        // The pointer has left the button, but focus can remain after a click.
+        button.setAttribute(Qt::WA_UnderMouse, false);
+        const auto focused = renderButton(button);
+        button.clearFocus();
+        const auto resting = renderButton(button);
+        QCOMPARE(focused.pixelColor(2, 14), resting.pixelColor(2, 14));
+        button.setChecked(true);
+        QCOMPARE(renderButton(button).pixelColor(2, 14), accent);
+    }
+
     void svgRasterCacheUsesFinalDeviceResolution()
     {
         const QSize logicalSize(20, 20);

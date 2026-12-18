@@ -20,14 +20,15 @@ inline constexpr char ComposerBusyTextProperty[] = "_mmqt_composer_busy_text";
 inline constexpr char ComposerMessageLoadingProperty[] = "_mmqt_composer_message_loading";
 inline constexpr char ThemeIconResourceProperty[] = "_mmqt_theme_icon_resource";
 inline constexpr char ThemeIconBusyProperty[] = "_mmqt_theme_icon_busy";
-// Opt in to compact toolbar chrome and unattenuated enabled foreground.
+// Opt in to compact toolbar chrome, persistent checked fill and normal enabled foreground.
 inline constexpr char ThemeIconToolbarProperty[] = "_mmqt_theme_icon_toolbar";
 
 /**
  * Borderless palette-aware action button.
  *
  * A symbolic resource supplied through ThemeIconResourceProperty is tinted from
- * the current application palette every time the theme changes. Setting
+ * the current application palette every time the theme changes. Compact toolbar
+ * buttons may also reuse a symbolic QIcon supplied via setIcon(). Setting
  * ThemeIconBusyProperty replaces the icon in-place with the shared compact
  * spinner. Composer buttons retain their historical object-name behavior, so
  * callers can opt into the generic properties without changing existing UI
@@ -49,7 +50,7 @@ private:
     void invalidateRenderedIcon();
 
     QString _renderedTint;
-    QString _renderedResource;
+    QString _renderedGlyphKey;
     QSize _renderedSize;
     QPixmap _renderedPixmap;
     int _renderedDprMilli = 0;
