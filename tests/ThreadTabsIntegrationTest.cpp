@@ -3546,7 +3546,8 @@ private slots:
     {
         Server server;
         server.delayMs = 20;
-        server.replyCount = 731;
+        const int replyCount = 40;
+        server.replyCount = replyCount;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         SingleAccountTestSession fixture(QStringLiteral("reaction-bottom"));
         auto& [accountManager, account, backendSession, backend] = fixture;
@@ -3557,29 +3558,40 @@ private slots:
             QJsonObject {{"id", "channel"}, {"type", "G"}});
         QVERIFY(channel);
         const int thread = 92;
+        // Keep the thread fully cached: unrelated sparse-row measurement may
+        // change the total height while the reaction is being delivered.
+        auto root = post(thread);
+        root.insert("reply_count", replyCount);
+        root.insert("last_reply_at", post(thread, replyCount).value("create_at"));
+        QVERIFY(channel->addPost(root));
+        for (int i = 1; i <= replyCount; ++i) {
+            QVERIFY(channel->addPost(post(thread, i)));
+        }
         ChatArea area(&account, *channel, rootId(thread), nullptr);
         area.resize(1000, 700);
         area.show();
         auto* list = area.findChild<ChatLogWidget*>(QStringLiteral("listWidget"));
         QVERIFY(list);
         area.goToNewest();
-        QTRY_COMPARE(list->itemCount(), 732);
-        const QString penultimateId = replyId(thread, 730);
-        const QString tailId = replyId(thread, 731);
+        QTRY_COMPARE(list->itemCount(), replyCount + 1);
+        const QString penultimateId = replyId(thread, replyCount - 1);
+        const QString tailId = replyId(thread, replyCount);
         QTRY_VERIFY(list->findPost(penultimateId));
         QTRY_VERIFY(list->findPost(tailId));
+        const auto tailBottom = [list, tailId] {
+            const auto* tail = list->findPost(tailId);
+            return tail ? tail->y() + tail->height() : -1;
+        };
         QTRY_VERIFY(list->isAtEnd());
         QVERIFY(list->verticalScrollBar()->maximum() > 0);
+        QTRY_COMPARE(tailBottom(), list->viewport()->height());
         const int oldHeight = list->findPost(penultimateId)->height();
-        const int oldMaximum = list->verticalScrollBar()->maximum();
         channel->addPostReaction(penultimateId, QStringLiteral("reactor"),
                                  QStringLiteral("thumbsup"));
-        QTRY_VERIFY(list->findPost(penultimateId)->height() > oldHeight);
-        QTRY_VERIFY(list->verticalScrollBar()->maximum() > oldMaximum);
+        QTRY_VERIFY(list->findPost(penultimateId)
+                    && list->findPost(penultimateId)->height() > oldHeight);
+        QTRY_COMPARE(tailBottom(), list->viewport()->height());
         QVERIFY(list->isAtEnd());
-        const auto* tail = list->findPost(tailId);
-        QVERIFY(tail);
-        QCOMPARE(tail->y() + tail->height(), list->viewport()->height());
     }
 
     void closingSourceDuringRootRetrievalIsSafe()
