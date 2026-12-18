@@ -60,6 +60,27 @@ private slots:
         systemFont = QApplication::font();
     }
 
+    void storedOptionsUseRequestedTypeBeforeAndAfterBinding()
+    {
+        auto* options = MLOptions::instance();
+        const QString key = QStringLiteral("test/storedFontSize");
+        // INI storage can return a numeric setting as a string after restart.
+        options->setValue(key, QStringLiteral("17"));
+        const QVariant stored = options->value(key, QVariant(12));
+        QCOMPARE(stored.userType(), qMetaTypeId<int>());
+        QCOMPARE(stored.toInt(), 17);
+        auto* bound = options->optionObject<int>(key, 12);
+        QCOMPARE(bound->value().userType(), qMetaTypeId<int>());
+        QCOMPARE(bound->value().toInt(), 17);
+        bound->setValue(19);
+        QCOMPARE(options->value<int>(key, 12), 19);
+
+        const QString invalid = QStringLiteral("test/invalidFontSize");
+        options->setValue(invalid, QStringLiteral("invalid"));
+        QCOMPARE(options->value<int>(invalid, 12), 12);
+        QCOMPARE(options->optionObject<int>(invalid, 12)->value().toInt(), 12);
+    }
+
     void applicationSettingsPageOrderAndAppearanceTabs()
     {
         const QStringList expected{QStringLiteral("appearance"), QStringLiteral("notifications"),

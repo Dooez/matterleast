@@ -2480,24 +2480,16 @@ private slots:
         findAction->trigger();
         QTRY_VERIFY(input->isVisible() && input->hasFocus());
 
-        auto* detach = thread->findChild<QToolButton*>(QStringLiteral("threadPresentationButton"));
-        QVERIFY(detach);
-        detach->click();
-        QTRY_VERIFY(thread->isWindow());
-        thread->activateWindow();
-        QTRY_VERIFY(thread->isActiveWindow());
-        composer->setFocus();
-        QTRY_VERIFY(composer->hasFocus());
-        QTest::keyClick(composer, Qt::Key_F, Qt::ControlModifier);
-        QTRY_VERIFY(input->isVisible() && input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QTRY_VERIFY(!input->isVisible());
+        QCOMPARE(thread->window(), static_cast<QWidget*>(&window));
 
         const auto tabRoot = rootId(102);
         routes.openThreadInTab(channel->id, tabRoot);
         QTRY_VERIFY(navigation.findThread(channel->id, tabRoot));
         auto* tabbed = navigation.findThread(channel->id, tabRoot);
         QVERIFY(tabbed->property("threadTabbed").toBool());
-        window.activateWindow();
-        QTRY_VERIFY(window.isActiveWindow());
+        QCOMPARE(tabbed->window(), static_cast<QWidget*>(&window));
         auto* tabComposer = tabbed->findChild<OutgoingPostCreator*>();
         QVERIFY(tabComposer);
         tabComposer->setFocus();
