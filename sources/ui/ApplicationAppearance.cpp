@@ -29,10 +29,10 @@ public:
                                 APPEARANCE_SYSTEM_DARK_SCHEME}) {
             auto* option = options->optionObject<QString>(
                 key, QString::fromLatin1(APPEARANCE_SCHEME_DEFAULT));
-            connect(option, &MLOptionObject::changed, this, [this] { apply(); });
+            connect(option, &MLOptionObject::changed, this, [this] { scheduleApply(); });
         }
         auto* custom = options->optionObject<QString>(APPEARANCE_CUSTOM_SCHEMES);
-        connect(custom, &MLOptionObject::changed, this, [this] { apply(); });
+        connect(custom, &MLOptionObject::changed, this, [this] { scheduleApply(); });
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         // The signal precedes Qt's native palette update. Apply after it.
         connect(app.styleHints(), &QStyleHints::colorSchemeChanged, this,
