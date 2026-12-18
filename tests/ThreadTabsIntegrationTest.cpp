@@ -2502,7 +2502,13 @@ private slots:
         QVERIFY(tabComposer);
         tabComposer->setFocus();
         QTRY_VERIFY(tabComposer->hasFocus());
+        qInfo() << "THREAD_FIND before shortcut" << QApplication::activeWindow()
+                << QApplication::focusWidget() << tabbed->window()
+                << tabComposer->hasFocus() << window.isActiveWindow();
         QTest::keyClick(tabComposer, Qt::Key_F, Qt::ControlModifier);
+        qInfo() << "THREAD_FIND after shortcut" << QApplication::activeWindow()
+                << QApplication::focusWidget()
+                << tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput"));
         QTRY_VERIFY(tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput")));
         QVERIFY(tabbed->findChild<QLineEdit*>(QStringLiteral("threadFindInput"))->hasFocus());
     }
