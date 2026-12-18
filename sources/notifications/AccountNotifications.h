@@ -32,6 +32,11 @@ public:
     // server's mention metadata still decides notification admission.
     using PersonalMentionDetector = std::function<bool(const QString&, const QString&)>;
     void setPersonalMentionDetector(PersonalMentionDetector detector);
+    // Enable desktop delivery options and supply account-qualified semantic
+    // tab state. Android keeps legacy eligibility until its sound delivery
+    // can honor these options; standalone thread tabs need not be pinned.
+    using OpenThreadTabDetector = std::function<bool(const Account&, const QString&, const QString&)>;
+    void enableDesktopMessageDelivery(OpenThreadTabDetector detector);
     void watch(Account& owner);
     void unwatch(const Backend* source);
     void answerIncomingCall(const NotificationTarget& target, bool accept);
@@ -54,6 +59,7 @@ private:
     PluginManager& plugins_;
     Visibility visible_;
     PersonalMentionDetector personalMention_;
+    OpenThreadTabDetector openThreadTab_;
     struct Subscription {
         QPointer<Account> owner;
         QPointer<Backend> source;

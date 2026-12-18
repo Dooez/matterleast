@@ -6,14 +6,12 @@
 #include "NotificationManager.h"
 
 #include "TaskbarAttentionPolicy.h"
-#ifdef MATTERMOST_QT_FREEDESKTOP_NOTIFICATIONS
 #include "SoundThemeAudio.h"
-#include "SoundThemeFiles.h"
-#endif
 
 #include <algorithm>
 
 #include <QApplication>
+#include <QLoggingCategory>
 #include <QStringList>
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -30,6 +28,8 @@
 namespace Mattermost {
 
 namespace {
+
+Q_LOGGING_CATEGORY(notificationDeliveryLog, "mattermost.notifications")
 
 constexpr int IncomingCallDurationMs = 30000;
 
@@ -164,11 +164,24 @@ NotificationManager::~NotificationManager()
 #endif
 }
 
+bool NotificationManager::supportsMessageSoundControl() const
+{
+    return soundPreviewAvailable();
+}
+
 void NotificationManager::show(const QString& title, const QString& body,
                                const NotificationTarget& target)
 {
+    const bool localSound = target.callId.isEmpty() && target.soundAllowed && soundPreviewAvailable()
+        && persistedSound(target.soundEvent).kind == SoundChoice::File;
+    qCDebug(notificationDeliveryLog) << "NOTIFICATION_DELIVERY"
+        << "soundAllowed=" << target.soundAllowed << "localSound=" << localSound;
+    if (localSound) {
+        playLocalSound(target.soundEvent);
+    }
 #ifdef MATTERMOST_QT_FREEDESKTOP_NOTIFICATIONS
     if (freedesktopActionsSupported && showFreedesktop(title, body, target)) {
+        qCDebug(notificationDeliveryLog) << "NOTIFICATION_POPUP" << "freedesktop";
         return;
     }
 #endif
@@ -180,10 +193,13 @@ void NotificationManager::show(const QString& title, const QString& body,
     // Keep the click routing state testable, but never call the native popup
     // API if the platform has no system tray implementation.
     if (QSystemTrayIcon::isSystemTrayAvailable()) {
+        qCDebug(notificationDeliveryLog) << "NOTIFICATION_POPUP" << "tray";
         trayIcon.showMessage(title, body, QSystemTrayIcon::Information,
                              target.callId.isEmpty()
                                  ? notificationDisplayDurationMs(title, body)
                                  : IncomingCallDurationMs);
+    } else {
+        qCDebug(notificationDeliveryLog) << "NOTIFICATION_POPUP" << "no-tray";
     }
 }
 
@@ -290,18 +306,14 @@ bool NotificationManager::showFreedesktop(const QString& title, const QString& b
         hints.insert(QStringLiteral("suppress-sound"), true);
     } else {
         const auto choice = persistedSound(target.soundEvent, target.soundAllowed);
-        if (choice.kind == SoundChoice::Silent) {
+        if (choice.kind == SoundChoice::Silent
+            || (choice.kind == SoundChoice::File && soundPreviewAvailable())) {
             hints.insert(QStringLiteral("suppress-sound"), true);
         } else if (freedesktopSoundSupported && target.soundEvent != SoundEvent::Native) {
-            if (choice.kind == SoundChoice::System) {
+            if (choice.kind == SoundChoice::System)
                 hints.insert(QStringLiteral("sound-name"), QStringLiteral("message-new-instant"));
-            } else {
-                const auto file = soundFileForChoice(choice);
-                if (file.isEmpty())
-                    hints.insert(QStringLiteral("suppress-sound"), true);
-                else
-                    hints.insert(QStringLiteral("sound-file"), file);
-            }
+            else
+                hints.insert(QStringLiteral("suppress-sound"), true);
         }
     }
     const QList<QVariant> arguments {
