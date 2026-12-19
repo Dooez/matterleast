@@ -278,7 +278,8 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
         // Selection is in the original bubble. Drag a real touch point from
         // the leading grip and ensure the menu and whole-post gestures stay idle.
         row->setProperty("selectingText", true);
-        QCoreApplication::processEvents();
+        // Wait for the Column to polish after swapping the body renderer.
+        QTest::qWait(50);
         auto* edit = row->findChild<QQuickItem*>(QStringLiteral("messageSelectionText"));
         auto* startGrip = row->findChild<QQuickItem*>(QStringLiteral("messageSelectionStart"));
         auto* endGrip = row->findChild<QQuickItem*>(QStringLiteral("messageSelectionEnd"));
@@ -288,6 +289,9 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
             qWarning("Inline selection did not select the bubble text");
             return 1;
         }
+        auto* startDrag = row->findChild<QObject*>(QStringLiteral("startGripDrag"));
+        if (!startDrag) return 1;
+        QSignalSpy gripChanges(startDrag, SIGNAL(activeChanged()));
         const auto start = startGrip->mapToScene(QPointF(20, 20)).toPoint();
         auto drag = QTest::touchEvent(&selectionWindow, QTest::createTouchDevice(), false);
         drag.press(0, start).commit();
@@ -296,13 +300,18 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
         QTest::qWait(20);
         drag.move(0, start + QPoint(55, 0)).commit();
         QTest::qWait(20);
+        const auto gripPosition = startGrip->mapToScene(QPointF(20, 20));
+        const auto rangeDuringDrag = edit->property("selectedText");
         drag.release(0, start + QPoint(55, 0)).commit();
         QTest::qWait(20);
         if (edit->property("selectionStart").toInt() <= 0
             || edit->property("selectedText").toString().isEmpty()
             || fixture->property("menus").toInt() != 1 || fixture->property("selections").toInt() != 2) {
             qWarning() << "Inline selection grip did not adjust the range" << start
-                       << edit->property("selectedText");
+                       << gripChanges.count() << gripPosition << rangeDuringDrag
+                       << edit->property("selectedText") << edit->size()
+                       << startDrag->property("origin") << startGrip->property("caret")
+                       << fixture->property("menus") << fixture->property("selections");
             return 1;
         }
         const int from = edit->property("selectionStart").toInt();
