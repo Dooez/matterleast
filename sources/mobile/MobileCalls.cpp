@@ -276,6 +276,7 @@ QHash<int, QByteArray> MobileCalls::roleNames() const
             {TileIndex, "tileIndex"}};
 }
 
+bool MobileCalls::available() const { return manager_.callsAvailable(); }
 bool MobileCalls::active() const { return snapshot_.state != CallsState::Idle; }
 bool MobileCalls::connected() const { return snapshot_.state == CallsState::Connected; }
 bool MobileCalls::finished() const { return snapshot_.state == CallsState::Failed; }

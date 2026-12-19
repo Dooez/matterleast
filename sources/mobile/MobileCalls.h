@@ -18,6 +18,7 @@ class AccountNotifications;
 class MobileCalls final : public QAbstractListModel
 {
     Q_OBJECT
+    Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(bool incoming READ incoming NOTIFY changed)
     Q_PROPERTY(bool active READ active NOTIFY changed)
     Q_PROPERTY(bool pending READ pending NOTIFY changed)
@@ -52,6 +53,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     int count() const { return rows_.size(); }
     QString featuredSessionId() const { return featuredSessionId_; }
+    bool available() const;
     bool active() const;
     bool pending() const { return pending_; }
     bool connected() const;

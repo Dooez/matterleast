@@ -1034,6 +1034,17 @@ QUrl MobileController::accountAvatarSource(const QString& account, const QString
         + user->id + QLatin1Char('/') + user->avatar.contentDigest());
 }
 
+bool MobileController::callsSupported() const
+{
+    return _account && _account->backend() && _account->backend()->callsSupported();
+}
+
+void MobileController::checkCallsSupport()
+{
+    if (canSend())
+        _account->backend()->checkCallsSupport();
+}
+
 bool MobileController::canSend() const
 {
     return _channel && _account && _account->backend()
@@ -4484,6 +4495,7 @@ void MobileController::bindServerUi()
     clearPostActions();
     disconnect(_serverDialogConnection);
     disconnect(_ktalkAvailabilityConnection);
+    disconnect(_callsSupportConnection);
     disconnect(_scheduledAvailabilityConnection);
     disconnect(_scheduledSummaryConnection);
     disconnect(_receiptRecoveryConnection);
@@ -4497,6 +4509,10 @@ void MobileController::bindServerUi()
     if (_serverUiSession)
         ServerUiService::instance(*_serverUiSession).unregisterEphemeralPostHandler(this);
     _serverUiSession = session;
+    if (session)
+        _callsSupportConnection = connect(session, &Backend::callsSupportChanged,
+                                          this, &MobileController::callsSupportedChanged);
+    emit callsSupportedChanged();
     _channelTimeline.bindReadReceipts(session ? &session->readReceipts() : nullptr);
     _threadTimeline.bindReadReceipts(session ? &session->readReceipts() : nullptr);
     if (session) {

@@ -85,7 +85,12 @@ ApplicationWindow {
     readonly property bool chatVisible: catalogReady && !loginVisible
                                         && controller.channelId.length > 0
     readonly property bool postSelectionMode: chatVisible && controller.selectedPostIds.length > 0
-    onPostSelectionModeChanged: if (postSelectionMode) Qt.inputMethod.hide()
+    readonly property bool textSelectionMode: chatVisible && !!postActions.selectionTarget
+    onPostSelectionModeChanged: if (postSelectionMode) {
+        postActions.selectionTarget = null
+        Qt.inputMethod.hide()
+    }
+    onTextSelectionModeChanged: if (textSelectionMode) Qt.inputMethod.hide()
     readonly property bool collectionVisible: catalogReady && !loginVisible && !chatVisible
                                               && controller.collection.mode > 0
     onCollectionVisibleChanged: if (!collectionVisible && controller)
@@ -227,6 +232,10 @@ ApplicationWindow {
         }
         if (MobileBackNavigation.dismissTop())
             return true
+        if (textSelectionMode) {
+            postActions.selectionTarget = null
+            return true
+        }
         if (detailPageVisible) {
             const detail = navigationStack.currentItem
             if (detail && typeof detail.requestBack === "function") detail.requestBack()
@@ -903,10 +912,12 @@ ApplicationWindow {
         Connections {
             target: window.controller
             function onChannelChanged() {
+                if (!postActions.sameConversation()) postActions.selectionTarget = null
                 if (postActions.opened && !postActions.sameConversation())
                     postActions.close()
             }
             function onAccountChanged() {
+                if (!postActions.sameConversation()) postActions.selectionTarget = null
                 if (postActions.opened && (!postActions.sameConversation()
                     || (postActions.details.online && !window.controller.canSend)))
                     postActions.close()
@@ -960,7 +971,7 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 48
                         height: 48
-                        visible: window.backAvailable() && !window.postSelectionMode
+                        visible: window.backAvailable() && !window.postSelectionMode && !window.textSelectionMode
                         enabled: !window.controller.busy
                         icon.source: Qt.resolvedUrl(window.channelSearchActive ? "icons/close.svg" : "icons/back.svg")
                         icon.width: 24
@@ -976,7 +987,7 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 48
                         height: 48
-                        visible: !window.postSelectionMode && (window.chatVisible || (window.channelActionsVisible && !window.channelSearchActive))
+                        visible: !window.postSelectionMode && !window.textSelectionMode && (window.chatVisible || (window.channelActionsVisible && !window.channelSearchActive))
                         icon.source: "qrc:/sidebar-icons/burger_icon.svg"
                         icon.width: 24
                         icon.height: 24
@@ -1110,10 +1121,14 @@ ApplicationWindow {
                             }
                             onClosed: Qt.callLater(openPendingDetails)
                             readonly property bool thread: !!window.controller.rootId.length
-                            readonly property bool currentCall: !!window.mobileCalls && window.mobileCalls.active
+                            readonly property bool currentCall: !!window.mobileCalls && window.mobileCalls.active && !window.mobileCalls.finished
                                 && window.mobileCalls.accountId === window.controller.accountId
                                 && window.mobileCalls.channelId === window.controller.channelId
-                            onAboutToShow: state = window.controller.conversationMenuState()
+                            onAboutToShow: {
+                                state = window.controller.conversationMenuState()
+                                if (!thread && (state.direct || state.group) && window.mobileCalls && window.mobileCalls.available)
+                                    window.controller.checkCallsSupport()
+                            }
                             Connections {
                                 target: window.controller
                                 function onChannelChanged() { conversationMenu.state = window.controller.conversationMenuState() }
@@ -1203,9 +1218,11 @@ ApplicationWindow {
                             HeaderActionItem {
                                 objectName: "mobileCallAction"
                                 visible: !!window.mobileCalls && !conversationMenu.thread
-                                    && (conversationMenu.currentCall || !!conversationMenu.state.direct || !!conversationMenu.state.group)
+                                    && (conversationMenu.currentCall || (window.mobileCalls.available
+                                        && window.controller.callsSupported && window.controller.canSend
+                                        && (conversationMenu.state.direct || conversationMenu.state.group)))
                                 icon.source: "qrc:/sidebar-icons/call-start.svg"
-                                text: conversationMenu.currentCall ? qsTr("Return to call") : qsTr("Join or start audio call")
+                                text: conversationMenu.currentCall ? qsTr("Return to call") : qsTr("Start audio call")
                                 enabled: !!window.mobileCalls && (conversationMenu.currentCall
                                     || (!window.mobileCalls.active && !window.mobileCalls.pending && !window.mobileCalls.incoming
                                         && !window.controller.voiceBusy && window.controller.canSend))
@@ -1382,6 +1399,51 @@ ApplicationWindow {
                         }
                     }
                     RowLayout {
+                        objectName: "messageTextToolbar"
+                        anchors.fill: parent
+                        visible: window.textSelectionMode
+                        spacing: 2
+                        ToolButton {
+                            Layout.preferredWidth: 48
+                            Layout.preferredHeight: 48
+                            icon.source: Qt.resolvedUrl("icons/close.svg")
+                            icon.color: MobileTheme.headerText
+                            Accessible.name: qsTr("Cancel selection")
+                            onClicked: postActions.selectionTarget = null
+                        }
+                        ToolButton {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 48
+                            text: qsTr("Select all")
+                            palette.buttonText: MobileTheme.headerText
+                            onClicked: if (postActions.selectionEditor) postActions.selectionEditor.selectAll()
+                        }
+                        ToolButton {
+                            objectName: "copyMessageSelectionButton"
+                            Layout.preferredWidth: 48
+                            Layout.preferredHeight: 48
+                            enabled: !!postActions.selectionEditor && postActions.selectionEditor.selectedText.length > 0
+                            icon.source: "qrc:/sidebar-icons/copy.svg"
+                            icon.color: MobileTheme.headerText
+                            Accessible.name: qsTr("Copy")
+                            onClicked: {
+                                postActions.selectionEditor.copy()
+                                postActions.selectionTarget = null
+                            }
+                        }
+                        ToolButton {
+                            objectName: "quoteMessageSelectionButton"
+                            Layout.preferredWidth: 48
+                            Layout.preferredHeight: 48
+                            visible: postActions.details.quote === true
+                            enabled: !!postActions.selectionEditor && postActions.selectionEditor.selectedText.trim().length > 0
+                            icon.source: Qt.resolvedUrl("icons/reply.svg")
+                            icon.color: MobileTheme.headerText
+                            Accessible.name: qsTr("Quote")
+                            onClicked: postActions.acceptQuoteSelection()
+                        }
+                    }
+                    RowLayout {
                         objectName: "postSelectionToolbar"
                         anchors.fill: parent
                         visible: window.postSelectionMode
@@ -1431,7 +1493,7 @@ ApplicationWindow {
                     Item {
                         id: navigationTitle
                         objectName: "mobileNavigationTitle"
-                        visible: !window.channelSearchActive && !window.postSelectionMode
+                        visible: !window.channelSearchActive && !window.postSelectionMode && !window.textSelectionMode
                         anchors.centerIn: parent
                         width: Math.max(0, parent.width - 2 * (Math.max(backButton.visible ? backButton.width : 0,
                                 (conversationMenuButton.visible ? conversationMenuButton.width : 0)
@@ -3021,7 +3083,7 @@ ApplicationWindow {
                             poll: rowData.poll || ({})
                             ktalk: rowData.ktalk || ({})
                             onKtalkMeetingRequested: function(link) { window.controller.openKTalkMeeting(link) }
-                            callAction: window.mobileCalls && rowData.call && rowData.call.ended !== undefined
+                            callAction: window.mobileCalls && window.mobileCalls.available && window.controller.callsSupported && rowData.call && rowData.call.ended !== undefined
                                 && window.controller.canSend && !window.mobileCalls.active && !window.mobileCalls.pending
                                 ? window.mobileCalls.cardAction(window.controller.accountId,
                                     window.controller.channelId, rowKey, rowData.call.ended) : ""
@@ -3058,8 +3120,9 @@ ApplicationWindow {
                             selectionEnabled: !!rowData.reactionAvailable && !rowData.delivery
                             selectionMode: viewport.activeView && window.postSelectionMode
                             selected: viewport.activeView && window.controller.selectedPostIds.indexOf(rowKey) >= 0
-                            onActivated: postActions.openFor(rowKey)
-                            onActionsRequested: postActions.openFor(rowKey)
+                            selectingText: postActions.selectionTarget === messageBubble
+                            onActivated: postActions.openFor(rowKey, "actions", messageBubble)
+                            onActionsRequested: postActions.openFor(rowKey, "actions", messageBubble)
                             onSelectionRequested: window.controller.setPostsSelected([rowKey], !selected)
                             rightSwipeAction: viewport.activeView && !window.postSelectionMode && window.controller.personalConversation && window.controller.canSend
                                 && !!rowData.outgoing && !rowData.delivery ? "delete" : ""
@@ -3096,7 +3159,10 @@ ApplicationWindow {
                             onVisibleChanged: if (visible) Qt.callLater(reportHeight)
                             onImplicitHeightChanged: reportHeight()
                             onWidthChanged: reportHeight()
-                            onRowKeyChanged: reportHeight()
+                            onRowKeyChanged: {
+                                if (selectingText && rowKey !== postActions.key) postActions.selectionTarget = null
+                                reportHeight()
+                            }
                             onRowDataChanged: reportHeight()
                             onRowRevisionChanged: reportHeight()
                             Component.onCompleted: reportHeight()

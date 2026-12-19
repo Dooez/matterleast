@@ -2568,6 +2568,14 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Select all</source>
+        <translation>Выделить всё</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
         <location filename="../sources/mobile/Main.qml" line="67"/>
         <location filename="../sources/mobile/Main.qml" line="429"/>
         <location filename="../sources/mobile/Main.qml" line="1283"/>
@@ -2788,8 +2796,8 @@
     </message>
     <message>
         <location filename="../sources/mobile/Main.qml" line="1047"/>
-        <source>Join or start audio call</source>
-        <translation>Присоединиться к аудиозвонку или начать его</translation>
+        <source>Start audio call</source>
+        <translation>Начать аудиозвонок</translation>
     </message>
     <message>
         <location filename="../sources/mobile/Main.qml" line="1065"/>
