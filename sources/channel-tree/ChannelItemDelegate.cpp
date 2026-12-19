@@ -13,6 +13,8 @@
 #include <QtMath>
 #include <QTimer>
 
+#include "Settings.h"
+#include "options/MLOptions.h"
 #include "ChannelIcons.h"
 #include "SidebarItem.h"
 #include "backend/types/BackendChannel.h"
@@ -89,6 +91,14 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent)
 {
     if (!view_)
         return;
+    auto* mode = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+    compact = mode->value().toBool();
+    connect(mode, &MLOptionObject::changed, this, [this, mode] {
+        compact = mode->value().toBool();
+        if (!view_) return;
+        view_->doItemsLayout();
+        view_->viewport()->update();
+    });
     view_->viewport()->installEventFilter(this);
     view_->viewport()->setMouseTracking(true);
     view_->installEventFilter(this);
@@ -265,7 +275,8 @@ QSize ChannelItemDelegate::sizeHint(const QStyleOptionViewItem& option,
     const int textHeight = qMax(QFontMetrics(resolved.font).height(),
                                 QFontMetrics(otherWeight).height())
         + 2 * RowVerticalPadding;
-    const bool expanded = !compact && index.data(SidebarItem::KindRole).toInt() == SidebarItem::Channel;
+    const int kind = index.data(SidebarItem::KindRole).toInt();
+    const bool expanded = !compact && (kind == SidebarItem::Channel || kind == SidebarItem::Thread);
     hint.setHeight(qMax(qMax(avatarHeight, actionHeight), expanded ? 2 * textHeight : textHeight));
 
     const auto geometry = dragGeometry(index);
@@ -499,7 +510,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
     painter->setPen(textColor);
 
     const QFontMetrics metrics(font);
-    if (channel && !compact) {
+    if (!compact && (channel || index.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread)) {
         const int half = textRect.height() / 2;
         const QRect second = textRect.adjusted(0, half, 0, 0);
         textRect.setHeight(half);

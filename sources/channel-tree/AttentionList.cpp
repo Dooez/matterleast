@@ -8,6 +8,7 @@
  */
 
 #include "AttentionList.h"
+#include "SidebarUnreadPreview.h"
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
 #include "backend/Account.h"
@@ -58,7 +59,13 @@ AttentionList::AttentionList(QWidget* parent)
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setUniformRowHeights(true);
-    setItemDelegate(new ChannelItemDelegate(this));
+    auto* delegate = new ChannelItemDelegate(this);
+    delegate->unreadPreview = [this](const QModelIndex& index) {
+        return sidebarUnreadPreview(sources_.account(index.data(SidebarItem::AccountIdRole).toString()),
+                                    index.data(SidebarItem::ChannelIdRole).toString(),
+                                    index.data(SidebarItem::ThreadIdRole).toString());
+    };
+    setItemDelegate(delegate);
     header()->setSectionResizeMode(0, QHeaderView::Stretch);
 
     selectionRefreshTimer_ = new QTimer(this);

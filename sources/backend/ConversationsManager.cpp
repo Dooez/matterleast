@@ -11,7 +11,7 @@
 #include <utility>
 
 #include <QDateTime>
-#include <QSettings>
+#include "options/MLOptions.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -490,7 +490,7 @@ void ConversationsManager::NotificationRule::include(NotificationRule other)
 void ConversationsManager::loadNotificationRules(const QString& accountId)
 {
     notificationSettingsKey = QStringLiteral("notifications/conversations/") + accountId;
-    const auto saved = QSettings().value(notificationSettingsKey).toMap();
+    const auto saved = MLOptions::instance()->value<QVariantMap>(notificationSettingsKey);
     auto restore = [](auto& rules, const QVariantMap& values) {
         rules.clear();
         for (auto it = values.cbegin(); it != values.cend(); ++it) {
@@ -536,7 +536,7 @@ void ConversationsManager::setNotificationRule(const QString& id, bool category,
             }
             return result;
         };
-        QSettings().setValue(notificationSettingsKey,
+        MLOptions::instance()->setValue(notificationSettingsKey,
             QVariantMap{{QStringLiteral("channels"), serialize(conversationRules)},
                         {QStringLiteral("categories"), serialize(categoryRules)}});
     }

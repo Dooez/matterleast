@@ -80,6 +80,31 @@ private:
     }
 
 private slots:
+    void expandedRowsReserveTwoLinesOnlyForConversations()
+    {
+        QStandardItemModel model;
+        for (auto kind : {SidebarItem::Channel, SidebarItem::Thread, SidebarItem::Category}) {
+            auto* item = new QStandardItem(QStringLiteral("row"));
+            item->setData(kind, SidebarItem::KindRole);
+            model.appendRow(item);
+        }
+        QListView view;
+        view.setModel(&model);
+        QStyleOptionViewItem option;
+        option.initFrom(&view);
+        option.widget = &view;
+        option.font.setPixelSize(18);
+        ChannelItemDelegate delegate(&view);
+        delegate.compact = true;
+        const auto height = [&](int row) { return delegate.sizeHint(option, model.index(row, 0)).height(); };
+        const int before = height(0);
+        const int category = height(2);
+        delegate.compact = false;
+        QVERIFY(height(0) > before);
+        QCOMPARE(height(1), height(0));
+        QCOMPARE(height(2), category);
+    }
+
     void hoverStartsOnlyInStatusEmojiRect()
     {
         if (!QImageReader::supportedImageFormats().contains("gif"))
