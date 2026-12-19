@@ -114,6 +114,7 @@ class MobileController final : public QObject
     Q_PROPERTY(bool selectedPostsDeletable READ selectedPostsDeletable NOTIFY postSelectionChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap notification READ notification NOTIFY notificationChanged)
+    Q_PROPERTY(bool callsSupported READ callsSupported NOTIFY callsSupportedChanged)
     Q_PROPERTY(bool canSend READ canSend NOTIFY accountChanged)
     Q_PROPERTY(bool scheduledPostsAvailable READ scheduledPostsAvailable NOTIFY accountChanged)
     Q_PROPERTY(bool scheduling READ scheduling NOTIFY schedulingChanged)
@@ -237,6 +238,8 @@ public:
     Q_INVOKABLE bool postActionPending(const QString& key, quint64 revision) const;
     Q_INVOKABLE QVariantMap pollDefinition(const QString& key, const QString& context) const;
     bool busy() const { return _busy; }
+    bool callsSupported() const;
+    Q_INVOKABLE void checkCallsSupport();
     bool canSend() const;
     bool scheduledPostsAvailable() const;
     int scheduledCount() const;
@@ -391,6 +394,7 @@ signals:
     void scopedSearchInputRequested();
     void accountsChanged();
     void activeViewChanged();
+    void callsSupportedChanged();
     void accountChanged();
     void ktalkChanged();
     void channelChanged();
@@ -555,6 +559,7 @@ private:
     QTimer _conversationNoticeTimer;
     QMetaObject::Connection _serverDialogConnection;
     QMetaObject::Connection _ktalkAvailabilityConnection;
+    QMetaObject::Connection _callsSupportConnection;
     QMetaObject::Connection _scheduledAvailabilityConnection;
     QMetaObject::Connection _scheduledSummaryConnection;
     QMetaObject::Connection _receiptRecoveryConnection;

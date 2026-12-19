@@ -100,7 +100,12 @@ Popup {
         return controller.accountId + "/" + controller.channelId + "/" + controller.rootId
     }
     function sameConversation() { return currentConversation() === conversation }
-    function openFor(postId, initialMode) {
+    property Item sourceBubble: null
+    property Item selectionTarget: null
+    readonly property var selectionEditor: selectionTarget ? selectionTarget.selectionEditor : null
+    function openFor(postId, initialMode, source) {
+        selectionTarget = null
+        sourceBubble = source || null
         let info = controller.postActionDetails(postId)
         if (info.context === undefined || (initialMode === "react" && info.online !== true)
             || (initialMode === "delete" && (info.online !== true || info.own !== true)))
@@ -114,14 +119,11 @@ Popup {
         open()
     }
     function acceptQuoteSelection() {
-        if (!sameConversation()) { close(); return }
-        const quote = controller.selectionQuote(key, details.context, selectionText.selectedText)
-        if (!quote.length) {
-            error = qsTr("Message is no longer available for this action.")
-            return
-        }
+        if (!selectionEditor || !sameConversation()) return
+        const quote = controller.selectionQuote(key, details.context, selectionEditor.selectedText)
+        if (!quote.length) return
         const destination = String(controller.composerDraft.context)
-        close()
+        selectionTarget = null
         quoteSelected(quote, destination)
     }
     function invoke(action, value) {
@@ -220,77 +222,6 @@ Popup {
             id: content
             width: popup.availableWidth
             spacing: 4
-            Column {
-                width: parent.width
-                visible: popup.mode === "selectText"
-                spacing: 8
-                Label {
-                    width: parent.width
-                    text: qsTr("Select the text to quote")
-                    color: MobileTheme.secondaryText
-                    wrapMode: Text.Wrap
-                }
-                MobileScrollView {
-                    width: parent.width
-                    height: Math.min(260, Math.max(80, selectionText.implicitHeight))
-                    contentWidth: availableWidth
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                    TextArea {
-                        id: selectionText
-                        objectName: "messageSelectionText"
-                        width: parent.width
-                        text: popup.mode === "selectText" ? String(popup.details.message || "") : ""
-                        textFormat: TextEdit.MarkdownText
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                        color: MobileTheme.primaryText
-                        font: MobileTheme.customChatFont ? MobileTheme.chatFont : Qt.font({pixelSize: 16})
-                        background: Item {}
-                        // Qt Quick selectByMouse does not select on a touch
-                        // screen. In this explicit selection surface, a drag
-                        // selects text instead of activating the message.
-                        DragHandler {
-                            id: touchSelection
-                            target: null
-                            acceptedDevices: PointerDevice.TouchScreen
-                            property int anchor: 0
-                            onActiveChanged: {
-                                if (active) {
-                                    anchor = selectionText.positionAt(centroid.pressPosition.x, centroid.pressPosition.y)
-                                    selectionText.select(anchor, anchor)
-                                }
-                            }
-                            onActiveTranslationChanged: {
-                                if (active)
-                                    selectionText.select(anchor, selectionText.positionAt(centroid.position.x, centroid.position.y))
-                            }
-                        }
-                    }
-                }
-                RowLayout {
-                    width: parent.width
-                    Button {
-                        Layout.fillWidth: true
-                        text: qsTr("Copy")
-                        enabled: selectionText.selectedText.length > 0
-                        onClicked: selectionText.copy()
-                    }
-                    Button {
-                        objectName: "quoteMessageSelectionButton"
-                        Layout.fillWidth: true
-                        text: qsTr("Quote")
-                        icon.source: Qt.resolvedUrl("icons/reply.svg")
-                        enabled: selectionText.selectedText.trim().length > 0
-                        onClicked: popup.acceptQuoteSelection()
-                    }
-                }
-                Button {
-                    width: parent.width
-                    text: qsTr("Back")
-                    onClicked: popup.mode = "actions"
-                }
-            }
             PostTimePanel {
                 id: reminderPanel
                 width: parent.width
@@ -321,13 +252,14 @@ Popup {
                 }
                 ActionRow {
                     objectName: "selectMessageTextAction"
-                    visible: popup.details.quote === true && String(popup.details.message || "").trim().length > 0
+                    visible: !!popup.sourceBubble && popup.sourceBubble.postId === popup.key
+                        && String(popup.details.message || "").trim().length > 0
                     text: qsTr("Select text")
                     icon.source: "qrc:/sidebar-icons/copy.svg"
                     onClicked: {
-                        popup.mode = "selectText"
-                        selectionText.select(0, 0)
-                        selectionText.forceActiveFocus()
+                        if (popup.sameConversation() && popup.sourceBubble && popup.sourceBubble.postId === popup.key)
+                            popup.selectionTarget = popup.sourceBubble
+                        popup.close()
                     }
                 }
                 ActionRow {
@@ -359,12 +291,6 @@ Popup {
                     text: qsTr("Edit")
                     icon.source: "qrc:/sidebar-icons/edit.svg"
                     onClicked: popup.invoke("edit")
-                }
-                Rectangle {
-                    visible: popup.details.online === true || popup.details.quote === true
-                    width: parent.width
-                    height: 1
-                    color: MobileTheme.divider
                 }
                 ThreadFollowRow { objectName: "followPostAction" }
                 ActionRow {

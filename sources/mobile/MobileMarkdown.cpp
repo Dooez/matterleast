@@ -365,7 +365,7 @@ QVariantMap projectImages(const QString& message, int mediaCount,
         projectRange(parts, 0, document.characterCount() - 1);
     }
     const auto naturalWidth = hasQuotes ? qMax<qreal>(220, document.idealWidth() + 16) : 0;
-    return {{"html", QString()}, {"parts", parts}, {"remaining", remaining},
+    return {{"html", QString()}, {"selectionHtml", document.toHtml()}, {"parts", parts}, {"remaining", remaining},
             {"naturalWidth", qMax<qreal>(naturalWidth, hasExternal ? 320 : 0)},
             {"animations", animations}, {"userMentions", userMentions}};
 }

@@ -88,6 +88,8 @@ Item {
     // Collection delegates keep their existing gesture contract. The live
     // timeline explicitly opts into tap-menu / hold-selection.
     property bool selectionEnabled: false
+    property bool selectingText: false
+    readonly property var selectionEditor: selectionLoader.item ? selectionLoader.item.editor : null
     property bool selectionMode: false
     property bool selected: false
     signal selectionRequested()
@@ -356,7 +358,7 @@ Item {
         HorizontalSwipeHandler {
             id: rightSwipe
             objectName: "messageRightSwipe"
-            enabled: !root.selectionMode && (root.rightSwipeAction.length > 0 || root.threadAvailable)
+            enabled: !root.selectingText && !root.selectionMode && (root.rightSwipeAction.length > 0 || root.threadAvailable)
             allowLeft: root.threadAvailable
             allowRight: root.rightSwipeAction.length > 0
             verticalScrollActive: root.verticalScrollActive
@@ -393,7 +395,7 @@ Item {
             onSwipeFinished: function(committed) { finish(committed) }
         }
         TapHandler {
-            enabled: !root.selectionMode
+            enabled: !root.selectingText && !root.selectionMode
             acceptedButtons: Qt.LeftButton
             gesturePolicy: TapHandler.DragThreshold
             property bool held: false
@@ -546,7 +548,7 @@ Item {
                 id: body
                 objectName: "messageBody"
                 font: MobileTheme.chatFont
-                visible: root.callAction.length === 0 && root.message.length > 0 && root.markdownProjection.parts.length === 0
+                visible: !root.selectingText && root.callAction.length === 0 && root.message.length > 0 && root.markdownProjection.parts.length === 0
                 width: parent.width
                 html: root.markdownProjection.html
                 animations: root.markdownProjection.animations
@@ -554,8 +556,20 @@ Item {
                 clip: true
                 onLinkActivated: function(link) { root.activateLink(link) }
             }
+            Loader {
+                id: selectionLoader
+                active: root.selectingText
+                visible: active
+                width: parent.width
+                height: item ? item.implicitHeight : 0
+                z: 2
+                sourceComponent: InlineTextSelection {
+                    html: root.markdownProjection.html || root.markdownProjection.selectionHtml || ""
+                    textFont: body.font
+                }
+            }
             Repeater {
-                model: root.markdownProjection.parts
+                model: root.selectingText ? [] : root.markdownProjection.parts
                 delegate: Loader {
                     id: projectedPart
                     required property var modelData

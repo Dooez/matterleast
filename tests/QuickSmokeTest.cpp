@@ -275,6 +275,37 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
             qWarning("Message selection smoke: selection-mode tap did not toggle the row");
             return 1;
         }
+        // Selection is in the original bubble. Drag a real touch point from
+        // the leading grip and ensure the menu and whole-post gestures stay idle.
+        row->setProperty("selectingText", true);
+        QCoreApplication::processEvents();
+        auto* edit = row->findChild<QQuickItem*>(QStringLiteral("messageSelectionText"));
+        auto* startGrip = row->findChild<QQuickItem*>(QStringLiteral("messageSelectionStart"));
+        auto* endGrip = row->findChild<QQuickItem*>(QStringLiteral("messageSelectionEnd"));
+        if (!edit || !startGrip || !endGrip || body->isVisible() || !edit->isVisible()
+            || edit->property("selectedText").toString() != row->property("message").toString()
+            || edit->hasActiveFocus()) {
+            qWarning("Inline selection did not select the bubble text");
+            return 1;
+        }
+        const auto start = startGrip->mapToScene(QPointF(20, 20)).toPoint();
+        auto drag = QTest::touchEvent(&selectionWindow, QTest::createTouchDevice(), false);
+        drag.press(0, start).commit();
+        QTest::qWait(20);
+        drag.move(0, start + QPoint(55, 0)).commit();
+        QTest::qWait(20);
+        drag.release(0, start + QPoint(55, 0)).commit();
+        QTest::qWait(20);
+        if (edit->property("selectionStart").toInt() <= 0
+            || edit->property("selectedText").toString().isEmpty()
+            || fixture->property("menus").toInt() != 1 || fixture->property("selections").toInt() != 2) {
+            qWarning() << "Inline selection grip did not adjust the range" << start
+                       << edit->property("selectedText");
+            return 1;
+        }
+        row->setProperty("selectingText", false);
+        QCoreApplication::processEvents();
+        if (!body->isVisible()) return 1;
         selectionWindow.hide();
     }
     // A real touch beginning on a message belongs to the vertical
@@ -980,6 +1011,7 @@ QuickLongList {
         component.setData(R"QML(
 import QtQml.Models
 ListModel {
+    property bool available: true
     property bool active: false
     property bool incoming: false
     property bool pending: false
@@ -1011,6 +1043,17 @@ ListModel {
             qWarning() << "Call screen smoke: missing popup or model" << component.errorString();
             return 1;
         }
+        auto* conversationMenu = window->findChild<QObject*>(QStringLiteral("conversationActionsMenu"));
+        auto* callAction = window->findChild<QObject*>(QStringLiteral("mobileCallAction"));
+        if (!conversationMenu || !callAction
+            || !conversationMenu->setProperty("state", QVariantMap{{"direct", true}})
+            || callAction->property("visible").toBool()
+            || !conversationMenu->setProperty("state", QVariantMap{{"group", true}})
+            || callAction->property("visible").toBool()) {
+            qWarning("Calls smoke: a local provider alone cannot enable server calls");
+            return 1;
+        }
+        conversationMenu->setProperty("state", QVariantMap{});
         const auto awake = [popup] { return popup->property("keepScreenAwake").toBool(); };
         const auto windowAwake = [window] { return window->property("keepCallScreenAwake").toBool(); };
         const auto foreground = [&] {
