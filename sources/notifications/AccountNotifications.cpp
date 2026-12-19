@@ -103,16 +103,21 @@ void AccountNotifications::watch(Account& owner)
                 && !serverPostId.isEmpty() && soundAllowed(*guard))
                 emit localSoundRequested(SoundEvent::Sent);
         });
-    if (auto* user = source.getStorage().loginUser) {
-        connect(user, &BackendUser::onStatusChanged, context, [this, guard] {
-            if (!guard) return;
-            auto invitations = ringing_.find(guard.data());
-            if (invitations == ringing_.end()) return;
-            const bool previous = hasAudibleRinging();
-            for (auto& invitation : invitations.value()) invitation.audible = soundAllowed(*guard);
-            if (previous != hasAudibleRinging()) emit ringingChanged(hasAudibleRinging());
-        });
-    }
+    const auto refreshRinging = [this, guard, account = QPointer<Account>(&owner)] {
+        if (!guard || !account || account->backend() != guard.data()) return;
+        auto invitations = ringing_.find(guard.data());
+        if (invitations == ringing_.end()) return;
+        const bool previous = hasAudibleRinging();
+        for (auto& invitation : invitations.value()) {
+            const auto rule = account->conversations().effectiveNotifications(invitation.channelId);
+            invitation.audible = !rule.paused() && !rule.silent && soundAllowed(*guard);
+        }
+        if (previous != hasAudibleRinging()) emit ringingChanged(hasAudibleRinging());
+    };
+    if (auto* user = source.getStorage().loginUser)
+        connect(user, &BackendUser::onStatusChanged, context, refreshRinging);
+    connect(&owner.conversations(), &ConversationsManager::notificationRulesChanged, context, refreshRinging);
+    connect(&owner.conversations(), &ConversationsManager::channelMutedChanged, context, refreshRinging);
     connect(&source, &QObject::destroyed, context, [this, key = &source] {
         unwatch(key);
     });
@@ -149,7 +154,9 @@ void AccountNotifications::incomingCall(const IncomingCall& call, bool missed)
     if (!source || call.id.isEmpty()) return;
     const auto* channel = source->getStorage().getChannelById(call.channelId);
     auto* owner = subscriptions_.value(source).owner.data();
-    if (!owner || !channel || owner->conversations().isChannelMuted(*channel)) return;
+    if (!owner || !channel) return;
+    const auto rule = owner->conversations().effectiveNotifications(call.channelId);
+    if (rule.paused()) return;
     const auto* caller = source->getStorage().getUserById(call.ownerId);
     const QString callerName = caller ? caller->getDisplayName() : channel->display_name;
     if (missed) {
@@ -157,15 +164,15 @@ void AccountNotifications::incomingCall(const IncomingCall& call, bool missed)
         emit missedCallRequested(tr("Missed call"), callerName,
             {call.channelId, call.postId,
              call.threadId == call.postId ? QString() : call.threadId, {}, source,
-             SoundEvent::Missed, soundAllowed(*source)});
+             SoundEvent::Missed, !rule.silent && soundAllowed(*source)});
         return;
     }
     // Account + call ID is the key, not a server-wide call ID alone. A late
     // timeout for a previous invitation cannot stop a replacement.
-    const bool audible = soundAllowed(*source);
+    const bool audible = !rule.silent && soundAllowed(*source);
     const quint64 generation = ++callGeneration_;
     const bool wasRinging = hasAudibleRinging();
-    ringing_[source].insert(call.id, {generation, audible});
+    ringing_[source].insert(call.id, {generation, audible, call.channelId});
     if (wasRinging != hasAudibleRinging()) emit ringingChanged(!wasRinging);
     QPointer<Backend> guard(source);
     QTimer::singleShot(RingingDurationMs, this, [this, guard, id = call.id, generation] {
@@ -268,7 +275,8 @@ void AccountNotifications::notify(Account& owner, Backend& source, BackendChanne
     if (post.currentUserMentioned && post.root_id.isEmpty()) {
         sidebar.setChannelMentioned(channel.id, true);
     }
-    if (sidebar.isChannelMuted(channel)) {
+    const auto rule = sidebar.effectiveNotifications(channel.id);
+    if (rule.paused()) {
         skipped("muted-channel");
         return;
     }
@@ -328,7 +336,7 @@ void AccountNotifications::notify(Account& owner, Backend& source, BackendChanne
         && personalMention_ && personalMention_(post.message, loginUser->username);
     NotificationTarget target{channel.id, post.id, post.root_id, {}, &source};
     target.soundEvent = postSoundEvent(ktalk, post.currentUserMentioned, personal, favorite);
-    target.soundAllowed = delivery == NotificationDelivery::PopupAndSound && soundAllowed(source);
+    target.soundAllowed = !rule.silent && delivery == NotificationDelivery::PopupAndSound && soundAllowed(source);
     qCDebug(accountNotificationLog) << "MESSAGE_NOTIFICATION_REQUESTED"
                                    << "soundAllowed=" << target.soundAllowed;
     emit notificationRequested(title, post.message, target, true);

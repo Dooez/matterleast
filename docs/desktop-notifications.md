@@ -204,3 +204,9 @@ Otherwise Qt 5's test executable link fails even though the app builds.
 ## Sound events
 
 An admitted notification carries one SoundEvent with its original account target. Classification never grants notification eligibility. The native freedesktop sound capability selects a file or system theme name, or suppresses sound, in the same Notify call; the application does not also play a local message tone. Unsupported native delivery retains the existing platform sound policy. See [sound themes](settings-navigation-and-sounds.md) for settings, call audio and current platform scope.
+
+## Desktop conversation overrides
+
+Conversation and category menus can silence sound or pause incoming notifications for 10 minutes, one hour or six hours. Pausing preserves an existing silent preference. Permanent mute uses Mattermost where supported. Direct Messages category mute, sound overrides and deadlines are local to this account on this device.
+
+ConversationsManager indexes category rules by channel when membership or rules change. Any active mute wins, otherwise any silent rule suppresses audio. Delivery checks absolute deadlines in memory, including after suspend. Local pauses leave unread tracking untouched.

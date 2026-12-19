@@ -408,6 +408,9 @@ private:
     QTimer seekTimer;
     QTimer viewportLockTimer;
     QVariantAnimation scrollAnimation;
+    QVariantAnimation wheelAnimation;
+    int wheelDistance = 0;
+    int wheelApplied = 0;
     RequestReason pendingSyncReason = RequestReason::Initial;
 
     bool synchronizing = false;

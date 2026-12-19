@@ -18,6 +18,8 @@ class BackendChannel;
 class ConversationActionsMenu
 {
 public:
+    static void addNotifications(QMenu& menu, Account& account, const QString& id,
+                                 const QString& categoryTeam = {});
     static void populate(QMenu& menu, Account& account,
                          const QString& channelId, const QString& teamId,
                          QWidget* dialogParent, const QString& rootId = {});

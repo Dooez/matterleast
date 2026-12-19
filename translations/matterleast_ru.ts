@@ -4,6 +4,10 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
+        <source>Compact mode</source>
+        <translation>Компактный режим</translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="75"/>
         <location filename="../sources/options/ApplicationSettings.cpp" line="89"/>
         <source>General</source>
@@ -4167,6 +4171,10 @@
 </context>
 <context>
     <name>Mattermost::ChannelTree</name>
+    <message>
+        <source>Unread: %1</source>
+        <translation>Непрочитанных: %1</translation>
+    </message>
     <message>
         <location filename="../sources/channel-tree/ChannelTree.cpp" line="320"/>
         <source>Direct Messages</source>
@@ -10006,6 +10014,42 @@ Option 3
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Notifications</source>
+        <translation>Уведомления</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Заглушить</translation>
+    </message>
+    <message>
+        <source>Enable notifications</source>
+        <translation>Включить уведомления</translation>
+    </message>
+    <message>
+        <source>Muted by category</source>
+        <translation>Уведомления отключены для категории</translation>
+    </message>
+    <message>
+        <source>Disable sound</source>
+        <translation>Отключить звук</translation>
+    </message>
+    <message>
+        <source>Enable sound</source>
+        <translation>Включить звук</translation>
+    </message>
+    <message>
+        <source>Mute for 10 minutes</source>
+        <translation>Заглушить на 10 минут</translation>
+    </message>
+    <message>
+        <source>Mute for 1 hour</source>
+        <translation>Заглушить на 1 час</translation>
+    </message>
+    <message>
+        <source>Mute for 6 hours</source>
+        <translation>Заглушить на 6 часов</translation>
+    </message>
     <message>
         <location filename="../sources/SettingsWindowPlugins.cpp" line="161"/>
         <source>

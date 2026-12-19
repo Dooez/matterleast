@@ -6,6 +6,7 @@
 
 #include <QEvent>
 #include <QScrollBar>
+#include <QWheelEvent>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QEnterEvent>
 #endif
@@ -148,6 +149,36 @@ class LongListWidgetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void acceleratedWheelAccumulatesAndStopsOnNavigation()
+    {
+        struct AcceleratedList : TestLongListWidget {
+            int wheelStepMultiplier() const override { return 3; }
+        } list;
+        list.resize(460, 320);
+        list.setDefaultItemHeight(80);
+        list.setItemCount(100);
+        list.setRangeAvailable(0, 99);
+        list.show();
+        list.scrollToEnd();
+        settleEvents();
+        auto* bar = list.verticalScrollBar();
+        const int bottom = bar->value();
+        QVERIFY(bottom > 240);
+        const auto up = [&] {
+            QWheelEvent pulse(QPointF(10, 10), QPointF(10, 10), QPoint(), QPoint(0, 120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(list.viewport(), &pulse);
+        };
+        up();
+        up();
+        QCOMPARE(bar->value(), bottom);
+        QTRY_COMPARE(bar->value(), bottom - 240);
+        up();
+        list.scrollToEnd();
+        QTest::qWait(250);
+        QCOMPARE(bar->value(), bar->maximum());
+    }
+
     void semanticBottomAnchorDoesNotFollowNewReplies()
     {
         TestLongListWidget list;

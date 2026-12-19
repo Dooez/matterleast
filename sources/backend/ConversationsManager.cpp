@@ -10,6 +10,8 @@
 #include <memory>
 #include <utility>
 
+#include <QDateTime>
+#include <QSettings>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -222,6 +224,7 @@ void ConversationsManager::clear()
     if (httpConnector) httpConnector->reset();
     mutedChannelIds.clear();
     mutedCategoryChannelIds.clear();
+    inheritedRules.clear();
     _conversationSearchTerm.clear();
     categoriesByTeam.clear();
     sidebarMutationGeneration.clear();
@@ -473,12 +476,85 @@ bool ConversationsManager::isChannelMuted(const QString& channelId) const
         || mutedCategoryChannelIds.contains(channelId);
 }
 
+bool ConversationsManager::NotificationRule::paused() const
+{
+    return until < 0 || (until > 0 && until > QDateTime::currentMSecsSinceEpoch());
+}
+
+void ConversationsManager::NotificationRule::include(NotificationRule other)
+{
+    until = until < 0 || other.until < 0 ? -1 : qMax(until, other.until);
+    silent |= other.silent;
+}
+
+void ConversationsManager::loadNotificationRules(const QString& accountId)
+{
+    notificationSettingsKey = QStringLiteral("notifications/conversations/") + accountId;
+    const auto saved = QSettings().value(notificationSettingsKey).toMap();
+    auto restore = [](auto& rules, const QVariantMap& values) {
+        rules.clear();
+        for (auto it = values.cbegin(); it != values.cend(); ++it) {
+            const auto fields = it.value().toMap();
+            NotificationRule rule{fields.value(QStringLiteral("until")).toLongLong(),
+                                  fields.value(QStringLiteral("silent")).toBool()};
+            if (rule.paused() || rule.silent) rules.insert(it.key(), rule);
+        }
+    };
+    restore(conversationRules, saved.value(QStringLiteral("channels")).toMap());
+    restore(categoryRules, saved.value(QStringLiteral("categories")).toMap());
+    rebuildMutedCategoryIndex();
+}
+
+ConversationsManager::NotificationRule ConversationsManager::notificationRule(
+    const QString& id, bool category) const
+{
+    return (category ? categoryRules : conversationRules).value(id);
+}
+
+ConversationsManager::NotificationRule ConversationsManager::effectiveNotifications(
+    const QString& channelId) const
+{
+    auto rule = conversationRules.value(channelId);
+    rule.include(inheritedRules.value(channelId));
+    if (isChannelMuted(channelId)) rule.until = -1;
+    return rule;
+}
+
+void ConversationsManager::setNotificationRule(const QString& id, bool category, NotificationRule rule)
+{
+    auto& rules = category ? categoryRules : conversationRules;
+    if (rule.paused() || rule.silent) rules.insert(id, rule);
+    else rules.remove(id);
+    if (category) rebuildMutedCategoryIndex();
+    if (!notificationSettingsKey.isEmpty()) {
+        auto serialize = [](const auto& source) {
+            QVariantMap result;
+            for (auto it = source.cbegin(); it != source.cend(); ++it) {
+                if (!it->paused() && !it->silent) continue;
+                result.insert(it.key(), QVariantMap{{QStringLiteral("until"), it->until},
+                                                    {QStringLiteral("silent"), it->silent}});
+            }
+            return result;
+        };
+        QSettings().setValue(notificationSettingsKey,
+            QVariantMap{{QStringLiteral("channels"), serialize(conversationRules)},
+                        {QStringLiteral("categories"), serialize(categoryRules)}});
+    }
+    emit notificationRulesChanged();
+}
+
 void ConversationsManager::rebuildMutedCategoryIndex()
 {
+    inheritedRules.clear();
     QSet<QString> next;
     for (auto teamIt = categoriesByTeam.cbegin(); teamIt != categoriesByTeam.cend(); ++teamIt) {
         for (auto it = teamIt->categories.cbegin();
              it != teamIt->categories.cend(); ++it) {
+            const auto rule = categoryRules.value(it->id);
+            if (rule.silent || rule.paused()) {
+                for (const QString& id : it->channelIds)
+                    inheritedRules[id].include(rule);
+            }
             if (!it->muted) {
                 continue;
             }

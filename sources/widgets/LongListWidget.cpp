@@ -62,6 +62,24 @@ LongListWidget::LongListWidget(QWidget* parent)
         releaseViewportLock(true);
     });
 
+    // Apply relative increments so a layout correction during a fling is retained.
+    wheelAnimation.setDuration(190);
+    wheelAnimation.setStartValue(0.0);
+    wheelAnimation.setEndValue(1.0);
+    wheelAnimation.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&wheelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        const int next = qRound(wheelDistance * value.toReal());
+        const int step = next - wheelApplied;
+        wheelApplied = next;
+        if (!step) return;
+        auto* bar = verticalScrollBar();
+        wheelInProgress = true;
+        bar->setValue(bar->value() + step);
+        wheelInProgress = false;
+        if (bar->value() == (step > 0 ? bar->maximum() : bar->minimum()))
+            wheelAnimation.stop();
+    });
+
     scrollAnimation.setStartValue(0.0);
     scrollAnimation.setEndValue(1.0);
     scrollAnimation.setEasingCurve(QEasingCurve::OutCubic);
@@ -144,6 +162,7 @@ void LongListWidget::destroyMaterializedWidgets()
 
 void LongListWidget::setItemCount(int count)
 {
+    if (count <= 0) wheelAnimation.stop();
     count = std::max(0, count);
     if (count == core.size()) {
         return;
@@ -256,6 +275,7 @@ void LongListWidget::removeItems(int first, int count)
         return;
     }
 
+    if (count == core.size()) wheelAnimation.stop();
     const int removedLast = first + count - 1;
     const auto* bar = verticalScrollBar();
     const ViewAnchor anchor = core.anchorForRemoval(contentOffset(), bar->value() == bar->maximum(),
@@ -1076,7 +1096,20 @@ void LongListWidget::wheelEvent(QWheelEvent* event)
     }
 
     if (delta != 0) {
+        const int remaining = wheelAnimation.state() == QAbstractAnimation::Running
+            ? wheelDistance - wheelApplied : 0;
         noteUserScrollStarted();
+        // Trackpads already deliver smooth pixels and native momentum.
+        if (pixelDelta.isNull() && event->phase() == Qt::NoScrollPhase && wheelStepMultiplier() > 1) {
+            auto* bar = verticalScrollBar();
+            const int carry = (remaining > 0) == (delta < 0) ? remaining : 0;
+            wheelDistance = qBound(bar->minimum() - bar->value(), carry - delta,
+                                   bar->maximum() - bar->value());
+            wheelApplied = 0;
+            if (wheelDistance) wheelAnimation.start();
+            event->accept();
+            return;
+        }
         wheelInProgress = true;
         verticalScrollBar()->setValue(verticalScrollBar()->value() - delta);
         wheelInProgress = false;
@@ -1458,6 +1491,7 @@ void LongListWidget::noteUserScrollStarted()
 
 void LongListWidget::stopScrollAnimation()
 {
+    wheelAnimation.stop();
     if (scrollAnimation.state() != QAbstractAnimation::Stopped) {
         scrollAnimation.stop();
     }

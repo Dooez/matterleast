@@ -26,6 +26,10 @@
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
 #include "backend/Account.h"
+#include "backend/Storage.h"
+#include "backend/FollowingModel.h"
+#include "backend/PostVisibilityPolicy.h"
+#include "backend/types/BackendPost.h"
 #include "backend/AccountManager.h"
 
 #include <QAbstractItemModel>
@@ -69,6 +73,7 @@
 #include "channel-tree/ChannelItemDelegate.h"
 #include "channel-tree/SidebarChannelMovePolicy.h"
 #include "ui/IconUtils.h"
+#include "ui/ConversationActionsMenu.h"
 #include "channel-tree/SidebarDragScrollPolicy.h"
 #include "log.h"
 #include "Settings.h"
@@ -250,7 +255,56 @@ ChannelTree::ChannelTree (QWidget* parent)
         });
 
     _channelDelegate = new ChannelItemDelegate(this);
+    auto* compact = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+    _channelDelegate->compact = compact->value().toBool();
+    _channelDelegate->unreadPreview = [this](const QModelIndex& index) -> QString {
+        auto* account = accountForId(index.data(ItemAccountIdRole).toString());
+        auto* storage = account ? account->storage() : nullptr;
+        auto* channel = storage ? storage->getChannelById(index.data(ItemIdRole).toString()) : nullptr;
+        if (!channel) return {};
+        auto& conversations = account->conversations();
+        if (!conversations.isChannelUnread(*channel)) return {};
+        const auto count = conversations.channelUnreadMessageCount(*channel, true);
+        const auto fallback = count ? tr("Unread: %1").arg(qulonglong(count)) : QString();
+        const auto username = storage->loginUser ? storage->loginUser->username : QString();
+        const auto visible = [&](const BackendPost* post) {
+            return post && !post->delete_at && post->root_id.isEmpty()
+                && shouldShowMainTimelinePost(post->type, post->props.toObject(), username);
+        };
+        const auto preview = [&](const BackendPost* post) {
+            const auto line = post->message.left(256).simplified();
+            return line.isEmpty() ? fallback : line;
+        };
+        // Prefer the same explicit resume point as ChatLogWidget. Never request
+        // history or substitute the latest post for a missing unread target.
+        const auto* entry = account->following().findEntry(channel->id);
+        if (entry && !entry->firstUnreadPostId.isEmpty()) {
+            const auto* post = channel->postIdToPost.value(entry->firstUnreadPostId);
+            return visible(post) ? preview(post) : fallback;
+        }
+        if (!count || count > 100) return fallback;
+        auto remaining = count;
+        const auto viewed = conversations.channelLastViewedTime(channel->id);
+        int budget = 100;
+        for (auto it = channel->posts.crbegin(); it != channel->posts.crend() && budget-- > 0; ++it) {
+            const auto* post = it->get();
+            if (!visible(post)) continue;
+            if (post->create_at <= viewed) break;
+            if (--remaining == 0) return preview(post);
+        }
+        return fallback;
+    };
     setItemDelegate(_channelDelegate);
+    connect(compact, &MLOptionObject::changed, this, [this, compact] {
+        _channelDelegate->compact = compact->value().toBool();
+        doItemsLayout();
+        viewport()->update();
+    });
+    const auto refreshPreviews = [this] {
+        if (!_channelDelegate->compact) viewport()->update();
+    };
+    connect(&_sources, &SidebarChannelSources::channelActivityChanged, this, refreshPreviews);
+    connect(&_sources, &SidebarChannelSources::channelActivityReset, this, refreshPreviews);
     setExpandsOnDoubleClick(false);
     connect(_channelDelegate, &ChannelItemDelegate::categoryToggleRequested,
             this, [this](const QModelIndex& index) {
@@ -1418,7 +1472,6 @@ void ChannelTree::showCategoryMenu(const QString& accountId, const QString& team
     }
 
     const bool custom = category->isCustom();
-    const bool muted = category->muted;
     auto categoryRow = [&]() -> SidebarTreeNode* {
         auto* team = sidebarModel()->teamRows().value(
             {accountId.isEmpty() ? boundAccountId() : accountId, teamId}, nullptr);
@@ -1439,13 +1492,8 @@ void ChannelTree::showCategoryMenu(const QString& accountId, const QString& team
     QAction* read = menu.addAction(
         IconUtils::symbolicIcon(QStringLiteral(":/icons/text-check")),
         tr("Mark category as read"));
-    // Mattermost's Direct Messages category has its own sorting menu and
-    // intentionally does not offer category-wide Mute.
-    QAction* mute = !category->supportsMute()
-        ? nullptr
-        : menu.addAction(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/bell")),
-            muted ? tr("Unmute category") : tr("Mute category"));
+    if (auto* account = accountForId(accountId))
+        ConversationActionsMenu::addNotifications(menu, *account, categoryId, teamId);
     QAction* collapse = menu.addAction(
         collapsed ? tr("Expand category") : tr("Collapse category"));
     if (custom) {
@@ -1515,10 +1563,6 @@ void ChannelTree::showCategoryMenu(const QString& accountId, const QString& team
                                      QObject::tr("Could not mark the category as read."));
             }
         });
-    } else if (chosen == mute) {
-        SidebarCategory changed = *liveCategory;
-        changed.muted = !changed.muted;
-        update(std::move(changed));
     } else if (chosen == collapse) {
         if (auto* target = categoryRow()) {
             if (categoryShowsUnread(target)) {

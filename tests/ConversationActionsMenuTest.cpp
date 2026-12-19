@@ -170,6 +170,45 @@ private slots:
                  ConversationReference::webUrl(backend, *channel));
     }
 
+    void desktopNotificationRulesFollowMembershipAndExpire()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("notification-rules"));
+        auto& [manager, account, session, backend] = fixture;
+        const auto id = QStringLiteral("notify-channel");
+        const auto category = QStringLiteral("channels-id");
+        const auto team = QStringLiteral("team");
+        QVERIFY(addTeamChannel(backend, id));
+        auto& model = account.conversations();
+        model.applyLocalTeamState(team, teamStateFor(id));
+        model.setNotificationRule(id, false, {});
+        model.setNotificationRule(category, true, {});
+        QMenu menu;
+        ConversationActionsMenu::addNotifications(menu, account, id);
+        auto* entry = menu.actions().first();
+        QVERIFY(entry->menu());
+        entry->menu()->actions().at(1)->trigger();
+        QVERIFY(model.effectiveNotifications(id).silent);
+        QVERIFY(!model.effectiveNotifications(id).paused());
+        entry->menu()->actions().last()->trigger();
+        QVERIFY(model.effectiveNotifications(id).paused());
+        emit menu.aboutToShow();
+        QVERIFY(!entry->menu());
+        entry->trigger();
+        QVERIFY(!model.effectiveNotifications(id).paused());
+        QVERIFY(model.effectiveNotifications(id).silent);
+        model.setNotificationRule(id, false, {1, false});
+        QVERIFY(!model.effectiveNotifications(id).paused());
+        model.setNotificationRule(category, true, {-1, true});
+        QVERIFY(model.effectiveNotifications(id).paused());
+        QVERIFY(model.effectiveNotifications(id).silent);
+        QVERIFY(!model.isChannelMuted(id));
+        model.applyLocalTeamState(team, teamStateFor(QStringLiteral("moved")));
+        QVERIFY(!model.effectiveNotifications(id).paused());
+        QVERIFY(!model.effectiveNotifications(id).silent);
+        QVERIFY(model.effectiveNotifications(QStringLiteral("moved")).paused());
+        model.setNotificationRule(category, true, {});
+    }
+
     void headerAndSidebarExposeExactlyTheSameActions()
     {
         SingleAccountTestSession fixture(QStringLiteral("fixture"));
