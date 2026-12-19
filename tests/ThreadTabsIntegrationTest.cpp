@@ -55,6 +55,7 @@
 #include "backend/ThreadFollowService.h"
 #include "application/ThreadFollowModel.h"
 #include "backend/ConversationsManager.h"
+#include "channel-tree/SidebarUnreadPreview.h"
 #include "backend/PostRepository.h"
 #include "backend/PostCreateService.h"
 #include "backend/AttachmentUploadService.h"
@@ -3456,6 +3457,27 @@ private slots:
         QVERIFY(!account.posts().isPostLeased(channel->id, root));
     }
 
+    void expandedSidebarNeedsTheFirstUnreadBody()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("preview-account"));
+        auto& [accountManager, account, backendSession, backend] = fixture;
+        AccountTestSession::seedLoginUser(backend, QJsonObject{{"id", "user"}, {"username", "tester"}});
+        auto* channel = backend.getStorage().addGroupChannel(QJsonObject{{"id", "channel"}, {"type", "G"}});
+        QVERIFY(channel);
+        channel->addPost(post(30));
+        channel->addPost(post(31));
+        channel->addPost(post(31, 1));
+        channel->total_msg_count = 2;
+        channel->total_msg_count_root = 2;
+        channel->has_total_msg_count_root = true;
+        auto& model = account.conversations();
+        model.applyServerPostUnread(channel->id, QJsonObject{{"msg_count", 0}, {"msg_count_root", 0}});
+        QCOMPARE(sidebarUnreadPreview(&account, channel->id), QStringLiteral("Thread 30, post 0"));
+        channel->total_msg_count = channel->total_msg_count_root = 3;
+        QCOMPARE(sidebarUnreadPreview(&account, channel->id),
+                 QCoreApplication::translate("Mattermost::ChannelTree", "Unread: %1").arg(3));
+    }
+
     void unreadBoundaryResetsWhenThreadIsReentered()
     {
         SingleAccountTestSession fixture(QStringLiteral("fixture-account"));
@@ -3473,6 +3495,8 @@ private slots:
         QVERIFY(first && second);
         auto& following = account.following();
         following.markPostUnread(channel->id, rootId(thread), first->id, first->create_at);
+        QCOMPARE(sidebarUnreadPreview(&account, channel->id, rootId(thread)),
+                 first->message.left(256).simplified());
 
         ChatArea area(&account, *channel, rootId(thread), nullptr);
         // Freeze automatic read progress using the existing bookmark gate;
@@ -3928,6 +3952,24 @@ private slots:
         postEvent(QStringLiteral("Followed only"), false, {}, 0, thread);
         QCOMPARE(delivered.size(), before + 2);
         QVERIFY(!delivered.last().soundAllowed);
+
+        openThreadTab = true;
+        auto& rules = accountB.conversations();
+        const auto id = QStringLiteral("channel");
+        const auto previous = rules.notificationRule(id, false);
+        const auto resetRule = qScopeGuard([&] { rules.setNotificationRule(id, false, previous); });
+        rules.setNotificationRule(id, false, {0, true});
+        postEvent(QStringLiteral("Silent reply"), false, {}, 0, thread);
+        QCOMPARE(delivered.size(), before + 3);
+        QVERIFY(!delivered.last().soundAllowed);
+        rules.setNotificationRule(id, false, {QDateTime::currentMSecsSinceEpoch() + 600000, false});
+        postEvent(QStringLiteral("Paused reply"), false, {}, 0, thread);
+        QCOMPARE(delivered.size(), before + 3);
+        QVERIFY(!accountA.conversations().effectiveNotifications(id).paused());
+        rules.setNotificationRule(id, false, {1, false});
+        postEvent(QStringLiteral("Resumed reply"), false, {}, 0, thread);
+        QCOMPARE(delivered.size(), before + 4);
+        QVERIFY(delivered.last().soundAllowed);
     }
 
     void trayMonitorCountsAccountsOutsideCurrentQueue()
