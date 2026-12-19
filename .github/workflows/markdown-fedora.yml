@@ -26,12 +26,12 @@ jobs:
       - name: Install release-equivalent Qt and build dependencies
         run: |
           dnf -y update
-          dnf -y install cmake gcc-c++ git ninja-build ccache rpm-build cpio \
+          dnf -y install cmake gcc-c++ git openssl ninja-build ccache rpm-build cpio \
             qt6-qtbase-devel qt6-qttools-devel qt6-qtsvg-devel qt6-qtsvg libXScrnSaver-devel \
             qt6-qtwebsockets-devel qca-qt6-devel qca-qt6-ossl \
             qtkeychain-qt6-devel hunspell-devel
           dnf clean all
-      - uses: actions/checkout@v7
+      - uses: Ri0n/ci-toolkit/actions/checkout-source@7f8547215f2aa88d8c6bdd8d09b6f8db130a98bc
       - uses: hendrikmuhs/ccache-action@v1.2.24
         with:
           key: fedora44-markdown
@@ -40,7 +40,7 @@ jobs:
         run: |
           qmake6 -query QT_VERSION
           cmake -S . -B build -G Ninja \
-            -DMATTERLEAST_VERSION=0.0.0 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DQT_6=ON \
             -DMATTERLEAST_USE_KEYCHAIN=ON -DMATTERLEAST_REQUIRE_SYSTEM_KEYCHAIN=ON \
             -DBUILD_TESTING=ON -DWARNINGS_AS_ERRORS=ON

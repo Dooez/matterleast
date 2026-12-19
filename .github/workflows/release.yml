@@ -41,16 +41,18 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == create ]]; then
             tag="${tag#release/}"
           fi
-          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-            echo "::error::Unsupported release tag '$tag'. Expected vMAJOR.MINOR or vMAJOR.MINOR.PATCH."
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unsupported release tag '$tag'. Expected vMAJOR.MINOR."
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout release source
-        uses: actions/checkout@v7
+      - uses: Ri0n/ci-toolkit/actions/checkout-source@7f8547215f2aa88d8c6bdd8d09b6f8db130a98bc
+        id: version
         with:
           fetch-depth: 0
+          version: ${{ steps.tag.outputs.tag }}
+          persist-credentials: true
 
       - name: Validate immutable branch release request
         if: github.event_name == 'create'
@@ -70,12 +72,6 @@ jobs:
             echo "::error::Release $TAG already exists; refusing overwrite"
             exit 1
           fi
-
-      - name: Prepare version
-        id: version
-        uses: ./.github/actions/prepare-version
-        with:
-          version: ${{ steps.tag.outputs.tag }}
 
   packages:
     name: Build release packages
@@ -98,11 +94,7 @@ jobs:
     needs: [version, packages, ios]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout release source
-        uses: actions/checkout@v7
-
-      - name: Prepare version
-        uses: ./.github/actions/prepare-version
+      - uses: Ri0n/ci-toolkit/actions/checkout-source@7f8547215f2aa88d8c6bdd8d09b6f8db130a98bc
         with:
           version: ${{ needs.version.outputs.version }}
 
@@ -272,7 +264,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+$ ]]
           test "$GITHUB_REF" = "refs/heads/release/$TAG"
 
           # Keep the request if the published tag no longer names this source
