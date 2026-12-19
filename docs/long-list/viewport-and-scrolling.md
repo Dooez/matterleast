@@ -167,6 +167,12 @@ Wheel scrolling is ordinary pixel movement, but that fact is private to `LongLis
 Recognition of wheel, scrollbar action and thumb-drag intent belongs entirely to the list; domain
 subclasses do not inspect scrollbar values.
 
+Page Up/Down use the same relative momentum animation as discrete
+accelerated wheel scrolling, with the scrollbar's page step as the impulse.
+Repeated key presses and wheel steps share pending travel, and reversing
+direction drops the unconsumed distance. Precision trackpads retain their
+native motion. Other keyboard and scrollbar actions keep their existing behavior.
+
 Each pixel movement performs only the work that belongs to pixel geometry first:
 
 ```text

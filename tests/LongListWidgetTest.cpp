@@ -6,6 +6,7 @@
 
 #include <QEvent>
 #include <QScrollBar>
+#include <QKeyEvent>
 #include <QWheelEvent>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QEnterEvent>
@@ -175,6 +176,58 @@ private slots:
         QTRY_COMPARE(bar->value(), bottom - 240);
         up();
         list.scrollToEnd();
+        QTest::qWait(250);
+        QCOMPARE(bar->value(), bar->maximum());
+    }
+
+    void pageKeysShareWheelMomentum()
+    {
+        struct AcceleratedList : TestLongListWidget {
+            int wheelStepMultiplier() const override { return 3; }
+        } list;
+        list.resize(460, 320);
+        list.setDefaultItemHeight(80);
+        list.setItemCount(100);
+        list.setRangeAvailable(0, 99);
+        list.show();
+        list.scrollToEnd();
+        settleEvents();
+        auto* bar = list.verticalScrollBar();
+        const int bottom = bar->value();
+        const int page = bar->pageStep();
+        QVERIFY(page > 0 && bottom > 4 * page);
+
+        const auto press = [&list](int key, bool repeat = false) {
+            QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier, QString(), repeat);
+            QApplication::sendEvent(&list, &event);
+        };
+
+        press(Qt::Key_PageUp);
+        QCOMPARE(bar->value(), bottom);
+        QTRY_COMPARE(bar->value(), bottom - page);
+
+        press(Qt::Key_PageUp);
+        press(Qt::Key_PageUp, true);
+        QWheelEvent wheel(QPointF(10, 10), QPointF(10, 10), QPoint(), QPoint(0, 120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(list.viewport(), &wheel);
+        QCOMPARE(bar->value(), bottom - page);
+        QTRY_COMPARE(bar->value(), bottom - 3 * page - 120);
+
+        // Reverse while an upward page is still in flight.
+        press(Qt::Key_PageUp);
+        const int reversal = bar->value();
+        press(Qt::Key_PageDown);
+        QTRY_COMPARE(bar->value(), reversal + page);
+        QTest::qWait(250);
+        QCOMPARE(bar->value(), reversal + page);
+
+        // Explicit navigation supersedes all pending keyboard movement.
+        press(Qt::Key_PageUp);
+        list.scrollToEnd();
+        QTest::qWait(250);
+        QCOMPARE(bar->value(), bar->maximum());
+        press(Qt::Key_PageDown);
         QTest::qWait(250);
         QCOMPARE(bar->value(), bar->maximum());
     }
