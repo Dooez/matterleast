@@ -225,6 +225,21 @@ void ConversationActionsMenu::addNotifications(QMenu& menu, Account& account,
         auto* state = service.teamState(categoryTeam);
         return state && state->category(id) ? &service : nullptr;
     };
+    silent->setObjectName(QStringLiteral("toggleNotificationSoundAction"));
+    const auto refreshSound = [=] {
+        auto* service = resolve();
+        if (!service) {
+            silent->setEnabled(false);
+            return;
+        }
+        const bool disabled = service->notificationRule(id, category).silent;
+        const bool inherited = !category && !disabled && service->effectiveNotifications(id).silent;
+        silent->setEnabled(!inherited);
+        silent->setData(!disabled);
+        silent->setText(inherited ? QObject::tr("Sound disabled by category")
+                        : disabled ? QObject::tr("Enable sound") : QObject::tr("Disable sound"));
+    };
+    QObject::connect(submenu, &QMenu::aboutToShow, silent, refreshSound);
     const auto refresh = [=] {
         auto* service = resolve();
         action->setEnabled(service != nullptr);
@@ -238,7 +253,7 @@ void ConversationActionsMenu::addNotifications(QMenu& menu, Account& account,
         action->setEnabled(!inherited);
         action->setText(inherited ? QObject::tr("Muted by category")
                         : muted ? QObject::tr("Enable notifications") : QObject::tr("Notifications"));
-        silent->setText(rule.silent ? QObject::tr("Enable sound") : QObject::tr("Disable sound"));
+        refreshSound();
     };
     QObject::connect(&menu, &QMenu::aboutToShow, action, refresh);
     refresh();
@@ -270,8 +285,10 @@ void ConversationActionsMenu::addNotifications(QMenu& menu, Account& account,
     QObject::connect(silent, &QAction::triggered, silent, [=] {
         if (auto* service = resolve()) {
             auto rule = service->notificationRule(id, category);
-            rule.silent = !rule.silent;
+            // Apply the command the user saw, even if another menu changed the rule.
+            rule.silent = silent->data().toBool();
             service->setNotificationRule(id, category, rule);
+            refreshSound();
         }
     });
     submenu->addSeparator();

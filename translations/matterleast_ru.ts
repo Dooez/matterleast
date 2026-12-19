@@ -10015,6 +10015,10 @@ Option 3
 <context>
     <name>QObject</name>
     <message>
+        <source>Sound disabled by category</source>
+        <translation>Звук отключён для категории</translation>
+    </message>
+    <message>
         <source>Notifications</source>
         <translation>Уведомления</translation>
     </message>

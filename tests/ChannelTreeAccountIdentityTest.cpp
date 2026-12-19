@@ -1219,6 +1219,37 @@ private slots:
         QVERIFY(refreshed);
         QCOMPARE(tree.currentItem(), row);
         QCOMPARE(tree.verticalScrollBar()->value(), offset);
+        auto& rules = first.conversations();
+        const auto previous = rules.notificationRule(id, false);
+        const auto restore = qScopeGuard([&] { rules.setNotificationRule(id, false, previous); });
+        rules.setNotificationRule(id, false, {});
+        const auto clickSound = [&] {
+            QString label;
+            QTimer click;
+            click.setSingleShot(true);
+            connect(&click, &QTimer::timeout, &tree, [&] {
+                auto* menu = tree.findChild<QMenu*>(QStringLiteral("conversationActionsMenu"));
+                if (!menu) return;
+                auto* sound = menu->findChild<QAction*>(QStringLiteral("toggleNotificationSoundAction"));
+                auto* submenu = sound ? qobject_cast<QMenu*>(sound->parent()) : nullptr;
+                if (submenu && sound->isEnabled()) {
+                    submenu->popup(menu->mapToGlobal(QPoint(menu->width(), 0)));
+                    label = sound->text();
+                    QTest::mouseClick(submenu, Qt::LeftButton, Qt::NoModifier,
+                                      submenu->actionGeometry(sound).center());
+                    submenu->close();
+                }
+                menu->close();
+            });
+            click.start(0);
+            tree.showConversationContextMenu(*row, QPoint(30, 30));
+            return label;
+        };
+        QCOMPARE(clickSound(), QObject::tr("Disable sound"));
+        QVERIFY(rules.effectiveNotifications(id).silent);
+        QVERIFY(!second.conversations().effectiveNotifications(id).silent);
+        QCOMPARE(clickSound(), QObject::tr("Enable sound"));
+        QVERIFY(!rules.effectiveNotifications(id).silent);
         QCOMPARE(rows.value(key).size(), 1);
         QCOMPARE(opened.count(), 0);
         QVERIFY(tree.setSelectedTeamForAccount(first.id(), other->id));
