@@ -323,6 +323,7 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     ScrollMomentum::Plan scrollPlan() const;
     virtual int wheelStepMultiplier() const { return 1; }
 
@@ -371,7 +372,8 @@ private:
     void restoreViewportLock();
     void touchViewportLock();
     void releaseViewportLock(bool notify);
-    void noteUserScrollStarted(bool wheel = false);
+    void animateScrollStep(int delta);
+    void noteUserScrollStarted(bool preserveMomentum = false);
     void stopScrollAnimation();
 
     qint64 maximumContentOffset() const;
@@ -410,7 +412,7 @@ private:
     QTimer seekTimer;
     QTimer viewportLockTimer;
     QVariantAnimation scrollAnimation;
-    QVariantAnimation wheelAnimation;
+    QVariantAnimation momentumAnimation;
     ScrollMomentum momentum;
     ScrollMomentum::Time lastPixelTime = 0;
     ScrollMomentum::Time requestStarted = 0;
@@ -420,7 +422,7 @@ private:
     bool synchronizing = false;
     bool committingGeometry = false;
     bool internalScrollChange = false;
-    bool wheelInProgress = false;
+    bool userScrollApplying = false;
     bool userScrollActionPending = false;
     bool scrollAnimationApplying = false;
     bool hoverHighlightEnabled = true;

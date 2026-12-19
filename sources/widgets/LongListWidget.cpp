@@ -6,6 +6,8 @@
 #include <utility>
 
 #include <QEvent>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QLayout>
 #include <QPainter>
 #include <QPalette>
@@ -63,18 +65,18 @@ LongListWidget::LongListWidget(QWidget* parent)
     });
 
     // Apply relative increments so a layout correction during a fling is retained.
-    wheelAnimation.setDuration(ScrollMomentum::DurationMs);
-    wheelAnimation.setStartValue(0.0);
-    wheelAnimation.setEndValue(1.0);
-    connect(&wheelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+    momentumAnimation.setDuration(ScrollMomentum::DurationMs);
+    momentumAnimation.setStartValue(0.0);
+    momentumAnimation.setEndValue(1.0);
+    connect(&momentumAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
         const int step = momentum.advance(value.toReal());
         if (!step) return;
         auto* bar = verticalScrollBar();
-        wheelInProgress = true;
+        userScrollApplying = true;
         bar->setValue(bar->value() + step);
-        wheelInProgress = false;
+        userScrollApplying = false;
         if (bar->value() == (step > 0 ? bar->maximum() : bar->minimum())) {
-            wheelAnimation.stop();
+            momentumAnimation.stop();
             momentum.stop();
         }
     });
@@ -162,7 +164,7 @@ void LongListWidget::destroyMaterializedWidgets()
 void LongListWidget::setItemCount(int count)
 {
     if (count <= 0) {
-        wheelAnimation.stop();
+        momentumAnimation.stop();
         momentum = {};
         timedRange = {};
     }
@@ -279,7 +281,7 @@ void LongListWidget::removeItems(int first, int count)
     }
 
     if (count == core.size()) {
-        wheelAnimation.stop();
+        momentumAnimation.stop();
         momentum = {};
         timedRange = {};
     }
@@ -1102,6 +1104,31 @@ ScrollMomentum::Plan LongListWidget::scrollPlan() const
     return momentum.plan(viewport()->height(), visibleRange().count());
 }
 
+void LongListWidget::animateScrollStep(int delta)
+{
+    const auto previous = scrollPlan();
+    noteUserScrollStarted(true);
+    auto* bar = verticalScrollBar();
+    if (momentum.impulse(delta, bar->minimum() - bar->value(), bar->maximum() - bar->value())) {
+        const auto next = scrollPlan();
+        if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens))
+            scheduleSync(RequestReason::Scroll);
+        momentumAnimation.start();
+    }
+}
+
+void LongListWidget::keyPressEvent(QKeyEvent* event)
+{
+    const bool up = event->matches(QKeySequence::MoveToPreviousPage);
+    if (up || event->matches(QKeySequence::MoveToNextPage)) {
+        clearSeek();
+        animateScrollStep(up ? -verticalScrollBar()->pageStep() : verticalScrollBar()->pageStep());
+        event->accept();
+        return;
+    }
+    QAbstractScrollArea::keyPressEvent(event);
+}
+
 void LongListWidget::wheelEvent(QWheelEvent* event)
 {
     clearSeek();
@@ -1113,27 +1140,20 @@ void LongListWidget::wheelEvent(QWheelEvent* event)
     }
 
     if (delta != 0) {
-        const auto previous = scrollPlan();
-        noteUserScrollStarted(true);
         // Trackpads already deliver smooth pixels and native momentum.
         if (pixelDelta.isNull() && event->phase() == Qt::NoScrollPhase && wheelStepMultiplier() > 1) {
-            auto* bar = verticalScrollBar();
-            if (momentum.impulse(-delta, bar->minimum() - bar->value(), bar->maximum() - bar->value())) {
-                const auto next = scrollPlan();
-                if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens))
-                    scheduleSync(RequestReason::Scroll);
-                wheelAnimation.start();
-            }
+            animateScrollStep(-delta);
             event->accept();
             return;
         }
+        noteUserScrollStarted();
         const auto now = ScrollMomentum::nowMs();
         const auto elapsed = now - lastPixelTime;
         lastPixelTime = now;
         momentum.observe(-1000.0 * delta / (elapsed > 0 && elapsed < 100 ? elapsed : 16), 0, now);
-        wheelInProgress = true;
+        userScrollApplying = true;
         verticalScrollBar()->setValue(verticalScrollBar()->value() - delta);
-        wheelInProgress = false;
+        userScrollApplying = false;
         event->accept();
         return;
     }
@@ -1509,10 +1529,10 @@ void LongListWidget::releaseViewportLock(bool notify)
     }
 }
 
-void LongListWidget::noteUserScrollStarted(bool wheel)
+void LongListWidget::noteUserScrollStarted(bool preserveMomentum)
 {
-    if (wheel) {
-        wheelAnimation.stop();
+    if (preserveMomentum) {
+        momentumAnimation.stop();
         scrollAnimation.stop();
     } else {
         stopScrollAnimation();
@@ -1527,7 +1547,7 @@ void LongListWidget::noteUserScrollStarted(bool wheel)
 void LongListWidget::stopScrollAnimation()
 {
     momentum.stop();
-    wheelAnimation.stop();
+    momentumAnimation.stop();
     if (scrollAnimation.state() != QAbstractAnimation::Stopped) {
         scrollAnimation.stop();
     }
@@ -1579,7 +1599,7 @@ void LongListWidget::onScrollValueChanged()
     layoutMaterialized();
 
     const bool userScroll =
-        wheelInProgress || verticalScrollBar()->isSliderDown() || userScrollActionPending;
+        userScrollApplying || verticalScrollBar()->isSliderDown() || userScrollActionPending;
     const VisibilityChangeReason visibilityReason = userScroll
         ? VisibilityChangeReason::UserScroll
         : ((internalScrollChange || scrollAnimationApplying)
