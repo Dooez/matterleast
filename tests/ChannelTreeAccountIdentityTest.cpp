@@ -16,6 +16,7 @@
 #include "backend/DraftService.h"
 #include <QJsonObject>
 #include <QMenu>
+#include <QScrollBar>
 #include <QTimer>
 #include <QAction>
 #include "backend/Storage.h"
@@ -1157,6 +1158,73 @@ private slots:
         QCOMPARE(shared.at(0).at(0).toString(), QStringLiteral("b"));
         QCOMPARE(shared.at(0).at(1).toInt(), int(SidebarItem::SavedDestination));
         QCOMPARE(shared.at(0).at(2).toString(), QStringLiteral("team-b"));
+    }
+
+    void favoriteStaysSelectedDuringConversationMenuRefresh()
+    {
+        AccountManager manager;
+        auto& first = AccountTestSession::createAccount(manager, QStringLiteral("a"));
+        auto& second = AccountTestSession::createAccount(manager, QStringLiteral("b"));
+        auto a = AccountTestSession::create(first);
+        auto b = AccountTestSession::create(second);
+        const QString id = QStringLiteral("same-dm");
+        for (auto* backend : {&*a, &*b}) {
+            auto& storage = backend->getStorage();
+            storage.addUser({{"id", "self"}, {"username", "self"}}, true);
+            storage.addUser({{"id", "peer"}, {"username", "peer"}});
+            QVERIFY(storage.addDirectChannel({{"id", id}, {"name", "self__peer"}, {"type", "D"}}));
+        }
+        auto* team = first.storage()->addTeam({{"id", "team"}, {"display_name", "Team"}});
+        auto* other = first.storage()->addTeam({{"id", "other"}, {"display_name", "Other"}});
+        QVERIFY(team && other);
+        ChannelTree tree;
+        QVERIFY(tree.registerAccount(first));
+        QVERIFY(tree.registerAccount(second));
+        QVERIFY(tree.setVisibleAccountRoots({first.id(), second.id()}));
+        tree.addTeam(*a, *team);
+        tree.addTeam(*a, *other);
+        QVERIFY(tree.setSelectedTeamForAccount(first.id(), team->id));
+        SidebarCategory favorite;
+        favorite.type = favorite.id = QStringLiteral("favorites");
+        favorite.teamId = team->id;
+        favorite.channelIds.append(id);
+        SidebarTeamState state;
+        state.categories.insert(favorite.id, favorite);
+        state.order.append(favorite.id);
+        first.conversations().applyLocalTeamState(team->id, state);
+        auto* shared = tree.topLevelItem(2);
+        QCOMPARE(shared->childCount(), 1);
+        QCOMPARE(shared->childNode(0)->data(SidebarItem::AccountIdRole).toString(), second.id());
+        const SidebarTreeModel::ScopedId key{first.id(), id};
+        const auto& rows = tree.sidebarModel()->channelRows();
+        QCOMPARE(rows.value(key).size(), 1);
+        auto* row = rows.value(key).front();
+        tree.resize(300, 120);
+        tree.show();
+        tree.selectChannelForAccount(id, first.id());
+        QCOMPARE(tree.currentItem(), row);
+        QCoreApplication::processEvents();
+        const int offset = tree.verticalScrollBar()->value();
+        QSignalSpy opened(&tree, &ChannelTree::conversationOpenRequested);
+        bool refreshed = false;
+        QTimer::singleShot(0, &tree, [&] {
+            auto* menu = tree.findChild<QMenu*>(QStringLiteral("conversationActionsMenu"));
+            if (!menu) return;
+            emit first.conversations().channelActivityChanged(id);
+            tree.selectChannelForAccount(id, first.id());
+            refreshed = true;
+            menu->close();
+        });
+        tree.showConversationContextMenu(*row, QPoint(30, 30));
+        QVERIFY(refreshed);
+        QCOMPARE(tree.currentItem(), row);
+        QCOMPARE(tree.verticalScrollBar()->value(), offset);
+        QCOMPARE(rows.value(key).size(), 1);
+        QCOMPARE(opened.count(), 0);
+        QVERIFY(tree.setSelectedTeamForAccount(first.id(), other->id));
+        QCOMPARE(shared->childCount(), 2);
+        QVERIFY(tree.setSelectedTeamForAccount(first.id(), team->id));
+        QCOMPARE(shared->childCount(), 1);
     }
 
     void mergedConversationsReuseChannelTreeRowsAndViewLocalSorting()

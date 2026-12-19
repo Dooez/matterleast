@@ -397,7 +397,10 @@ bool ChannelTree::setSelectedTeamForAccount(const QString& accountId, const QStr
             }
         }
     }
-    if (changed) emit teamSelectionChanged();
+    if (changed) {
+        refreshMergedConversations();
+        emit teamSelectionChanged();
+    }
     return true;
 }
 
@@ -648,13 +651,27 @@ void ChannelTree::refreshMergedConversations()
 
     auto* page = getCurrentPage();
     const auto* selected = currentItem();
+    const QPersistentModelIndex beforeRefresh(currentIndex());
     const bool projectPage = page && (!selected
         || (selected->data(ItemIdRole).toString() == page->getChannel().id
             && selected->data(ItemAccountIdRole).toString() == page->account()->id()));
     const QSignalBlocker suppressSelectionSignals(this);
     const QScopedValueRollback<bool> restoring(renderingSidebar, true);
     const auto changes = _sources.reconcileMerged(*_sharedConversationsRoot, _visibleAccountRootIds,
-        _mergedConversationSorting == QLatin1String("alpha"), page ? &page->getChannel() : nullptr);
+        _mergedConversationSorting == QLatin1String("alpha"), page ? &page->getChannel() : nullptr,
+        [this](const QString& accountId, const QString& channelId) {
+            // A favorite on another team must not hide the only reachable DM.
+            const auto& rows = sidebarModel()->channelRows();
+            const auto found = rows.constFind({accountId, channelId});
+            if (found == rows.cend()) return false;
+            for (const auto* row : found.value()) {
+                const auto* parent = row->parentNode();
+                if (parent && parent->data(SidebarItem::CategoryTypeRole).toString() == QLatin1String("favorites")
+                    && teamRootVisible(accountId, row->data(ItemTeamIdRole).toString()))
+                    return true;
+            }
+            return false;
+        });
     for (auto* row : changes.created) {
         const auto context = sidebarContext(row->data(ItemAccountIdRole).toString());
         if (auto* channel = context.storage
@@ -663,7 +680,9 @@ void ChannelTree::refreshMergedConversations()
     }
     setNodeExpanded(_sharedConversationsRoot,
         !SidebarChannelSources::branchCollapsed(_accountManager, *_sharedConversationsRoot));
-    if (projectPage)
+    // A background refresh must not navigate to another occurrence of the
+    // open conversation or scroll a surviving selection back into view.
+    if (projectPage && (!beforeRefresh.isValid() || currentIndex() != beforeRefresh))
         selectChannelForAccount(page->getChannel().id, page->account()->id());
 }
 
@@ -1251,7 +1270,12 @@ QString ChannelTree::selectChannelForAccount(const QString& channelID, const QSt
                 }
             }
         }
-        if (_sharedConversationsRoot) {
+        auto* current = currentItem();
+        if (_sharedConversationsRoot && current && it.value().contains(current)
+            && (current->parentNode() == _sharedConversationsRoot
+                || teamRootVisible(key.first, current->data(ItemTeamIdRole).toString()))) {
+            item = current;
+        } else if (_sharedConversationsRoot) {
             for (SidebarTreeNode* candidate : it.value()) {
                 if (candidate && candidate->parentNode() == _sharedConversationsRoot) {
                     item = candidate;

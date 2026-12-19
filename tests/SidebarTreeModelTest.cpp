@@ -273,7 +273,7 @@ private slots:
         add(favorite, {dm, gm, channel, self});
         add(custom, {customDm});
         add(channels, {channel});
-        add(direct, {regular});
+        add(direct, {regular, dm, gm});
         const auto visible = [&](const SidebarCategory& category, bool) {
             return category.channelIds;
         };
@@ -288,6 +288,9 @@ private slots:
             QCOMPARE(merged.channelIds.value(favorite), single.channelIds.value(favorite));
             QCOMPARE(merged.channelIds.value(custom), single.channelIds.value(custom));
             QVERIFY(single.categoryOrder.contains(direct));
+            if (!searching)
+                QCOMPARE(single.channelIds.value(direct), QStringList{regular});
+            QCOMPARE(state.category(direct)->channelIds, (QStringList{regular, dm, gm}));
         }
     }
 
