@@ -305,6 +305,25 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
                        << edit->property("selectedText");
             return 1;
         }
+        const int from = edit->property("selectionStart").toInt();
+        const int to = edit->property("selectionEnd").toInt();
+        const auto end = endGrip->mapToScene(QPointF(20, 20)).toPoint();
+        drag.press(0, end).commit();
+        QTest::qWait(20);
+        drag.move(0, end - QPoint(20, 0)).commit();
+        QTest::qWait(20);
+        drag.move(0, end - QPoint(42, 0)).commit();
+        QTest::qWait(20);
+        drag.release(0, end - QPoint(42, 0)).commit();
+        QTest::qWait(20);
+        if (edit->property("selectionStart").toInt() != from
+            || edit->property("selectionEnd").toInt() >= to
+            || !QMetaObject::invokeMethod(edit, "selectAll")
+            || edit->property("selectedText").toString() != row->property("message").toString()) {
+            qWarning() << "Inline end grip or Select all failed" << end
+                       << edit->property("selectionStart") << edit->property("selectionEnd");
+            return 1;
+        }
         row->setProperty("selectingText", false);
         QCoreApplication::processEvents();
         if (!body->isVisible()) return 1;
