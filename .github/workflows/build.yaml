@@ -234,6 +234,33 @@ jobs:
           test "$(dpkg-deb -f "$symbols" Depends)" = "matterleast (= $version)"
           dpkg-deb --contents "$symbols" | grep -F '/usr/lib/debug/usr/bin/matterleast.debug'
 
+      - name: Profile DM window sizing under KWin Wayland
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            dbus-daemon kwin-wayland qt6-wayland libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core
+          XDG_RUNTIME_DIR="$(mktemp -d)"
+          export XDG_RUNTIME_DIR LIBGL_ALWAYS_SOFTWARE=1
+          trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+          # Debian's kwin_wayland requests CAP_SYS_NICE, unavailable inside
+          # the container. The virtual display needs no scheduling privileges.
+          install -m 0755 /usr/bin/kwin_wayland "$XDG_RUNTIME_DIR/kwin_wayland"
+          timeout 60s dbus-run-session -- bash -eu <<'WAYLAND'
+          "$XDG_RUNTIME_DIR/kwin_wayland" --virtual --width 1920 --height 1080 \
+            --no-lockscreen --no-global-shortcuts --socket test-display &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for i in {1..100}; do
+            if [[ -S "$XDG_RUNTIME_DIR/test-display" ]]; then break; fi
+            kill -0 "$pid"
+            sleep .1
+          done
+          # Only KWin needs a session bus. Keep the fixture off desktop services.
+          env -u DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY=test-display QT_QPA_PLATFORM=wayland \
+            ./build/tests/thread-tabs-integration-test profileDmRestoresWindowBeforeReplacingChannel
+          WAYLAND
+
       - name: Upload Debian 13 test package
         uses: actions/upload-artifact@v4
         with:

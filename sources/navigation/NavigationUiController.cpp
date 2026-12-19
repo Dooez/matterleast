@@ -20,6 +20,7 @@
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QScopedValueRollback>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -185,11 +186,6 @@ void NavigationUiController::setupMainWindow()
             syncSplitterEdgeGutters();
 
             QWidget* page = mainStack->widget(index);
-            if (auto* channelArea = qobject_cast<ChatArea*>(page);
-                channelArea && !channelArea->isThread) {
-                closeThreadDockIfDifferent(channelArea->account()->id(),
-                                       channelArea->getChannel().id);
-            }
             const bool chatSurface = qobject_cast<ChatArea*>(page) != nullptr;
             if (!chatSurface) {
                 if (auto* collection = qobject_cast<PostCollectionView*>(page)) {
@@ -212,7 +208,14 @@ void NavigationUiController::setupMainWindow()
     }
 
     if (mainStack) {
-        connect(&ChannelPageHost::instance(*mainStack), &ChannelPageHost::channelActivated,
+        auto& pages = ChannelPageHost::instance(*mainStack);
+        connect(&pages, &ChannelPageHost::channelAboutToActivate, this,
+                [this](const QString& accountId, const QString& channelId) {
+            if (!switchingTabs)
+                saveActiveTabLocation();
+            closeThreadDockIfDifferent(accountId, channelId);
+        });
+        connect(&pages, &ChannelPageHost::channelActivated,
                 this, [this] {
             if (switchingTabs || restoringSession) return;
             QTimer::singleShot(0, this, [this] {
@@ -1336,10 +1339,6 @@ void NavigationUiController::recordArea(ChatArea* area)
         area->setProperty("headerNavigationConnected", true);
     }
     ensureTabPinAction(area);
-    if (!area->isThread) {
-        closeThreadDockIfDifferent(area->account()->id(),
-                                       area->getChannel().id);
-    }
     scheduleSessionSave();
 
     const Location next = captureLocation(area);
@@ -1626,17 +1625,11 @@ void NavigationUiController::navigateTo(const Location& location)
         if (!area || &area->getChannel() != channel) {
             return;
         }
-        // currentChanged() is only emitted when the physical stack page
-        // changes. Back to an already selected channel must still retire an
-        // unrelated dock, even if its widget never changed.
-        // In contextual mode a history entry for a channel-only location
-        // must close its dock, even if it belongs to that same channel.
-        // Independent-pane mode deliberately retains its old presentation.
-        const bool restoreChannelOnly = replayingHistory
-            && MLOptions::instance()->value<bool>(
-                THREAD_SIDEBAR_FOLLOWS_CHANNEL,
-                THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT);
-        closeThreadDockIfDifferent(location.accountId, location.channelId, restoreChannelOnly);
+        // Only history replay can explicitly restore a channel without its
+        // own dock. Ordinary cross-channel retirement belongs to the host.
+        if (replayingHistory && MLOptions::instance()->value<bool>(
+                THREAD_SIDEBAR_FOLLOWS_CHANNEL, THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT))
+            closeThreadDockIfDifferent({}, {}, true);
         recordArea(area);
     } else {
         // A Back/Forward target already represented by a thread-only tab must
@@ -1989,22 +1982,7 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
             }
 
             const bool wasActive = activeArea == area;
-            bool wasDockedCurrent = false;
-            if (threadStack && threadStack->indexOf(area) >= 0) {
-                wasDockedCurrent = threadStack->currentWidget() == area;
-                area->hide();
-                threadStack->removeWidget(area);
-                if (wasDockedCurrent) {
-                    hideThreadPane();
-                }
-            }
-
-            if (wasDockedCurrent) {
-                syncSplitterEdgeGutters();
-            }
-            area->setSplitterEdgeGutters(false, false);
-            if (wasActive) activeArea = nullptr;
-            area->close();
+            closeThreadView(area);
             if (wasActive) {
                 QTimer::singleShot(0, this, [this] {
                     if (channelTree) {
@@ -2064,6 +2042,7 @@ void NavigationUiController::attachThread(ChatArea* area)
         return;
     }
 
+    pendingShrink.reset();
     deferredDock.reset();
     ensureThreadButton(area);
 
@@ -2241,8 +2220,16 @@ void NavigationUiController::resizeForThreadPane(bool opening, int channelWidth,
 
     // Change only the size. In particular, Wayland compositors own the
     // global window position; do not attempt to move the window.
-    if (target != window.width())
+    if (target != window.width()) {
+        const auto before = window.size();
+        const bool returning = !opening && QGuiApplication::focusWindow() != window.windowHandle()
+            && QApplication::platformName().startsWith(QLatin1String("wayland"));
         window.resize(target, window.height());
+        // A transient can still own keyboard focus when its action closes
+        // the dock. KWin may echo the old size with the next activation.
+        if (returning && window.width() == target)
+            pendingShrink = PendingShrink{before, target, QDeadlineTimer(1000)};
+    }
     if (window.layout())
         window.layout()->activate();
     if (window.centralWidget() && window.centralWidget()->layout())
@@ -2460,27 +2447,38 @@ void NavigationUiController::closeThreadDockIfDifferent(const QString& accountId
     // Closing, rather than merely hiding, releases the old timeline and avoids
     // restoring an unrelated dock from the session snapshot. Drafts are saved
     // by the regular ChatArea deactivation path.
-    docked->onDeactivate();
-    docked->setSplitterEdgeGutters(false, false);
-    docked->hide();
-    threadStack->removeWidget(docked);
-    hideThreadPane();
-    if (activeArea == docked) activeArea = nullptr;
-    docked->close();
-    syncSplitterEdgeGutters();
+    closeThreadView(docked);
     scheduleSessionSave();
+}
+
+void NavigationUiController::closeThreadView(ChatArea* area)
+{
+    const bool current = threadStack && threadStack->currentWidget() == area;
+    if (current) {
+        // Removing the last page can redistribute splitter space immediately.
+        // Measure and shrink before either child changes visibility.
+        hideThreadPane();
+        area->onDeactivate();
+    }
+    if (threadStack && threadStack->indexOf(area) >= 0) {
+        area->hide();
+        threadStack->removeWidget(area);
+    }
+    area->setSplitterEdgeGutters(false, false);
+    if (activeArea == area) activeArea = nullptr;
+    area->close();
+    if (current)
+        syncSplitterEdgeGutters();
 }
 
 ChatArea* NavigationUiController::activateChannel(Account& account, BackendChannel& channel)
 {
     if (!mainStack || !canPresentAccount(account)
         || account.storage()->channelMembershipUnconfirmed(channel.id)) return nullptr;
-    if (!switchingTabs)
-        saveActiveTabLocation();
-    const auto team = channelTree
-        ? channelTree->selectChannelForAccount(channel.id, account.id()) : QString();
-    return ChannelPageHost::instance(*mainStack).activate(account, channel,
-        channelTree ? channelTree->teamContextFor(channel, team) : team);
+    if (!channelTree)
+        return ChannelPageHost::instance(*mainStack).activate(account, channel, {});
+    return channelTree->activateConversation(account, channel,
+        channelTree->selectChannelForAccount(channel.id, account.id()));
 }
 
 void NavigationUiController::editScheduledPost(Account& account, const QJsonObject& post)
@@ -2585,6 +2583,21 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
 {
     if (shuttingDown)
         return QObject::eventFilter(watched, event);
+    if (pendingShrink && watched == &window && event && event->type() == QEvent::Resize) {
+        const auto shrink = *pendingShrink;
+        pendingShrink.reset();
+        const auto* resize = static_cast<QResizeEvent*>(event);
+        // Only the first native reversal of our exact resize qualifies.
+        // A different size (including a manual resize) supersedes it.
+        if (resize->spontaneous() && resize->size() == shrink.expanded
+            && resize->oldSize().width() == shrink.target && !shrink.expiry.hasExpired()) {
+            QMetaObject::invokeMethod(this, [this, shrink] {
+                if (!shuttingDown && threadStack && threadStack->isHidden()
+                    && window.size() == shrink.expanded && canResizeForThreadPane())
+                    window.resize(shrink.target, window.height());
+            }, Qt::QueuedConnection);
+        }
+    }
     if (watched == qApp && event && event->type() == QEvent::ApplicationPaletteChange
         && !headerPaletteRefreshPending_) {
         headerPaletteRefreshPending_ = true;
