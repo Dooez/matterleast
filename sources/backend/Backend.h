@@ -369,6 +369,8 @@ public:
     NetworkSessionContext& networkSession() { return _networkSession; }
     const NetworkSessionContext& networkSession() const { return _networkSession; }
     const QString& serverDomain() const { return loginData.domain; }
+    void checkCallsSupport();
+    bool callsSupported() const { return _callsSupport == CallsSupport::Available; }
     QString callsConnectionId() const { return webSocketConnector.connectionId(); }
     QString serverVersion() const { return webSocketConnector.serverVersion(); }
     ExternalImagePolicy::ProxyMode imageProxyMode() const { return _imageProxyMode; }
@@ -466,6 +468,7 @@ signals:
     void onRealtimeRecovered();
     void onWebSocketDisconnect ();
     void sessionEnding();
+    void callsSupportChanged();
     // Relays Mattermost custom_* events to an optional Calls provider.
     // Never exposes the raw WebSocket transport or authentication token.
     void onCallsPluginEvent(const QString& eventName,
@@ -553,6 +556,9 @@ private:
     LoginFailure _lastLoginFailure;
     bool _authVerificationInFlight = false;
     bool _authExpiryNotified = false;
+    enum class CallsSupport { Unknown, Checking, Available, Unavailable };
+    CallsSupport _callsSupport = CallsSupport::Unknown;
+    quint64 _callsProbeGeneration = 0;
     bool _sessionEndingNotified = false;
     uint64_t						lastStartTime;
     QAtomicInteger<unsigned>				avatarsLoaded;

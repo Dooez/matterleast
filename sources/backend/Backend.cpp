@@ -88,6 +88,41 @@ bool Backend::sendCallsPluginAction(const QString& action, const QJsonObject& da
     return loggedIn() && webSocketConnector.sendCallsPluginAction(action, data);
 }
 
+void Backend::checkCallsSupport()
+{
+    if (!loggedIn() || _sessionEndingNotified || _callsSupport != CallsSupport::Unknown)
+        return;
+
+    _callsSupport = CallsSupport::Checking;
+    const auto generation = ++_callsProbeGeneration;
+    NetworkRequest request(_networkSession, QString(),
+                           QStringLiteral("plugins/com.mattermost.calls/config"));
+    request.setTransferTimeout(8000);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::SameOriginRedirectPolicy);
+    httpConnector.get(request, HttpResponseCallback(
+        [this, generation](const QJsonDocument& doc, const QNetworkReply& reply) {
+            if (generation != _callsProbeGeneration || !loggedIn() || _sessionEndingNotified)
+                return;
+            const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const auto config = doc.object();
+            // A reverse proxy may return the login page or a JSON error with HTTP 200.
+            const bool supported = reply.error() == QNetworkReply::NoError && status == 200
+                && (config.contains(QStringLiteral("ICEServers"))
+                    || config.contains(QStringLiteral("ICEServersConfigs"))
+                    || config.contains(QStringLiteral("DefaultEnabled"))
+                    || config.contains(QStringLiteral("AllowScreenSharing"))
+                    || config.contains(QStringLiteral("EnableVideo")));
+            if (status == 0 || status == 408 || status == 429 || status >= 500) {
+                // Retry on the next conversation activation or realtime recovery.
+                _callsSupport = CallsSupport::Unknown;
+                return;
+            }
+            _callsSupport = supported ? CallsSupport::Available : CallsSupport::Unavailable;
+            emit callsSupportChanged();
+        }));
+}
+
 void Backend::requestCallsPlugin(const QString& method,
                                  const QString& relativePath,
                                  const QJsonObject& body,
@@ -847,6 +882,8 @@ void Backend::notifySessionEnding()
     if (_sessionEndingNotified)
         return;
     _sessionEndingNotified = true;
+    ++_callsProbeGeneration;
+    _callsSupport = CallsSupport::Unknown;
     _typingProfileRequests.clear();
     _gapRecoveryPending = false;
     ++_gapRecoveryGeneration;

@@ -29,6 +29,9 @@ public:
     bool offline = true;
     bool holdResponses = false;
     int identityRequests = 0;
+    int callsRequests = 0;
+    QByteArray callsStatus;
+    QByteArray callsBody;
 
     LoginHttpServer()
     {
@@ -52,11 +55,13 @@ public:
                     }
                     if (holdResponses) return;
 
-                    const QByteArray body = offline
+                    const bool config = bytes.startsWith("GET /plugins/com.mattermost.calls/config HTTP/");
+                    if (config) ++callsRequests;
+                    const QByteArray body = config ? callsBody : offline
                         ? QByteArrayLiteral("{}")
                         : QByteArrayLiteral(
                             "{\"id\":\"user-id\",\"username\":\"test-user\"}");
-                    const QByteArray status = offline
+                    const QByteArray status = config ? callsStatus : offline
                         ? QByteArrayLiteral("503 Service Unavailable")
                         : QByteArrayLiteral("200 OK");
                     socket->write("HTTP/1.1 " + status
@@ -354,6 +359,49 @@ private slots:
         QCOMPARE(changes.count(), 0);
         QVERIFY(!account->backend());
         QVERIFY(!account->loginInProgress());
+    }
+
+    void callsSupport_data()
+    {
+        QTest::addColumn<QByteArray>("status");
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<bool>("supported");
+        QTest::newRow("missing") << QByteArray("404 Not Found") << QByteArray("{}") << false;
+        QTest::newRow("forbidden") << QByteArray("403 Forbidden") << QByteArray("{}") << false;
+        QTest::newRow("proxy") << QByteArray("200 OK") << QByteArray("<html/>") << false;
+        QTest::newRow("audio-only") << QByteArray("200 OK")
+                                    << QByteArray(R"({"EnableVideo":false})") << true;
+    }
+
+    void callsSupport()
+    {
+        QFETCH(QByteArray, status);
+        QFETCH(QByteArray, body);
+        QFETCH(bool, supported);
+        LoginHttpServer server;
+        server.offline = false;
+        server.callsStatus = status;
+        server.callsBody = body;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AccountManager manager;
+        auto* account = manager.createAccount();
+        BackendLoginData credentials;
+        credentials.domain = QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort());
+        credentials.token = QStringLiteral("test-token");
+        credentials.username = QStringLiteral("test-user");
+        account->login(credentials, {}, [](bool, const QString&) {},
+                       Account::TokenPersistence::AlreadyStored);
+        QTRY_VERIFY(account->backend() && account->backend()->loggedIn());
+        auto* backend = account->backend();
+        QSignalSpy resolved(backend, &Backend::callsSupportChanged);
+        QVERIFY(!backend->callsSupported());
+        backend->checkCallsSupport();
+        backend->checkCallsSupport();
+        QTRY_COMPARE(resolved.count(), 1);
+        QCOMPARE(backend->callsSupported(), supported);
+        backend->checkCallsSupport();
+        QCOMPARE(server.callsRequests, 1);
+        QCOMPARE(backend->callsSupported(), supported);
     }
 
     void accountLoginValidatesAndRetries()

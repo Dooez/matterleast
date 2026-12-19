@@ -284,7 +284,12 @@ PluginManager::PluginManager(ApplicationRuntime* runtime)
     connect(this, &PluginManager::callsSnapshotChanged,
             this, &PluginManager::handleIncomingCallSnapshot);
     connect(this, &PluginManager::callsAvailabilityChanged, this, [this](bool available) {
-        if (!available) clearIncomingCalls();
+        if (!available) {
+            clearIncomingCalls();
+            return;
+        }
+        for (auto* backend : accounts().registeredBackends())
+            backend->checkCallsSupport();
     });
     if (QCoreApplication* app = QCoreApplication::instance()) {
         connect(app, &QCoreApplication::aboutToQuit,
@@ -329,6 +334,12 @@ void PluginManager::connectBackendSignals(Backend& backend)
     const QString id = accountId(backend);
     if (id.isEmpty()) return;
 
+    if (callsAvailable())
+        backend.checkCallsSupport();
+    connect(&backend, &Backend::onRealtimeRecovered, this, [this, owner = &backend] {
+        if (callsAvailable())
+            owner->checkCallsSupport();
+    });
     connect(&backend, &Backend::onCallsPluginEvent, this,
             [this, id, owner = &backend](const QString& name, const QJsonObject& data,
                                         const QJsonObject& broadcast) {

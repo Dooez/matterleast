@@ -14,6 +14,7 @@
 #include <QTextEdit>
 #include <QScopeGuard>
 #include <QPalette>
+#include <QLayout>
 #include <QImage>
 #include <QCryptographicHash>
 #include <QLoggingCategory>
@@ -2621,6 +2622,14 @@ private slots:
             const auto expected = AppearancePalette::forScheme(scheme).widgetPalette();
             QApplication::setPalette(expected);
             for (auto* area : {tabbed, docked}) {
+                auto* divider = area->findChild<QWidget*>(QStringLiteral("chatHeaderDivider"));
+                QVERIFY(divider);
+                QCOMPARE(divider->height(), 1);
+                QTRY_COMPARE(divider->palette().color(divider->backgroundRole()),
+                             expected.color(QPalette::Mid));
+                auto* composer = area->findChild<QLayout*>(QStringLiteral("composerLayout"));
+                QVERIFY(composer);
+                QCOMPARE(composer->contentsMargins().left(), 3);
                 auto* title = area->findChild<QLabel*>(QStringLiteral("titleLabel"));
                 auto* topic = area->findChild<QLabel*>(QStringLiteral("statusLabel"));
                 QVERIFY(title && topic);

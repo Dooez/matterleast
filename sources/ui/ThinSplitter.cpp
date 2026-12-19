@@ -20,8 +20,8 @@ QColor separatorColor(const QPalette& palette)
 {
     const QColor mid = palette.color(QPalette::Mid);
     const QColor background = palette.color(QPalette::Window);
-    if (background.lightness() >= 128)
-        return mid; // Preserve the existing appearance for light themes.
+    if (background.lightness() >= 128 || qAbs(mid.lightness() - background.lightness()) > 12)
+        return mid;
 
     // Some dark system palettes make Mid nearly identical to Window. Blend
     // toward the theme's text color to keep a one-pixel edge discernible.

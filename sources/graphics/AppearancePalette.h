@@ -71,19 +71,19 @@ struct AppearancePalette {
     {
         if (scheme == QLatin1String("nordic")) {
             return {
-                QColor("#202E3D"), QColor("#202E3D"), QColor("#26394A"), QColor("#E5EDF4"), QColor("#E5EDF4"), QColor("#9CAFC0"), QColor("#71889B"), QColor("#A2CDDA"), QColor("#417990"), QColor("#ffffff"), QColor("#40576B"), QColor("#83BCCF"),
+                QColor("#202E3D"), QColor("#202E3D"), QColor("#26394A"), QColor("#E5EDF4"), QColor("#E5EDF4"), QColor("#9CAFC0"), QColor("#71889B"), QColor("#A2CDDA"), QColor("#417990"), QColor("#ffffff"), QColor("#354A5D"), QColor("#83BCCF"),
                 {QColor("#192531"), QColor("#304353"), QColor("#28556D"), 0.16}
             };
         }
         if (scheme == QLatin1String("forest")) {
             return {
-                QColor("#233830"), QColor("#233830"), QColor("#294438"), QColor("#E5F0E8"), QColor("#E5F0E8"), QColor("#A2BDAA"), QColor("#789987"), QColor("#B4DDBE"), QColor("#407C5C"), QColor("#ffffff"), QColor("#466657"), QColor("#9ACBA6"),
+                QColor("#233830"), QColor("#233830"), QColor("#294438"), QColor("#E5F0E8"), QColor("#E5F0E8"), QColor("#A2BDAA"), QColor("#789987"), QColor("#B4DDBE"), QColor("#407C5C"), QColor("#ffffff"), QColor("#395346"), QColor("#9ACBA6"),
                 {QColor("#192D26"), QColor("#30473D"), QColor("#36644E"), 0.16}
             };
         }
         if (scheme == QLatin1String("twilight")) {
             return {
-                QColor("#17212B"), QColor("#17212B"), QColor("#242F3D"), QColor("#E5EDF4"), QColor("#E5EDF4"), QColor("#BCCBD8"), QColor("#B5C5D4"), QColor("#85C9FF"), QColor("#3675AA"), QColor("#ffffff"), QColor("#405365"), QColor("#5EB5F7"),
+                QColor("#17212B"), QColor("#17212B"), QColor("#242F3D"), QColor("#E5EDF4"), QColor("#E5EDF4"), QColor("#BCCBD8"), QColor("#B5C5D4"), QColor("#85C9FF"), QColor("#3675AA"), QColor("#ffffff"), QColor("#304050"), QColor("#5EB5F7"),
                 // Cool dark-blue surfaces retain the shared chat wallpaper.
                 {QColor("#0E1621"), QColor("#182533"), QColor("#2B5278"), 0.16}
             };
