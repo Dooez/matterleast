@@ -3121,7 +3121,6 @@ ApplicationWindow {
                             selectionMode: viewport.activeView && window.postSelectionMode
                             selected: viewport.activeView && window.controller.selectedPostIds.indexOf(rowKey) >= 0
                             selectingText: postActions.selectionTarget === messageBubble
-                            onRowKeyChanged: if (selectingText && rowKey !== postActions.key) postActions.selectionTarget = null
                             onActivated: postActions.openFor(rowKey, "actions", messageBubble)
                             onActionsRequested: postActions.openFor(rowKey, "actions", messageBubble)
                             onSelectionRequested: window.controller.setPostsSelected([rowKey], !selected)
@@ -3160,7 +3159,10 @@ ApplicationWindow {
                             onVisibleChanged: if (visible) Qt.callLater(reportHeight)
                             onImplicitHeightChanged: reportHeight()
                             onWidthChanged: reportHeight()
-                            onRowKeyChanged: reportHeight()
+                            onRowKeyChanged: {
+                                if (selectingText && rowKey !== postActions.key) postActions.selectionTarget = null
+                                reportHeight()
+                            }
                             onRowDataChanged: reportHeight()
                             onRowRevisionChanged: reportHeight()
                             Component.onCompleted: reportHeight()
