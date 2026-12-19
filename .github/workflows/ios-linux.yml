@@ -1,0 +1,153 @@
+name: iOS on Linux
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - '.github/workflows/ios-linux.yml'
+      - 'scripts/ios/**'
+      - 'sources/mobile/ios/**'
+      - 'tests/IosIntegration.cpp'
+      - 'sources/mobile/CMakeLists.txt'
+  workflow_dispatch:
+    inputs:
+      build_ipa:
+        description: Build an unsigned IPA on Ubuntu
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  packaging:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lld librsvg2-bin
+      - run: bash scripts/ios/test-package.sh
+  quick:
+    if: github.event_name == 'workflow_dispatch' && inputs.version == ''
+    name: Qt Quick startup / Linux
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache-quick
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPILERCHECK: content
+      CCACHE_BASEDIR: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          modules: qtwebsockets qtmultimedia
+          cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: quick-ccache-v1-${{ runner.os }}-${{ runner.arch }}-qt6.12.1-${{ hashFiles('dependencies.lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            quick-ccache-v1-${{ runner.os }}-${{ runner.arch }}-qt6.12.1-${{ hashFiles('dependencies.lock.json') }}-
+      - name: Build the actual Quick frontend for host smoke testing
+        run: |
+          sudo apt-get install -y --no-install-recommends extra-cmake-modules ninja-build libssl-dev ccache libva2 libva-drm2
+          ccache --zero-stats
+          cmake -S . -B build-quick -G Ninja \
+            -DMATTERLEAST_VERSION=0.0.0 -DMATTERLEAST_BUILD_QUICK_FRONTEND=ON \
+            -DBUILD_MULTIMEDIA=ON -DMATTERLEAST_ENABLE_AI=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DMATTERLEAST_BUNDLED_QCA=ON -DMATTERLEAST_USE_KEYCHAIN=OFF -DBUILD_TESTING=OFF -DMATTERLEAST_QUICK_SMOKE_TEST=ON
+          grep -qx '#define BUILD_MULTIMEDIA 0' build-quick/generated/build-config.h
+          cmake --build build-quick --target matterleast-mobile --parallel 4
+      - name: Run the shared mobile UI on Linux
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: timeout 60s build-quick/sources/mobile/matterleast-mobile --qml-smoke-test
+  ipa:
+    if: inputs.version != '' || inputs.build_ipa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IOS_MIN: '18.0'
+      IOS_SSL: ${{ github.workspace }}/.ios/ssl
+      QT_IOS: ${{ github.workspace }}/.ios/qt
+      IOS_SDK: ${{ github.workspace }}/.ios/apple/iPhoneOS26.0.sdk
+      CCACHE_DIR: ${{ github.workspace }}/.ios/ccache
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-version
+        id: version
+        with:
+          version: ${{ inputs.version }}
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-20 llvm-20 lld-20 librsvg2-bin ninja-build ccache
+          echo /usr/lib/llvm-20/bin >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+        with:
+          repository: xybp888/iOS-SDKs
+          ref: e006ed40fc54e646622695c057bf430cc4babd57
+          path: .ios/apple
+          sparse-checkout: iPhoneOS26.0.sdk
+          persist-credentials: false
+      # This pins the modified mirror, not the Xcode reference. See docs/ios.md.
+      - run: python3 scripts/ios/sdk.py "$IOS_SDK" check c2418407fc012ced74bd0a477db84446785abc47566fc256ce4d4ffc6db5a224
+      - uses: actions/cache/restore@v4
+        id: ssl
+        with:
+          path: .ios/ssl
+          key: ios26-llvm20-ssl-${{ env.IOS_MIN }}-${{ hashFiles('scripts/ios/openssl.sh') }}
+      - name: Build static OpenSSL
+        if: steps.ssl.outputs.cache-hit != 'true'
+        run: bash scripts/ios/openssl.sh
+      - uses: actions/cache/save@v4
+        if: steps.ssl.outputs.cache-hit != 'true'
+        with:
+          path: .ios/ssl
+          key: ios26-llvm20-ssl-${{ env.IOS_MIN }}-${{ hashFiles('scripts/ios/openssl.sh') }}
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          modules: qtwebsockets qtmultimedia qtshadertools
+          cache: true
+      - uses: actions/cache/restore@v4
+        id: qt
+        with:
+          path: .ios/qt
+          key: ios-qt-v1-${{ hashFiles('scripts/ios/qt.sha256') }}
+      - if: steps.qt.outputs.cache-hit != 'true'
+        run: bash scripts/ios/fetch-qt.sh
+      - uses: actions/cache/save@v4
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          path: .ios/qt
+          key: ios-qt-v1-${{ hashFiles('scripts/ios/qt.sha256') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ios/ccache
+          key: ios26-ccache-${{ github.sha }}
+          restore-keys: ios26-ccache-
+      - name: Cross-compile the Qt Quick app and create an unsigned IPA
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          export QT_HOST_PATH="$QT_ROOT_DIR"
+          bash scripts/ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matterleast-ios-arm64-unsigned
+          path: dist/matterleast-${{ steps.version.outputs.version }}-ios-arm64-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('.ios/ccache/**/CACHEDIR.TAG') != ''
+        with:
+          path: .ios/ccache
+          key: ios26-ccache-${{ github.sha }}
