@@ -463,6 +463,7 @@ jobs:
           exit $testExit
 
       - name: Thread tabs integration test (captured first run)
+        timeout-minutes: 8
         shell: pwsh
         run: |
           # The Windows GUI-subsystem test binary does not write QtTest's
@@ -470,10 +471,13 @@ jobs:
           # repeat which can hide a first-run startup race.
           $log = Join-Path $PWD 'thread-tabs-first-run.txt'
           $testProcess = Start-Process -FilePath ./build/tests/thread-tabs-integration-test.exe `
-            -ArgumentList ('-o "{0},txt"' -f $log) -PassThru -NoNewWindow
+            -ArgumentList ('-v1 -o "{0},txt"' -f $log) -PassThru -NoNewWindow
           if (-not $testProcess.WaitForExit(30000)) {
-            # Sample the actual first execution while its GUI thread is stuck.
-            # Noninvasive attachment leaves the test's own watchdog and result intact.
+            # Show the last entered test function even if CDB cannot attach.
+            Write-Warning 'Thread tabs integration test is still running after 30 seconds.'
+            if (Test-Path $log) { Get-Content $log -Tail 80 }
+            # Sample the actual first execution without suspending its threads.
+            # A killed noninvasive (-pv) debugger can leave the target suspended.
             $cdb = (Get-Command cdb.exe -ErrorAction SilentlyContinue).Source
             if (-not $cdb) {
               $sdkDebugger = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Debuggers\x64\cdb.exe'
@@ -482,10 +486,14 @@ jobs:
             if ($cdb -and -not $testProcess.HasExited) {
               $stackLog = Join-Path $PWD 'thread-tabs-hang-stack.txt'
               $stackErrors = Join-Path $PWD 'thread-tabs-hang-stack-errors.txt'
+              # Avoid slow symbol-server requests on hosted runners; the
+              # test's local linker PDB is enough to identify its call sites.
+              $symbolPath = Join-Path $PWD 'build/tests'
               $debugger = Start-Process -FilePath $cdb -ArgumentList @(
-                '-pv', '-p', "$($testProcess.Id)", '-c', '"~* kb; q"'
+                '-pvr', '-p', "$($testProcess.Id)", '-netsyms', 'no',
+                '-y', ('"{0}"' -f $symbolPath), '-c', '"~* kb; q"'
               ) -RedirectStandardOutput $stackLog -RedirectStandardError $stackErrors -PassThru -NoNewWindow
-              if (-not $debugger.WaitForExit(30000)) {
+              if (-not $debugger.WaitForExit(45000)) {
                 Write-Warning 'Noninvasive debugger did not finish its stack sample.'
                 Stop-Process -Id $debugger.Id -ErrorAction SilentlyContinue
               }
@@ -495,7 +503,14 @@ jobs:
               Write-Warning 'CDB is unavailable or the test has already exited.'
             }
           }
-          $testProcess.WaitForExit()
+          # Keep the QtTest watchdog unchanged, but never wait indefinitely
+          # if it cannot terminate the hung GUI process.
+          if (-not $testProcess.WaitForExit(360000)) {
+            Write-Warning 'Thread tabs integration test exceeded the CI process deadline.'
+            if (Test-Path $log) { Get-Content $log }
+            Stop-Process -Id $testProcess.Id -Force -ErrorAction SilentlyContinue
+            exit 1
+          }
           $testExit = $testProcess.ExitCode
           if (Test-Path $log) {
             Get-Content $log
