@@ -151,6 +151,7 @@ public:
      * Compatibility path for a sequence whose oldest boundary is not yet known.
      * Exact-count sources leave this disabled and use requestRange() normally.
      */
+    virtual void requestEarlier(int /*rows*/) { requestBeforeFirst(RequestReason::Scroll, 0); }
     virtual bool canRequestBeforeFirst() const { return false; }
     virtual void requestBeforeFirst(RequestReason reason, quint64 generation)
     {

@@ -18,6 +18,7 @@
 
 #include "chat-area/AbstractPostSource.h"
 #include "long-list/VirtualListModel.h"
+#include "long-list/ScrollMomentum.h"
 
 namespace Mattermost {
 class ReadReceiptService;
@@ -36,6 +37,7 @@ public:
     explicit MobileTimelineModel(QObject* parent = nullptr);
     ~MobileTimelineModel() override;
 
+    Q_INVOKABLE int updateMotion(double velocity, double deceleration);
     bool canLoadEarlier() const { return _source && _source->canRequestBeforeFirst(); }
     quint64 unreadCount() const;
     void setUnreadState(quint64 count, const QString& firstUnreadId, const QString& readThroughId = {});
@@ -108,9 +110,12 @@ private:
     bool _observedTail = false;
     ManualUnreadVisibilityGate _manualUnreadGate;
     UnreadEdgeShortcut _unreadEdgeShortcut;
+    ScrollMomentum _motion;
+    ScrollMomentum::Plan scrollPlan() const;
     struct PendingRange {
         LongListCore::Range range;
         quint64 epoch;
+        ScrollMomentum::Time started;
     };
     QVector<PendingRange> _pendingRanges;
     quint64 _demandEpoch = 0;

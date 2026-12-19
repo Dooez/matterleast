@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "long-list/LongListCore.h"
+#include "long-list/ScrollMomentum.h"
 
 using namespace Mattermost;
 
@@ -16,6 +17,50 @@ class LongListCoreTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void wheelMomentum()
+    {
+        ScrollMomentum motion;
+        QVERIFY(motion.impulse(-120, -500, 500, 0));
+        const int first = motion.advance(0.5, 90);
+        QCOMPARE(first, -105);
+        QVERIFY(motion.impulse(-120, -500, 500, 90));
+        QCOMPARE(first + motion.advance(1, 280), -240);
+        QVERIFY(motion.impulse(-120, -500, 500, 300));
+        QVERIFY(motion.impulse(60, -500, 40, 310));
+        QCOMPARE(motion.advance(1, 500), 40);
+        QVERIFY(motion.impulse(-120, -500, 500, 600));
+        motion.stop();
+        QCOMPARE(motion.advance(1, 790), 0);
+    }
+
+    void adaptiveDemand()
+    {
+        using Range = LongListCore::Range;
+        ScrollMomentum motion;
+        motion.observe(-4000, 1000, 0);
+        const auto fast = motion.plan(600, 8, 0);
+        QCOMPARE(fast.screens, 3);
+        motion.recordLatency(800);
+        QVERIFY(motion.plan(600, 8, 1).screens > fast.screens);
+        QCOMPARE(motion.plan(600, 8, 200).direction, 0);
+        const Range visible{50, 57};
+        const Range desired{42, 65};
+        auto ready = [](int i) { return i >= 40 || i == 22; };
+        auto request = ScrollMomentum::demand(desired, visible, 150, fast, ready);
+        QCOMPARE(request.first, 23);
+        QCOMPARE(request.last, desired.last);
+        QVERIFY(ScrollMomentum::demand(desired, visible, 150, fast,
+            [](int i) { return i > 52; }) == desired);
+        motion.observe(20000, 1000, 300);
+        const auto reversed = motion.plan(400, 20, 300);
+        QCOMPARE(reversed.screens, 6);
+        QCOMPARE(reversed.rows, 100);
+        request = ScrollMomentum::demand(desired, visible, 150, reversed,
+            [](int i) { return i < 70; });
+        QCOMPARE(request.first, desired.first);
+        QCOMPARE(request.last, 149);
+    }
+
     void emptyAndHugeExtent()
     {
         LongListCore core;

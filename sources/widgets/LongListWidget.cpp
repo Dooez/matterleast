@@ -63,21 +63,20 @@ LongListWidget::LongListWidget(QWidget* parent)
     });
 
     // Apply relative increments so a layout correction during a fling is retained.
-    wheelAnimation.setDuration(190);
+    wheelAnimation.setDuration(ScrollMomentum::DurationMs);
     wheelAnimation.setStartValue(0.0);
     wheelAnimation.setEndValue(1.0);
-    wheelAnimation.setEasingCurve(QEasingCurve::OutCubic);
     connect(&wheelAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-        const int next = qRound(wheelDistance * value.toReal());
-        const int step = next - wheelApplied;
-        wheelApplied = next;
+        const int step = momentum.advance(value.toReal());
         if (!step) return;
         auto* bar = verticalScrollBar();
         wheelInProgress = true;
         bar->setValue(bar->value() + step);
         wheelInProgress = false;
-        if (bar->value() == (step > 0 ? bar->maximum() : bar->minimum()))
+        if (bar->value() == (step > 0 ? bar->maximum() : bar->minimum())) {
             wheelAnimation.stop();
+            momentum.stop();
+        }
     });
 
     scrollAnimation.setStartValue(0.0);
@@ -162,7 +161,11 @@ void LongListWidget::destroyMaterializedWidgets()
 
 void LongListWidget::setItemCount(int count)
 {
-    if (count <= 0) wheelAnimation.stop();
+    if (count <= 0) {
+        wheelAnimation.stop();
+        momentum = {};
+        timedRange = {};
+    }
     count = std::max(0, count);
     if (count == core.size()) {
         return;
@@ -275,7 +278,11 @@ void LongListWidget::removeItems(int first, int count)
         return;
     }
 
-    if (count == core.size()) wheelAnimation.stop();
+    if (count == core.size()) {
+        wheelAnimation.stop();
+        momentum = {};
+        timedRange = {};
+    }
     const int removedLast = first + count - 1;
     const auto* bar = verticalScrollBar();
     const ViewAnchor anchor = core.anchorForRemoval(contentOffset(), bar->value() == bar->maximum(),
@@ -707,6 +714,11 @@ void LongListWidget::resolveSeekTarget(int index, quint64 generation)
 
 void LongListWidget::finishRangeRequest(int first, int last)
 {
+    if (timedRange.first == first && timedRange.last == last) {
+        if (first >= 0 && last < core.size() && (core.isAvailable(first) || core.isAvailable(last)))
+            momentum.recordLatency(ScrollMomentum::nowMs() - requestStarted);
+        timedRange = {};
+    }
     core.clearPendingRequest(first, last);
     reportPendingRequests();
     emit rangeRequestFinished(first, last);
@@ -1085,6 +1097,11 @@ void LongListWidget::resizeEvent(QResizeEvent* event)
     scheduleSync(RequestReason::Scroll);
 }
 
+ScrollMomentum::Plan LongListWidget::scrollPlan() const
+{
+    return momentum.plan(viewport()->height(), visibleRange().count());
+}
+
 void LongListWidget::wheelEvent(QWheelEvent* event)
 {
     clearSeek();
@@ -1096,20 +1113,24 @@ void LongListWidget::wheelEvent(QWheelEvent* event)
     }
 
     if (delta != 0) {
-        const int remaining = wheelAnimation.state() == QAbstractAnimation::Running
-            ? wheelDistance - wheelApplied : 0;
-        noteUserScrollStarted();
+        const auto previous = scrollPlan();
+        noteUserScrollStarted(true);
         // Trackpads already deliver smooth pixels and native momentum.
         if (pixelDelta.isNull() && event->phase() == Qt::NoScrollPhase && wheelStepMultiplier() > 1) {
             auto* bar = verticalScrollBar();
-            const int carry = (remaining > 0) == (delta < 0) ? remaining : 0;
-            wheelDistance = qBound(bar->minimum() - bar->value(), carry - delta,
-                                   bar->maximum() - bar->value());
-            wheelApplied = 0;
-            if (wheelDistance) wheelAnimation.start();
+            if (momentum.impulse(-delta, bar->minimum() - bar->value(), bar->maximum() - bar->value())) {
+                const auto next = scrollPlan();
+                if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens))
+                    scheduleSync(RequestReason::Scroll);
+                wheelAnimation.start();
+            }
             event->accept();
             return;
         }
+        const auto now = ScrollMomentum::nowMs();
+        const auto elapsed = now - lastPixelTime;
+        lastPixelTime = now;
+        momentum.observe(-1000.0 * delta / (elapsed > 0 && elapsed < 100 ? elapsed : 16), 0, now);
         wheelInProgress = true;
         verticalScrollBar()->setValue(verticalScrollBar()->value() - delta);
         wheelInProgress = false;
@@ -1201,7 +1222,12 @@ void LongListWidget::synchronizeRange(const Range& desired,
     restoreViewport(anchor, centerSeekTarget && materialized.contains(core.seekTarget()));
     layoutMaterialized();
 
-    requestMissing(desired, reason, generation);
+    auto demand = desired;
+    if (reason == RequestReason::Scroll && !core.hasSeek() && !core.hasPendingRequests()) {
+        demand = ScrollMomentum::demand(desired, visibleRange(), core.size(), scrollPlan(),
+            [this](int i) { return core.isAvailable(i); });
+    }
+    requestMissing(demand, reason, generation);
     emitRangeChanges(centerSeekTarget || reason == RequestReason::EnsureVisible
                          ? VisibilityChangeReason::ProgrammaticScroll
                          : VisibilityChangeReason::LayoutChange);
@@ -1410,6 +1436,10 @@ void LongListWidget::requestMissing(const Range& desired,
         if (!next.isValid())
             break;
         reportPendingRequests();
+        if (!timedRange.isValid() && reason == RequestReason::Scroll) {
+            timedRange = next;
+            requestStarted = ScrollMomentum::nowMs();
+        }
         emit rangeRequested(next.first, next.last, reason, generation);
         remaining.first = next.last + 1;
     }
@@ -1479,9 +1509,14 @@ void LongListWidget::releaseViewportLock(bool notify)
     }
 }
 
-void LongListWidget::noteUserScrollStarted()
+void LongListWidget::noteUserScrollStarted(bool wheel)
 {
-    stopScrollAnimation();
+    if (wheel) {
+        wheelAnimation.stop();
+        scrollAnimation.stop();
+    } else {
+        stopScrollAnimation();
+    }
     core.setEndIntent(false);
     releaseViewportLock(true);
     // A new viewport consumes only progress observed after this gesture.
@@ -1491,6 +1526,7 @@ void LongListWidget::noteUserScrollStarted()
 
 void LongListWidget::stopScrollAnimation()
 {
+    momentum.stop();
     wheelAnimation.stop();
     if (scrollAnimation.state() != QAbstractAnimation::Stopped) {
         scrollAnimation.stop();

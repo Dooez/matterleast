@@ -2,6 +2,19 @@
 
 > Part of [LongListWidget architecture](../long-list-architecture.md). Read the landing page first and load this file only when this area is relevant.
 
+## Predictive scrolling
+
+`ScrollMomentum` integrates discrete wheel impulses and samples native velocity
+without driving a second animation. Its units are viewport coordinates per
+second (pixels or terminal lines). The lead is one safety screen plus expected
+travel during smoothed request latency and an 80 ms scheduling allowance,
+bounded by remaining travel and six screens. Stale samples expire after 160 ms.
+Only the transport window expands, by one contiguous batch of 10–100 rows
+(or less at an island or boundary). Missing visible rows take priority.
+Cached availability checks do not create delegates or acquire media leases.
+Unknown-length channels use the same lead and batch hint with the existing
+before-first guard. Absolute page offsets retain their fixed page size.
+
 ## Request demand policy
 
 Pixel motion is not source demand. `LongListCore` caches the last synchronized logical viewport

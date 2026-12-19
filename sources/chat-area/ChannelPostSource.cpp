@@ -1325,6 +1325,11 @@ void ChannelPostSource::requestBeforeFirst(RequestReason reason, quint64 generat
 {
     Q_UNUSED(reason)
     Q_UNUSED(generation)
+    requestEarlier(ServerPageSize);
+}
+
+void ChannelPostSource::requestEarlier(int rows)
+{
 
     if (!channelGuard || !repository_.online() || hasRootCountEstimate || !moreBeforeFirst || beforeRequestInFlight) {
         return;
@@ -1368,7 +1373,7 @@ void ChannelPostSource::requestBeforeFirst(RequestReason reason, quint64 generat
     }
 
     repository_.loadChannelBefore(
-        channel, postIds.first(), ServerPageSize, std::move(completed));
+        channel, postIds.first(), std::clamp(rows, ServerPageSize, 100), std::move(completed));
 }
 
 int ChannelPostSource::currentLogicalCount() const

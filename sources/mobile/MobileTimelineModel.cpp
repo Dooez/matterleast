@@ -112,6 +112,7 @@ void MobileTimelineModel::setSource(AbstractPostSource* source, PostRepository* 
     _loginUserId = loginUserId;
     _storage = storage;
     _pendingRanges.clear();
+    _motion = {};
     _thumbDragging = false;
     _serverUnreadCount = 0;
     _firstUnreadId.clear();
@@ -489,6 +490,25 @@ void MobileTimelineModel::observeVisibleEdges(bool active)
     emit visiblePostObserved(id, tail);
 }
 
+ScrollMomentum::Plan MobileTimelineModel::scrollPlan() const
+{
+    return _motion.plan(_height, _geometry.visibleRange(_offset, _height).count());
+}
+
+int MobileTimelineModel::updateMotion(double velocity, double deceleration)
+{
+    const int visible = _geometry.visibleRange(_offset, _height).count();
+    const auto now = ScrollMomentum::nowMs();
+    const auto previous = _motion.plan(_height, visible, now);
+    _motion.observe(thumbDragging() || _geometry.hasSeek() || _restoreAnchor ? 0 : velocity, deceleration, now);
+    const auto next = _motion.plan(_height, visible, now);
+    if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens)) {
+        _geometry.invalidateViewportSync();
+        scheduleRefresh();
+    }
+    return next.direction < 0 ? next.screens : 1;
+}
+
 void MobileTimelineModel::loadEarlier()
 {
     if (canLoadEarlier() && !thumbDragging()) {
@@ -496,7 +516,8 @@ void MobileTimelineModel::loadEarlier()
         // An adapter flag tied to rangeRequestFinished can stick forever.
         _tail = false;
         emit edgeChanged();
-        _source->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 0);
+        const auto plan = scrollPlan();
+        _source->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
     }
 }
 
@@ -722,6 +743,7 @@ void MobileTimelineModel::demandCoordinatesChanged()
 
 void MobileTimelineModel::seekStarted()
 {
+    _motion.stop();
     _restoreAnchor.reset();
     _lockedAnchor.reset();
     emit edgeChanged();
@@ -741,6 +763,9 @@ void MobileTimelineModel::finishDemand(int first, int last)
         });
     if (it != _pendingRanges.end()) {
         const bool current = it->epoch == _demandEpoch;
+        if (current && _source && first >= 0 && last < _geometry.size()
+            && (_source->isAvailable(first) || _source->isAvailable(last)))
+            _motion.recordLatency(ScrollMomentum::nowMs() - it->started);
         _pendingRanges.erase(it);
         if (current) {
             _geometry.clearPendingRequest(first, last);
@@ -870,7 +895,18 @@ void MobileTimelineModel::refresh()
     }
     if (!thumbDragging() && !hasCurrentDemand() && _pendingRanges.size() < MaxPendingRanges
         && desired.isValid() && _geometry.needsViewportSync(desired)) {
-        const auto missing = _geometry.takeMissingRange(desired);
+        auto demand = desired;
+        if (!_restoreAnchor && !_geometry.hasSeek()) {
+            demand = ScrollMomentum::demand(desired, _geometry.visibleRange(_offset, _height),
+                _geometry.size(), scrollPlan(), [this, desired](int i) {
+                    if (desired.contains(i))
+                        return _geometry.isAvailable(i);
+                    const bool ready = _source->isAvailable(i);
+                    _geometry.setAvailable(i, ready, false);
+                    return ready;
+                });
+        }
+        const auto missing = _geometry.takeMissingRange(demand);
         if (missing.isValid()) {
             // The source completion contract has exact coordinates, not a
             // request ID. Never dispatch identical coordinates concurrently.
@@ -881,7 +917,7 @@ void MobileTimelineModel::refresh()
                 return;
             }
             _geometry.noteViewportSync(desired);
-            _pendingRanges.append({missing, _demandEpoch});
+            _pendingRanges.append({missing, _demandEpoch, ScrollMomentum::nowMs()});
             const auto reason = _geometry.hasSeek() ? AbstractPostSource::RequestReason::Seek
                 : _restoreAnchor ? AbstractPostSource::RequestReason::EnsureVisible
                                  : AbstractPostSource::RequestReason::Scroll;
