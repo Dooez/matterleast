@@ -46,7 +46,9 @@ signals:
     void extentChanged();
     void edgeChanged();
     void viewportOffsetChanged();
-    void offsetRequested(qreal offset, bool preserveMotion);
+    // During native motion the viewport may already be beyond the last
+    // sampled offset. Only the model's relative correction applies then.
+    void offsetRequested(qreal offset, bool preserveMotion, qreal geometryDelta);
     void residentMeasurementChanged();
     void estimatedItemHeightChanged();
 
