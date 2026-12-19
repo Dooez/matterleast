@@ -497,10 +497,12 @@ ScrollMomentum::Plan MobileTimelineModel::scrollPlan() const
 
 int MobileTimelineModel::updateMotion(double velocity, double deceleration)
 {
-    const auto previous = scrollPlan();
-    _motion.observe(thumbDragging() || _geometry.hasSeek() || _restoreAnchor ? 0 : velocity, deceleration);
-    const auto next = scrollPlan();
-    if (next.direction && (next.direction != previous.direction || next.screens > previous.screens)) {
+    const int visible = _geometry.visibleRange(_offset, _height).count();
+    const auto now = ScrollMomentum::nowMs();
+    const auto previous = _motion.plan(_height, visible, now);
+    _motion.observe(thumbDragging() || _geometry.hasSeek() || _restoreAnchor ? 0 : velocity, deceleration, now);
+    const auto next = _motion.plan(_height, visible, now);
+    if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens)) {
         _geometry.invalidateViewportSync();
         scheduleRefresh();
     }

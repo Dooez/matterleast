@@ -613,6 +613,37 @@ private slots:
         QVERIFY(qAbs(restored->fraction - bookmark->fraction) < 0.01);
     }
 
+    void flingPrefetchesBodiesWithoutGrowingDelegateWindow()
+    {
+        Storage storage;
+        MobileTimelineModel model;
+        auto* source = new Source(storage, 1000);
+        model.setSource(source);
+        model.setViewport(0, 600, 360);
+        QTRY_VERIFY(model.rowCount() > 0);
+        const int resident = model.rowCount();
+        const int first = source->requestedFirst;
+        source->holdRequests = true;
+
+        QVERIFY(model.updateMotion(-10000, 1000) > 1);
+        QTRY_COMPARE(source->held.size(), 1);
+        const auto batch = source->held.first();
+        QCOMPARE(batch.last, first - 1);
+        QVERIFY(batch.last - batch.first + 1 > resident);
+        QVERIFY(batch.last - batch.first + 1 <= 100);
+        QCOMPARE(model.rowCount(), resident);
+
+        // Reverse before the response arrives. It may populate the cache
+        // but cannot move the viewport or create speculative delegates.
+        const auto offset = model.viewportOffset();
+        QCOMPARE(model.updateMotion(10000, 1000), 1);
+        source->finish(batch.first, batch.last, true);
+        QCoreApplication::processEvents();
+        QCOMPARE(model.rowCount(), resident);
+        QCOMPARE(model.viewportOffset(), offset);
+        QCOMPARE(source->held.size(), 1);
+    }
+
     void pendingMeasurementsAvoidObsoletePrefetch()
     {
         Storage storage;

@@ -1113,12 +1113,15 @@ void LongListWidget::wheelEvent(QWheelEvent* event)
     }
 
     if (delta != 0) {
+        const auto previous = scrollPlan();
         noteUserScrollStarted(true);
         // Trackpads already deliver smooth pixels and native momentum.
         if (pixelDelta.isNull() && event->phase() == Qt::NoScrollPhase && wheelStepMultiplier() > 1) {
             auto* bar = verticalScrollBar();
             if (momentum.impulse(-delta, bar->minimum() - bar->value(), bar->maximum() - bar->value())) {
-                scheduleSync(RequestReason::Scroll);
+                const auto next = scrollPlan();
+                if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens))
+                    scheduleSync(RequestReason::Scroll);
                 wheelAnimation.start();
             }
             event->accept();
