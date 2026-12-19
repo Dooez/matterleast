@@ -89,15 +89,14 @@ Flickable {
     }
     Connections {
         target: viewport.listModel
-        function onOffsetRequested(offset, preserveMotion) {
+        function onOffsetRequested(offset, preserveMotion, geometryDelta) {
             if (!viewport.viewportActive)
                 return
             if (preserveMotion && (viewport.moving || viewport.flicking || viewport.dragging) && !thumb.pressed) {
-                const delta = offset - (viewport.contentY + viewport.coordinateShift)
-                // The model quantizes to logical pixels. Don't accumulate
-                // subpixel rounding corrections on every measurement.
-                if (Math.abs(delta) > 0.5)
-                    viewport.coordinateShift += delta
+                // contentY can be a frame ahead of setViewport(). Comparing
+                // it with the model's absolute offset would undo that travel.
+                if (geometryDelta !== 0)
+                    viewport.coordinateShift += geometryDelta
             } else {
                 if (!preserveMotion) {
                     // Explicit navigation is allowed to interrupt motion.

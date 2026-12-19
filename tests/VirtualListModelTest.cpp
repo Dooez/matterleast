@@ -177,6 +177,7 @@ private slots:
         QCOMPARE(offsets.size(), 1);
         QCOMPARE(offsets.first().at(0).toReal(), qreal(501 * 82));
         QVERIFY(offsets.first().at(1).toBool());
+        QCOMPARE(offsets.first().at(2).toReal(), qreal(82));
         model.rename(501, QStringLiteral("confirmed"));
         QCOMPARE(persistent.data(VirtualListModel::KeyRole).toString(), QStringLiteral("confirmed"));
         model.measure(QStringLiteral("confirmed"), 100, 300);

@@ -198,6 +198,7 @@ void VirtualListModel::remapGeometry()
 
 void VirtualListModel::publishGeometry(const LongListCore::ViewAnchor& anchor, bool preserveMotion)
 {
+    const auto previousOffset = _offset;
     if (_tail)
         _offset = _geometry.maximumOffset(_height);
     else
@@ -225,7 +226,7 @@ void VirtualListModel::publishGeometry(const LongListCore::ViewAnchor& anchor, b
     emit extentChanged();
     emit edgeChanged();
     emit viewportOffsetChanged();
-    emit offsetRequested(qreal(_offset), preserveMotion);
+    emit offsetRequested(qreal(_offset), preserveMotion, qreal(_offset - previousOffset));
     _adjusting = false;
     scheduleRefresh();
 }

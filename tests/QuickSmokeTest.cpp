@@ -920,6 +920,18 @@ QuickLongList {
                        << "flicking" << viewport->property("flicking");
             return 1;
         }
+        // A frame of native travel can precede the 16 ms model sample.
+        // Reproduce that gap synchronously, independent of CI refresh rate.
+        const auto live = logicalOffset();
+        model.setViewport(live + 29, 400, 300);
+        model.prepend();
+        if (!viewport->property("flicking").toBool()
+            || qAbs(physicalOffset() - before) > 0.01
+            || qAbs(logicalOffset() - live - 82) > 0.01) {
+            qWarning() << "Geometry update rewound unsampled native travel"
+                       << live << logicalOffset() << model.viewportOffset();
+            return 1;
+        }
         if (!waitFor([&] { return physicalOffset() < before - 10; })) {
             qWarning("Long list flick smoke: native motion did not continue after prepend");
             return 1;
