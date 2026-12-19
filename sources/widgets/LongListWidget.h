@@ -35,6 +35,7 @@
 #include <QVariantAnimation>
 #include <QVector>
 #include "long-list/LongListCore.h"
+#include "long-list/ScrollMomentum.h"
 
 class QPaintEvent;
 
@@ -322,6 +323,7 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+    ScrollMomentum::Plan scrollPlan() const;
     virtual int wheelStepMultiplier() const { return 1; }
 
 private:
@@ -369,7 +371,7 @@ private:
     void restoreViewportLock();
     void touchViewportLock();
     void releaseViewportLock(bool notify);
-    void noteUserScrollStarted();
+    void noteUserScrollStarted(bool wheel = false);
     void stopScrollAnimation();
 
     qint64 maximumContentOffset() const;
@@ -409,8 +411,10 @@ private:
     QTimer viewportLockTimer;
     QVariantAnimation scrollAnimation;
     QVariantAnimation wheelAnimation;
-    int wheelDistance = 0;
-    int wheelApplied = 0;
+    ScrollMomentum momentum;
+    ScrollMomentum::Time lastPixelTime = 0;
+    ScrollMomentum::Time requestStarted = 0;
+    Range timedRange;
     RequestReason pendingSyncReason = RequestReason::Initial;
 
     bool synchronizing = false;

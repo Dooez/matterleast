@@ -49,6 +49,7 @@ public:
                       quint64 generation) override;
 
     bool canRequestBeforeFirst() const override;
+    void requestEarlier(int rows) override;
     void requestBeforeFirst(RequestReason reason, quint64 generation) override;
 
     /** Reconcile the server tail without resetting the current viewport. */

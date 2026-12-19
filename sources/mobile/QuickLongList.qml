@@ -12,6 +12,8 @@ Flickable {
     id: viewport
     required property var listModel
     required property Component rowDelegate
+    signal motionSample(real velocity, real deceleration)
+    property int leadScreens: 1
     signal viewportActivity()
     signal userScrollStarted()
     signal thumbDragFinished()
@@ -24,7 +26,7 @@ Flickable {
     // translate both scroll bounds without changing the scrollable length.
     property real coordinateShift: 0
     readonly property real logicalOffset: contentY + coordinateShift
-    readonly property bool nearBeginning: height > 0 && logicalOffset <= height
+    readonly property bool nearBeginning: height > 0 && logicalOffset <= height * leadScreens
     topMargin: coordinateShift
     bottomMargin: -coordinateShift
     clip: true
@@ -38,6 +40,7 @@ Flickable {
             return
         // contentYChanged can run before the derived QML binding updates.
         // Read the underlying coordinates in the synchronous model callback.
+        motionSample(moving && !thumb.pressed ? verticalVelocity : 0, flickDeceleration)
         listModel.setViewport(contentY + coordinateShift, height, width)
         viewportActivity()
     }
@@ -71,6 +74,7 @@ Flickable {
         if (viewportActive)
             activateViewport()
         else {
+            motionSample(0, flickDeceleration)
             viewportSync.stop()
             cancelFlick()
         }

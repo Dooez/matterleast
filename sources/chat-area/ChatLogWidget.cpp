@@ -117,10 +117,12 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
             << " range=[" << first << ',' << last << ']'
             << " itemCount=" << itemCount();
 
-        if (!postSource || first < 0 || first > 1 || !postSource->canRequestBeforeFirst()) {
+        const auto plan = scrollPlan();
+        const int lead = plan.direction < 0 ? std::min(plan.rows, (last - first + 1) * plan.screens) : 1;
+        if (!postSource || first < 0 || first > lead || !postSource->canRequestBeforeFirst()) {
             return;
         }
-        postSource->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 0);
+        postSource->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
     });
 
     connect(this, &LongListWidget::materializedRangeChanged, this,

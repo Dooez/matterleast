@@ -2969,6 +2969,9 @@ ApplicationWindow {
                             if (observeReads) readTimer.restart()
                             else readTimer.stop()
                         }
+                        onMotionSample: function(velocity, deceleration) {
+                            leadScreens = listModel.updateMotion(velocity, deceleration)
+                        }
                         onViewportActivity: if (observeReads) readTimer.restart()
                         function prefetchEarlier() {
                             if (activeView && initialized && !listModel.thumbDragging && listModel.canLoadEarlier
