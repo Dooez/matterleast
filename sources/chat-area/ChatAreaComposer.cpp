@@ -224,7 +224,6 @@ void ChatArea::setupComposerUi()
     ui->attachButton->setAccessibleName(tr("Add"));
     configureActionButton(*ui->attachButton);
     ui->attachButton->setProperty(ThemeIconToolbarProperty, true);
-    ui->composerLayout->setContentsMargins(5, 0, 0, 0);
 
     // Keep the composer surface compact: the paperclip is the single entry
     // point for things added to a message. QPushButton::setMenu() opens the
@@ -299,7 +298,7 @@ void ChatArea::setupComposerUi()
         ui->outgoingPostCreator->document()->setDefaultFont(selected);
         const int padding = std::max(
             2, QFontMetrics(selected).lineSpacing() * 2 / 5);
-        ui->composerLayout->setContentsMargins(0, padding, 0, padding);
+        ui->composerLayout->setContentsMargins(3, padding, 0, padding);
         ui->outgoingPostCreator->updateGeometry();
     };
     applyEditorFont(chatFontOption->value().toString());

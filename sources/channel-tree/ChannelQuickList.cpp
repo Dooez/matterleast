@@ -4,6 +4,7 @@
  */
 
 #include "ChannelQuickList.h"
+#include "SidebarUnreadPreview.h"
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
 #include "SidebarQueueRows.h"
@@ -58,7 +59,13 @@ ChannelQuickList::ChannelQuickList(QWidget* parent)
     setSelectionMode(QAbstractItemView::SingleSelection);
     setUniformRowHeights(false);
     setContextMenuPolicy(Qt::CustomContextMenu);
-    setItemDelegate(new ChannelItemDelegate(this));
+    auto* delegate = new ChannelItemDelegate(this);
+    delegate->unreadPreview = [this](const QModelIndex& index) {
+        return sidebarUnreadPreview(sources_.account(index.data(SidebarItem::AccountIdRole).toString()),
+                                    index.data(SidebarItem::ChannelIdRole).toString(),
+                                    index.data(SidebarItem::ThreadIdRole).toString());
+    };
+    setItemDelegate(delegate);
     header()->setSectionResizeMode(0, QHeaderView::Stretch);
 
     connect(this, &SidebarTreeView::currentItemChanged, this,

@@ -144,8 +144,10 @@ FollowingModel& Account::following()
 
 ConversationsManager& Account::conversations()
 {
-    if (!_conversations)
+    if (!_conversations) {
         _conversations = std::make_unique<ConversationsManager>(*_storage);
+        _conversations->loadNotificationRules(_accountId);
+    }
     return *_conversations;
 }
 

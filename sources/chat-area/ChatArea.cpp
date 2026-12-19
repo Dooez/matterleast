@@ -354,6 +354,13 @@ void ChatArea::retireThreadSource()
 
 void ChatArea::setupHeaderUi()
 {
+    auto* divider = new QWidget(this);
+    divider->setObjectName(QStringLiteral("chatHeaderDivider"));
+    divider->setFixedHeight(1);
+    divider->setBackgroundRole(QPalette::Mid);
+    divider->setAutoFillBackground(true);
+    ui->verticalLayout->insertWidget(ui->verticalLayout->indexOf(ui->listWidget), divider);
+
     // Topics and post bodies share the same team-scoped ~channel routing.
     ui->statusLabel->setLinkTeamName(conversationTeamName(channel, teamContextId()));
 
@@ -386,7 +393,8 @@ void ChatArea::setupHeaderUi()
             if (!calls.callsAvailable()) return;
             const auto state = calls.callsSnapshot();
             const QString accountId = account_.id();
-            if (state.state == MatterLeast::PluginApi::CallsState::Idle && session()) {
+            if (state.state == MatterLeast::PluginApi::CallsState::Idle && session()
+                && session()->callsSupported()) {
                 calls.startCall(accountId, channel.id);
             } else if (state.accountId == accountId && state.channelId == channel.id
                        && state.state != MatterLeast::PluginApi::CallsState::Leaving) {
@@ -538,6 +546,8 @@ void ChatArea::bindSession(Backend* transport)
     auto* context = sessionConnections_;
     connect(transport, &Backend::sessionEnding, context, [this] { bindSession(nullptr); });
     connect(transport, &QObject::destroyed, context, [this] { bindSession(nullptr); });
+    if (chatCallButton)
+        connect(transport, &Backend::callsSupportChanged, context, [this] { refreshCallButton(); });
     bindComposerSession(*context);
     connect(transport, &Backend::scheduledSummaryChanged, context, [this] { refreshScheduledIndicator(); });
     connect(transport, &Backend::onRealtimeRecovered, context, [this] {
@@ -637,8 +647,12 @@ void ChatArea::refreshCallButton()
         || channel.type == BackendChannel::groupChannel;
     // A converted GM no longer offers new calls, but an existing call can
     // still be ended from its original header.
-    chatCallButton->setVisible(conversation || current);
-    if (!conversation && !current) return;
+    auto* backend = session();
+    if (conversation && !current && backend)
+        backend->checkCallsSupport();
+    const bool visible = current || (conversation && backend && backend->callsSupported());
+    chatCallButton->setVisible(visible);
+    if (!visible) return;
     const bool otherCall = active && !current;
     const bool leaving = state.state == CallsState::Leaving;
     const bool failed = state.state == CallsState::Failed;

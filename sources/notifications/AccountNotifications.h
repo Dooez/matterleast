@@ -66,7 +66,7 @@ private:
         QObject* context = nullptr;
     };
     QHash<const Backend*, Subscription> subscriptions_;
-    struct RingingInvitation { quint64 generation; bool audible; };
+    struct RingingInvitation { quint64 generation; bool audible; QString channelId; };
     QHash<const Backend*, QHash<QString, RingingInvitation>> ringing_;
     bool hasAudibleRinging() const;
     quint64 callGeneration_ = 0;

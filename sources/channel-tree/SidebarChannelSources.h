@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <QMap>
 #include <QObject>
 #include <QPointer>
@@ -59,7 +60,8 @@ public:
         const QHash<int, QString>& destinationLabels);
     SidebarTeamReconcileResult reconcileMerged(
         SidebarTreeNode& root, const QStringList& accountIds, bool alphabetical,
-        const BackendChannel* current);
+        const BackendChannel* current,
+        const std::function<bool(const QString&, const QString&)>& alreadyShown = {});
     SidebarTreeNode* insertChannel(const QString& accountId, const QString& teamId,
                                    SidebarTreeNode& parent, BackendChannel& channel);
 

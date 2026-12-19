@@ -163,6 +163,11 @@ private slots:
                  "Dark theme separator should be more visible than QPalette::Mid");
         QCOMPARE(handle->contentsRect().width(), ThinSplitter::VisibleHandleExtent);
 
+        dark.setColor(QPalette::Mid, QColor(48, 64, 80));
+        splitter.setPalette(dark);
+        const QImage themedLine = handle->grab(handle->contentsRect()).toImage();
+        QCOMPARE(themedLine.pixelColor(0, themedLine.height() / 2), dark.color(QPalette::Mid));
+
         QPalette light = dark;
         light.setColor(QPalette::Window, QColor(245, 245, 245));
         light.setColor(QPalette::WindowText, QColor(35, 35, 35));

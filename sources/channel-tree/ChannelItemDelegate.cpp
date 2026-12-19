@@ -13,6 +13,8 @@
 #include <QtMath>
 #include <QTimer>
 
+#include "Settings.h"
+#include "options/MLOptions.h"
 #include "ChannelIcons.h"
 #include "SidebarItem.h"
 #include "backend/types/BackendChannel.h"
@@ -89,6 +91,14 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent)
 {
     if (!view_)
         return;
+    auto* mode = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+    compact = mode->value().toBool();
+    connect(mode, &MLOptionObject::changed, this, [this, mode] {
+        compact = mode->value().toBool();
+        if (!view_) return;
+        view_->doItemsLayout();
+        view_->viewport()->update();
+    });
     view_->viewport()->installEventFilter(this);
     view_->viewport()->setMouseTracking(true);
     view_->installEventFilter(this);
@@ -265,7 +275,9 @@ QSize ChannelItemDelegate::sizeHint(const QStyleOptionViewItem& option,
     const int textHeight = qMax(QFontMetrics(resolved.font).height(),
                                 QFontMetrics(otherWeight).height())
         + 2 * RowVerticalPadding;
-    hint.setHeight(qMax(qMax(avatarHeight, actionHeight), textHeight));
+    const int kind = index.data(SidebarItem::KindRole).toInt();
+    const bool expanded = !compact && (kind == SidebarItem::Channel || kind == SidebarItem::Thread);
+    hint.setHeight(qMax(qMax(avatarHeight, actionHeight), expanded ? 2 * textHeight : textHeight));
 
     const auto geometry = dragGeometry(index);
     const int contentHeight = qMax(0, qRound(hint.height() * (1.0 - geometry.collapse)));
@@ -498,6 +510,22 @@ void ChannelItemDelegate::paint(QPainter* painter,
     painter->setPen(textColor);
 
     const QFontMetrics metrics(font);
+    if (!compact && (channel || index.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread)) {
+        const int half = textRect.height() / 2;
+        const QRect second = textRect.adjusted(0, half, 0, 0);
+        textRect.setHeight(half);
+        const auto preview = unreadPreview ? unreadPreview(index) : QString();
+        if (!preview.isEmpty()) {
+            painter->save();
+            QFont detailFont = font;
+            detailFont.setBold(false);
+            painter->setFont(detailFont);
+            painter->setOpacity(painter->opacity() * (selected ? 0.88 : 0.68));
+            painter->drawText(second, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                QFontMetrics(detailFont).elidedText(preview, Qt::ElideRight, second.width()));
+            painter->restore();
+        }
+    }
     const QPixmap statusEmoji = index.data(
         SidebarItem::CustomStatusEmojiRole).value<QPixmap>();
     const int emojiSize = qMin(metrics.height(), 18);

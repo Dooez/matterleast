@@ -620,7 +620,8 @@ SidebarTeamReconcileResult SidebarChannelSources::reconcileTeam(
 
 SidebarTeamReconcileResult SidebarChannelSources::reconcileMerged(
     SidebarTreeNode& root, const QStringList& accountIds, bool alphabetical,
-    const BackendChannel* current)
+    const BackendChannel* current,
+    const std::function<bool(const QString&, const QString&)>& alreadyShown)
 {
     QVector<SidebarMergedConversation> desired;
     for (const QString& id : accountIds) {
@@ -631,6 +632,8 @@ SidebarTeamReconcileResult SidebarChannelSources::reconcileMerged(
         auto& sidebar = owner->conversations();
         const auto* retained = current && &current->storage == &storage ? current : nullptr;
         for (const QString& channelId : sidebar.visibleDirectConversationIds(retained)) {
+            if (alreadyShown && !sidebar.conversationSearchActive() && alreadyShown(id, channelId))
+                continue;
             auto* channel = storage.getChannelById(channelId);
             if (!channel)
                 continue;

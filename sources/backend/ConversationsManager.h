@@ -40,6 +40,19 @@ public:
     void startSessionProjection();
     void clear();
 
+    // Local desktop rules never alter server unread or mention semantics.
+    struct NotificationRule {
+        qint64 until = 0; // Epoch milliseconds, negative for indefinite.
+        bool silent = false;
+        bool paused() const;
+        void include(NotificationRule other);
+    };
+    void loadNotificationRules(const QString& accountId);
+    NotificationRule notificationRule(const QString& id, bool category) const;
+    void setNotificationRule(const QString& id, bool category, NotificationRule rule);
+    NotificationRule effectiveNotifications(const QString& channelId) const;
+    bool individuallyMuted(const QString& id) const { return mutedChannelIds.contains(id); }
+
     bool isChannelMuted(const BackendChannel& channel) const;
     bool isChannelFavorite(const BackendChannel& channel,
                            const QString& teamId = {}) const;
@@ -166,6 +179,7 @@ public:
                              bool storeResponse = true);
 
 signals:
+    void notificationRulesChanged();
     void channelMutedChanged(const QString& channelId, bool muted);
     void channelMentionedChanged(const QString& channelId, bool mentioned);
     void channelActivityChanged(const QString& channelId);
@@ -202,6 +216,10 @@ private:
     QPointer<QObject> sessionConnections;
     bool sessionProjectionStarted = false;
     QPointer<HTTPConnector> httpConnector;
+    QString notificationSettingsKey;
+    QHash<QString, NotificationRule> conversationRules;
+    QHash<QString, NotificationRule> categoryRules;
+    QHash<QString, NotificationRule> inheritedRules;
     QSet<QString> mutedChannelIds;
     QSet<QString> mutedCategoryChannelIds;
     QString _conversationSearchTerm;

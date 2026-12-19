@@ -89,3 +89,7 @@ palette serialization, invalid color/ID rejection, built-in overrides,
 catalog rollback, live selector updates, light/dark filtering and deletion
 of an active scheme. Real editor layout, native QColorDialog behavior and
 platform-specific palette rendering still need interactive acceptance.
+
+The desktop chat header uses a one-pixel divider with the live palette's
+`Mid` role. Splitters respect the configured divider except for dark
+palettes where it is nearly indistinguishable from the window background.

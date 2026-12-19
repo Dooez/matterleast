@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 
 #include <QHash>
@@ -16,6 +17,9 @@ class ChannelItemDelegate : public QStyledItemDelegate
     Q_OBJECT
 public:
     explicit ChannelItemDelegate(QObject* parent = nullptr);
+
+    bool compact = true;
+    std::function<QString(const QModelIndex&)> unreadPreview;
 
     // Desktop-only, per-view transient state. The shared model never stores
     // pixel extents, animation progress or pointer hover.

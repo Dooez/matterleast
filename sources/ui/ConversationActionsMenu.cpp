@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDialog>
 #include <QFormLayout>
 #include <QLabel>
@@ -205,6 +206,107 @@ QString ConversationActionsMenu::channelWebUrl(Backend& backend,
     return ConversationReference::webUrl(backend, channel, preferredTeamId);
 }
 
+void ConversationActionsMenu::addNotifications(QMenu& menu, Account& account,
+                                                const QString& id, const QString& categoryTeam)
+{
+    auto* action = menu.addAction(QObject::tr("Notifications"));
+    action->setObjectName(QStringLiteral("toggleConversationMuteAction"));
+    IconUtils::setMenuActionIcon(*action, QStringLiteral(":/icons/bell"));
+    auto* submenu = new QMenu(&menu);
+    auto* mute = submenu->addAction(QObject::tr("Mute"));
+    auto* silent = submenu->addAction(QObject::tr("Disable sound"));
+    const bool category = !categoryTeam.isEmpty();
+    const auto resolve = [owner = QPointer<Account>(&account),
+                          session = QPointer<Backend>(account.backend()), id, categoryTeam, category] {
+        if (!owner || !session || owner->backend() != session.data())
+            return static_cast<ConversationsManager*>(nullptr);
+        auto& service = owner->conversations();
+        if (!category) return getChannel(*session, id) ? &service : nullptr;
+        auto* state = service.teamState(categoryTeam);
+        return state && state->category(id) ? &service : nullptr;
+    };
+    silent->setObjectName(QStringLiteral("toggleNotificationSoundAction"));
+    const auto refreshSound = [=] {
+        auto* service = resolve();
+        if (!service) {
+            silent->setEnabled(false);
+            return;
+        }
+        const bool disabled = service->notificationRule(id, category).silent;
+        const bool inherited = !category && !disabled && service->effectiveNotifications(id).silent;
+        silent->setEnabled(!inherited);
+        silent->setData(!disabled);
+        silent->setText(inherited ? QObject::tr("Sound disabled by category")
+                        : disabled ? QObject::tr("Enable sound") : QObject::tr("Disable sound"));
+    };
+    QObject::connect(submenu, &QMenu::aboutToShow, silent, refreshSound);
+    const auto refresh = [=] {
+        auto* service = resolve();
+        action->setEnabled(service != nullptr);
+        if (!service) return;
+        const auto rule = service->notificationRule(id, category);
+        const bool muted = rule.paused() || (category
+            ? service->teamState(categoryTeam)->category(id)->muted
+            : service->individuallyMuted(id));
+        const bool inherited = !category && !muted && service->effectiveNotifications(id).paused();
+        action->setMenu(muted || inherited ? nullptr : submenu);
+        action->setEnabled(!inherited);
+        action->setText(inherited ? QObject::tr("Muted by category")
+                        : muted ? QObject::tr("Enable notifications") : QObject::tr("Notifications"));
+        refreshSound();
+    };
+    QObject::connect(&menu, &QMenu::aboutToShow, action, refresh);
+    refresh();
+    const auto changeMute = [=, session = QPointer<Backend>(account.backend()),
+                             parent = QPointer<QWidget>(menu.parentWidget())](bool enabled) {
+        auto* service = resolve();
+        if (!service || !session) return;
+        auto rule = service->notificationRule(id, category);
+        rule.until = 0;
+        if (category) {
+            auto value = *service->teamState(categoryTeam)->category(id);
+            if (!value.supportsMute()) {
+                rule.until = enabled ? -1 : 0;
+            } else if (value.muted != enabled) {
+                value.muted = enabled;
+                service->updateCategory(value, {}, [parent] {
+                    warnIfFailed(parent, QObject::tr("Category update"),
+                                 QObject::tr("Could not update this category."), false);
+                });
+            }
+        } else if (service->individuallyMuted(id) != enabled) {
+            service->setChannelMuted(*getChannel(*session, id), enabled);
+        }
+        if (service->notificationRule(id, category).until != rule.until)
+            service->setNotificationRule(id, category, rule);
+    };
+    QObject::connect(action, &QAction::triggered, action, [changeMute] { changeMute(false); });
+    QObject::connect(mute, &QAction::triggered, mute, [changeMute] { changeMute(true); });
+    QObject::connect(silent, &QAction::triggered, silent, [=] {
+        if (auto* service = resolve()) {
+            auto rule = service->notificationRule(id, category);
+            // Apply the command the user saw, even if another menu changed the rule.
+            rule.silent = silent->data().toBool();
+            service->setNotificationRule(id, category, rule);
+            refreshSound();
+        }
+    });
+    submenu->addSeparator();
+    const auto pause = [=](const QString& label, int minutes) {
+        auto* item = submenu->addAction(label);
+        QObject::connect(item, &QAction::triggered, item, [=] {
+            if (auto* service = resolve()) {
+                auto rule = service->notificationRule(id, category);
+                rule.until = QDateTime::currentMSecsSinceEpoch() + minutes * 60000;
+                service->setNotificationRule(id, category, rule);
+            }
+        });
+    };
+    pause(QObject::tr("Mute for 10 minutes"), 10);
+    pause(QObject::tr("Mute for 1 hour"), 60);
+    pause(QObject::tr("Mute for 6 hours"), 360);
+}
+
 void ConversationActionsMenu::populate(
     QMenu& menu, Account& account, const QString& channelId,
     const QString& teamId, QWidget* dialogParent, const QString& rootId)
@@ -316,21 +418,13 @@ void ConversationActionsMenu::populate(
         });
     });
 
-    QAction* muted = addAction(
-        menu, QStringLiteral("toggleConversationMuteAction"),
-        QObject::tr("Mute conversation"), QStringLiteral(":/icons/bell"),
-        [conversationModel, activeChannel] {
-        auto* service = conversationModel();
-        if (auto* channel = activeChannel(); service && channel)
-            service->setChannelMuted(*channel, !service->isChannelMuted(*channel));
-    });
+    addNotifications(menu, account, channelId);
     QObject::connect(&menu, &QMenu::aboutToShow, &menu,
-                     [favorite, muted, activeChannel, resolveTeam, conversationModel] {
+                     [favorite, activeChannel, resolveTeam, conversationModel] {
         const BackendChannel* channel = activeChannel();
         auto* model = conversationModel();
         if (!channel || !model) {
             favorite->setEnabled(false);
-            muted->setEnabled(false);
             return;
         }
         auto& service = *model;
@@ -346,9 +440,6 @@ void ConversationActionsMenu::populate(
         IconUtils::setMenuActionIcon(
             *favorite, isFavorite ? QStringLiteral(":/icons/heart-filled")
                                   : QStringLiteral(":/icons/heart-outline"));
-        const bool isMuted = service.isChannelMuted(*channel);
-        muted->setText(isMuted ? QObject::tr("Unmute conversation")
-                               : QObject::tr("Mute conversation"));
     });
 
     QMenu* categories = menu.addMenu(QObject::tr("Move to category"));
