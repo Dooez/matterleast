@@ -1225,6 +1225,7 @@ private slots:
         rules.setNotificationRule(id, false, {});
         const auto clickSound = [&] {
             QString label;
+            int activations = 0;
             QTimer click;
             click.setSingleShot(true);
             connect(&click, &QTimer::timeout, &tree, [&] {
@@ -1233,17 +1234,25 @@ private slots:
                 auto* sound = menu->findChild<QAction*>(QStringLiteral("toggleNotificationSoundAction"));
                 auto* submenu = sound ? qobject_cast<QMenu*>(sound->parent()) : nullptr;
                 if (submenu && sound->isEnabled()) {
-                    submenu->popup(menu->mapToGlobal(QPoint(menu->width(), 0)));
+                    // Enter through the parent so Qt tracks the actual submenu
+                    // and sees the pointer move away from its popup position.
+                    auto* parentAction = submenu->menuAction();
+                    QTest::mouseMove(menu, menu->actionGeometry(parentAction).center());
+                    menu->setActiveAction(parentAction);
+                    const auto point = submenu->actionGeometry(sound).center();
+                    QTest::mouseMove(submenu, point);
                     label = sound->text();
-                    QTest::mouseClick(submenu, Qt::LeftButton, Qt::NoModifier,
-                                      submenu->actionGeometry(sound).center());
+                    QSignalSpy triggered(sound, &QAction::triggered);
+                    QTest::mouseClick(submenu, Qt::LeftButton, Qt::NoModifier, point);
+                    activations = triggered.count();
                     submenu->close();
                 }
                 menu->close();
             });
             click.start(0);
             tree.showConversationContextMenu(*row, QPoint(30, 30));
-            return label;
+            return activations == 1 ? label
+                : QStringLiteral("Unexpected activation count: %1").arg(activations);
         };
         QCOMPARE(clickSound(), QObject::tr("Disable sound"));
         QVERIFY(rules.effectiveNotifications(id).silent);

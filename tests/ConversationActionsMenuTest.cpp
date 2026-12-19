@@ -101,6 +101,13 @@ class ConversationActionsMenuTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // Match the application's native settings scope on Windows.
+        QCoreApplication::setOrganizationName(QStringLiteral("matterleast-tests"));
+        QCoreApplication::setApplicationName(QStringLiteral("conversation-actions-menu-test"));
+    }
+
     void channelNamesAreSharedAcrossCreationAndConversion()
     {
         QCOMPARE(generatedChannelName(QStringLiteral(" Private Project 2026 ")),
