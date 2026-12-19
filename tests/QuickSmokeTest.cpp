@@ -292,6 +292,8 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
         auto drag = QTest::touchEvent(&selectionWindow, QTest::createTouchDevice(), false);
         drag.press(0, start).commit();
         QTest::qWait(20);
+        drag.move(0, start + QPoint(20, 0)).commit();
+        QTest::qWait(20);
         drag.move(0, start + QPoint(55, 0)).commit();
         QTest::qWait(20);
         drag.release(0, start + QPoint(55, 0)).commit();

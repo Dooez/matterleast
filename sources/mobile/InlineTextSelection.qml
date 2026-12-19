@@ -8,12 +8,13 @@ Item {
     required property string html
     required property font textFont
     readonly property alias editor: text
-    implicitHeight: Math.ceil(text.contentHeight)
+    implicitHeight: Math.ceil(text.contentHeight) + 32
 
     TextEdit {
         id: text
         objectName: "messageSelectionText"
         width: parent.width
+        y: 16
         height: contentHeight
         font: surface.textFont
         text: surface.html
@@ -33,7 +34,7 @@ Item {
     // The timeline can still steal vertical flicks from the text. Only the
     // two grips own their drag exclusively, including for multi-line ranges.
     MouseArea {
-        anchors.fill: parent
+        anchors.fill: text
         property int anchor: 0
         property bool dragged: false
         onPressed: function(mouse) {
@@ -56,7 +57,7 @@ Item {
         }
     }
 
-    component Grip: MouseArea {
+    component Grip: Item {
         id: grip
         required property bool first
         readonly property int index: first ? text.selectionStart : text.selectionEnd
@@ -66,26 +67,35 @@ Item {
             const layoutHeight = text.contentHeight
             return text.positionToRectangle(index)
         }
-        readonly property real edge: first ? caret.y : caret.y + caret.height
-        property point offset
+        readonly property real edge: text.y + caret.y + (first ? 0 : caret.height)
         width: 40
         height: 40
         x: caret.x - width / 2
         y: edge - height / 2 + (first ? -8 : 8)
         visible: text.selectionEnd > text.selectionStart
-        preventStealing: true
-        onPressed: function(mouse) {
-            const point = mapToItem(text, mouse.x, mouse.y)
-            offset = Qt.point(point.x - caret.x, point.y - caret.y - caret.height / 2)
-        }
-        onPositionChanged: function(mouse) {
-            if (!pressed) return
-            const point = mapToItem(text, mouse.x, mouse.y)
-            const pos = text.positionAt(point.x - offset.x, point.y - offset.y)
-            if (first && pos < text.selectionEnd)
-                text.select(pos, text.selectionEnd)
-            else if (!first && pos > text.selectionStart)
-                text.select(text.selectionStart, pos)
+        DragHandler {
+            objectName: grip.first ? "startGripDrag" : "endGripDrag"
+            target: null
+            dragThreshold: 0
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            property point origin
+            function updateRange() {
+                if (!active) return
+                // The grip itself moves with every change of selection. Use
+                // the movement in scene coordinates relative to the press.
+                const dx = centroid.scenePosition.x - centroid.scenePressPosition.x
+                const dy = centroid.scenePosition.y - centroid.scenePressPosition.y
+                const pos = text.positionAt(origin.x + dx, origin.y + dy)
+                if (grip.first && pos < text.selectionEnd)
+                    text.select(pos, text.selectionEnd)
+                else if (!grip.first && pos > text.selectionStart)
+                    text.select(text.selectionStart, pos)
+            }
+            onActiveChanged: if (active) {
+                origin = Qt.point(grip.caret.x, grip.caret.y + grip.caret.height / 2)
+                updateRange()
+            }
+            onCentroidChanged: updateRange()
         }
         Rectangle {
             anchors.centerIn: parent
