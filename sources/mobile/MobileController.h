@@ -7,6 +7,7 @@
 #include <map>
 #include <QPointer>
 #include <QModelIndex>
+#include <QPersistentModelIndex>
 #include <QUrl>
 #include <QAbstractItemModel>
 #include <QSortFilterProxyModel>
@@ -49,12 +50,13 @@ class MobileSidebarProxy final : public QSortFilterProxyModel
 public:
     using TeamKey = QPair<QString, QString>;
     const TeamKey& selectedTeam() const { return _selectedTeam; }
-    void selectTeam(const TeamKey& team);
+    void selectTeam(const TeamKey& team, bool waitingForTeam);
     void refreshCollapsedFilter(bool searchActive);
 protected:
     bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
 private:
     TeamKey _selectedTeam;
+    bool _waitingForTeam = false;
     bool _searchActive = false;
 };
 
@@ -483,6 +485,7 @@ private:
     MobileTimelineModel& activeTimeline() { return _rootId.isEmpty() ? _channelTimeline : _threadTimeline; }
     const MobileTimelineModel& activeTimeline() const { return _rootId.isEmpty() ? _channelTimeline : _threadTimeline; }
     void refreshTimelineContent();
+    void scheduleAvatarRefresh();
     enum class ChannelRefresh { None, Directs, Catalog };
     void scheduleChannels(ChannelRefresh scope = ChannelRefresh::Catalog);
     void refreshMergedDirects();
@@ -528,6 +531,11 @@ private:
     bool _serverEditOwnsAttempt = false;
     SidebarTreeModel _sidebarModel;
     MobileSidebarProxy _sidebarProxy;
+    QTimer _initialTeamWait;
+    QPersistentModelIndex _announcedTeamRoot;
+    QString _announcedTeamTitle;
+    int _announcedTeamCount = 0;
+    int _announcedTeamPosition = 0;
     SidebarChannelSources _sidebar;
     QStringList _visibleAccountIds;
     SidebarTreeNode* _sharedConversations = nullptr;
@@ -608,6 +616,7 @@ private:
     quint64 _restoreGeneration = 0;
     quint64 _navigationGeneration = 0;
     quint64 _avatarRevision = 0;
+    bool _avatarRefreshScheduled = false;
     UserProfileModel _profileModel;
     quint64 _emojiRevision = 0;
     quint64 _mentionRevision = 0;

@@ -40,6 +40,7 @@ struct SidebarTeamReconcileInput {
     int draftCount = 0;
     QVector<QPair<QString, QString>> savedSearches; // Stable local ID, label.
     std::function<std::optional<SidebarChannelData>(const QString&)> channel;
+    std::function<bool(const SidebarTreeNode&, bool)> categoryCollapsed;
 };
 
 struct SidebarTeamReconcileResult {
@@ -51,7 +52,7 @@ struct SidebarTeamReconcileResult {
 // materialization and the merged conversations branch.
 SidebarTreeNode* insertSidebarChannel(SidebarTreeNode& parent, const QString& accountId,
                                       const QString& teamId, const QString& channelId,
-                                      const SidebarChannelData& data);
+                                      const SidebarChannelData& data, int position = -1);
 
 // Update only the single-account Direct Messages category outside search.
 // Pass IDs from the team projection so Favorites remain excluded.
