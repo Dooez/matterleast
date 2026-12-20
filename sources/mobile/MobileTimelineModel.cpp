@@ -373,44 +373,47 @@ void MobileTimelineModel::resetReadObservation(const QString& manualUnreadPostId
     emit edgeChanged();
 }
 
+int MobileTimelineModel::firstUnreadEdgeIndex() const
+{
+    return _source ? _source->firstUnreadIndex(_source->unreadCountAfter(_serverUnreadCount, _observedReadId),
+        _observedReadId, _firstUnreadId, _readRoots) : -1;
+}
+
 void MobileTimelineModel::jumpToUnreadOrEnd()
 {
     cancelViewportRestore();
-    if (_source && !_unreadEdgeShortcut.shouldJumpToEnd(_manualUnreadGate.active())) {
-        const int target = _source->firstUnreadIndex(_source->unreadCountAfter(_serverUnreadCount, _observedReadId),
-            _observedReadId, _firstUnreadId, _readRoots);
-        if (target >= 0 && target < _geometry.size()) {
-            const qint64 top = _geometry.prefixHeight(target);
-            const qint64 bottom = _geometry.prefixHeight(target + 1);
-            // A measured fitting row is aligned at the bottom; an unmeasured
-            // or oversized one starts at its top, as in the widget frontend.
-            // Estimated visibility is not evidence that an unread post has
-            // been consumed. A repeat before measurement must not skip it.
-            _tail = false;
-            const qint64 desired = _geometry.isMeasured(target) && bottom - top <= _height
-                ? bottom - _height : top;
-            _offset = qBound<qint64>(0, desired, _geometry.maximumOffset(_height));
-            publishGeometry(_geometry.captureAnchor(_offset, false));
-            return;
-        }
-    }
-    jumpToEnd();
+    const int first = firstUnreadEdgeIndex();
+    if (first < 0 || first >= _geometry.size())
+        return jumpToEnd();
+
+    const UnreadEdgeShortcut::Target target{first, _source->postIdAt(first)};
+    const auto alignment = _unreadEdgeShortcut.press(*_source, target,
+        {_geometry.isMeasured(first) ? _geometry.value(first) : 0,
+         bool(measuredVisibility(target.id, first) & LongListCore::Body)},
+        _height, _manualUnreadGate.active());
+    if (!alignment)
+        return jumpToEnd();
+
+    _readingUpwards = false;
+    _tail = false;
+    const auto desired = _geometry.alignedOffset(first, *alignment, _offset, _height);
+    _offset = qBound<qint64>(0, desired, _geometry.maximumOffset(_height));
+    publishGeometry(_geometry.captureAnchor(_offset, false));
 }
 
-bool MobileTimelineModel::lowerEdgeVisible(const QString& key, int index) const
+unsigned MobileTimelineModel::measuredVisibility(const QString& key, int index) const
 {
     if (!_source || index < 0 || index >= _geometry.size()
         || !_source->isAvailable(index) || !_geometry.isMeasured(index)
         || _residentMeasurements.value(key, 0) != _geometry.value(index))
-        return false;
+        return 0;
     const auto top = _geometry.prefixHeight(index);
     // A geometry transaction can publish the new offset before the delegate
     // positions are reconciled. Do not read from that intermediate state.
     const auto row = std::find_if(_rows.cbegin(), _rows.cend(),
         [&key](const Row& item) { return item.key == key; });
     return row != _rows.cend() && row->top == top
-        && (LongListCore::visibility(top - _offset, _geometry.value(index), _height)
-            & LongListCore::Bottom);
+        ? LongListCore::visibility(top - _offset, _geometry.value(index), _height) : 0;
 }
 
 void MobileTimelineModel::observeVisibleEdges(bool active)
@@ -426,12 +429,12 @@ void MobileTimelineModel::observeVisibleEdges(bool active)
         if (index >= 0)
             indices.append(index);
     }
+    const auto visibleEdge = [this](int row) {
+        const auto id = _source->postIdAt(row);
+        return _source->isPostPositionAuthoritative(id) && lowerEdgeVisible(id, row);
+    };
     int index = -1;
-    const BackendPost* newest = _source->newestAuthoritativePost(indices,
-        [this](int row) {
-            const auto id = _source->postIdAt(row);
-            return _source->isPostPositionAuthoritative(id) && lowerEdgeVisible(id, row);
-        }, index);
+    const BackendPost* newest = _source->newestAuthoritativePost(indices, visibleEdge, index);
     if (_manualUnreadGate.active()) {
         const auto id = _manualUnreadGate.postId();
         const int markerIndex = _source->indexOfPost(id);
@@ -456,11 +459,13 @@ void MobileTimelineModel::observeVisibleEdges(bool active)
     if (!newest)
         return;
     // The newest row can be a reply, including when scrolling back to the root.
+    bool rootVisible = false;
     if (!_threadRootId.isEmpty()) {
         const int row = _source->indexOfPost(_threadRootId);
-        if (row >= 0 && _source->isAuthoritativeRow(row)
+        rootVisible = row >= 0 && _source->isAuthoritativeRow(row)
             && _source->isPostPositionAuthoritative(_threadRootId)
-            && lowerEdgeVisible(_threadRootId, row))
+            && lowerEdgeVisible(_threadRootId, row);
+        if (rootVisible)
             emit visibleRootObserved(_threadRootId);
     }
     if (_readReceipts) {
@@ -472,28 +477,28 @@ void MobileTimelineModel::observeVisibleEdges(bool active)
                 _readReceipts->observeRead(*visible);
         }
     }
-    // Inspect the unread boundary before advancing the observed high-water
-    // mark. Only a real, measured lower edge can arm the next-click shortcut.
-    const int firstUnread = _source->firstUnreadIndex(_source->unreadCountAfter(_serverUnreadCount, _observedReadId),
-            _observedReadId, _firstUnreadId, _readRoots);
-    _unreadEdgeShortcut.observeFirstUnread(
-        firstUnread >= 0 && firstUnread <= index
-            && _source->isAuthoritativeRow(firstUnread)
-            && _source->isPostPositionAuthoritative(_source->postIdAt(firstUnread))
-            && lowerEdgeVisible(_source->postIdAt(firstUnread), firstUnread),
-        _manualUnreadGate.active());
+    const int first = firstUnreadEdgeIndex();
+    _unreadEdgeShortcut.observeFirstUnread(*_source, first, index,
+        first >= 0 && lowerEdgeVisible(_source->postIdAt(first), first));
     const bool tail = index == _source->authoritativeItemCount() - 1;
-    if (_sourceOpenTimer.isValid()) {
-        qCDebug(lcMobileTimeline) << "FIRST_MEASURED_VISIBLE" << "elapsedMs=" << _sourceOpenTimer.elapsed();
-        _sourceOpenTimer.invalidate();
+    // A zero scroll range alone does not establish tail intent. Release a
+    // restored thread anchor only when the entire thread actually fits,
+    // including every measured row between the root and the last reply.
+    if (tail && _lockedAnchor && !_tail && _offset == _geometry.maximumOffset(_height)) {
+        const bool fittingThread = rootVisible && indices.size() == _source->itemCount()
+            && _source->authoritativeItemCount() == _source->itemCount()
+            && std::all_of(indices.cbegin(), indices.cend(), visibleEdge);
+        if (_offset > 0 || fittingThread) {
+            _lockedAnchor.reset();
+            _tail = true;
+            emit edgeChanged();
+        }
     }
-    // A restored lock clamped at the actual, measured end must not persist
-    // a center bookmark forever. One pixel above the end still stays non-sticky.
-    if (tail && _lockedAnchor && !_tail && _geometry.maximumOffset(_height) > 0
-        && _offset == _geometry.maximumOffset(_height)) {
-        _lockedAnchor.reset();
-        _tail = true;
-        emit edgeChanged();
+    if (_sourceOpenTimer.isValid()) {
+        qCDebug(lcMobileTimeline) << "FIRST_MEASURED_VISIBLE" << "elapsedMs=" << _sourceOpenTimer.elapsed()
+            << "thread=" << !_threadRootId.isEmpty() << "rootVisible=" << rootVisible
+            << "tail=" << tail << "atTail=" << atTail();
+        _sourceOpenTimer.invalidate();
     }
     const bool advances = newest->create_at > _observedReadAt
         || (newest->create_at == _observedReadAt && newest->id > _observedReadId);

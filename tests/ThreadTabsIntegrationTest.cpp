@@ -91,6 +91,7 @@
 #include "navigation/ThreadPaneLayout.h"
 #include "ui/IconUtils.h"
 #include "ui/AccountTrayBadgeMonitor.h"
+#include "ui/OverlayScrollBarManager.h"
 #include "options/MLOptions.h"
 
 using namespace Mattermost;
@@ -192,6 +193,18 @@ public:
     bool crtMentionFixture = false;
     bool unreadReplyFixture = false;
     QString unreadRootTarget;
+    QJsonObject channelFixturePost(int index) const
+    {
+        auto object = channelPost(index);
+        if (!unreadRootTarget.isEmpty()) {
+            object.insert("user_id", "peer");
+            if (index == 6 || index == 8) {
+                object.insert("reply_count", 3);
+                object.insert("last_reply_at", object.value("create_at").toVariant().toLongLong() + 3);
+            }
+        }
+        return object;
+    }
     QList<QUrl> unreadPostRequests;
     bool threadSnapshotFixture = false;
     bool failUnreadThreadSnapshot = false;
@@ -341,11 +354,16 @@ public:
                         unreadPostRequests.append(url);
                         if (!unreadRootTarget.isEmpty()
                             && QUrlQuery(url).queryItemValue("collapsedThreads") == "true") {
-                            const auto target = channelPost(unreadRootTarget.mid(
-                                QStringLiteral("channel_post_").size()).toInt());
+                            const int first = unreadRootTarget.mid(QStringLiteral("channel_post_").size()).toInt();
+                            const int limit = QUrlQuery(url).queryItemValue("limit_after").toInt();
+                            QJsonArray order;
+                            QJsonObject posts;
+                            for (int i = first; i <= channelRootCount && i < first + limit; ++i) {
+                                order.prepend(channelPostId(i));
+                                posts.insert(channelPostId(i), channelFixturePost(i));
+                            }
                             body = QJsonDocument(QJsonObject{
-                                {"order", QJsonArray{unreadRootTarget}},
-                                {"posts", QJsonObject{{unreadRootTarget, target}}}
+                                {"order", order}, {"posts", posts}
                             }).toJson(QJsonDocument::Compact);
                         } else {
                             body = R"({"order":["reply-1"],"posts":{"reply-1":{"id":"reply-1","root_id":"thread-1"}}})";
@@ -409,7 +427,7 @@ public:
                         int returned = 0;
                         for (int i = last; i >= first && returned < perPage; --i) {
                             if (skipped-- > 0) continue;
-                            posts.insert(channelPostId(i), channelPost(i));
+                            posts.insert(channelPostId(i), channelFixturePost(i));
                             order.append(channelPostId(i));
                             ++returned;
                         }
@@ -430,7 +448,7 @@ public:
                             postLookups.push_back(root);
                             failed = failPost;
                             if (root.startsWith("channel_post_")) {
-                                rootPost = channelPost(
+                                rootPost = channelFixturePost(
                                     root.mid(QStringLiteral("channel_post_").size()).toInt());
                             } else if (root.startsWith("reply")) {
                                 const auto ids = root.mid(5).split('_');
@@ -1100,8 +1118,40 @@ private slots:
         QTRY_COMPARE(navigation.count(), 1);
         QCOMPARE(navigation.first().at(0).toString(), channel->id);
         QCOMPARE(navigation.first().at(1).toString(), server.unreadRootTarget);
-        QVERIFY(navigation.first().at(2).toString().isEmpty());
-        QVERIFY(server.channelContextRequests.contains(server.unreadRootTarget));
+        QCOMPARE(navigation.first().at(2).toString(), server.unreadRootTarget);
+        QVERIFY(!account.following().findEntry(channel->id, server.unreadRootTarget));
+
+        // The server's first unread stays at 6 when roots are read in
+        // threads. Keep 7 reachable even if 8 has also been read.
+        const auto readRoot = [&](int i) {
+            BackendPost root(server.channelFixturePost(i), storage);
+            sidebar.observeThreadRoot(*channel, root);
+        };
+        readRoot(6);
+        readRoot(8);
+        FollowingModel::Entry entry;
+        entry.channelId = channel->id;
+        for (const int expected : {7, 7, 9}) {
+            if (expected == 9)
+                readRoot(7);
+            navigation.clear();
+            openFollowingConversation(account, &backend, entry, false, {}, [] { return true; });
+            QTRY_COMPARE(navigation.count(), 1);
+            QCOMPARE(navigation.first().at(1).toString(), channelPostId(expected));
+            QVERIFY(navigation.first().at(2).toString().isEmpty());
+            QVERIFY(server.channelContextRequests.contains(channelPostId(expected)));
+            QCOMPARE(QUrlQuery(server.unreadPostRequests.last()).queryItemValue("limit_after").toInt(),
+                     expected == 9 ? 4 : 3);
+        }
+        QCOMPARE(sidebar.channelLastViewedTime(channel->id), uint64_t(1000));
+        // The response must honor an explicit rewind made during the GET.
+        navigation.clear();
+        openFollowingConversation(account, &backend, entry, false, {}, [] { return true; });
+        sidebar.applyServerPostUnread(channel->id, QJsonObject{{"msg_count", 5},
+            {"msg_count_root", 5}, {"last_viewed_at", 1000}});
+        QTRY_COMPARE(navigation.count(), 1);
+        QCOMPARE(navigation.first().at(1).toString(), server.unreadRootTarget);
+        QCOMPARE(navigation.first().at(2).toString(), server.unreadRootTarget);
     }
 
     void repositoryShutdownReleasesCallbackOwnedLeases()
@@ -2247,6 +2297,9 @@ private slots:
 
         QCOMPARE(firstCachedUnreadRootPostId(*channel, 110),
                  QStringLiteral("root-first"));
+        const QHash<QString, quint64> readRoots{{QStringLiteral("root-first"), 130}};
+        QCOMPARE(firstCachedUnreadRootPostId(*channel, 110, 0, {}, readRoots),
+                 QStringLiteral("root-latest"));
         QCOMPARE(firstCachedUnreadRootPostId(*channel, 135),
                  QStringLiteral("root-latest"));
         QCOMPARE(firstCachedUnreadRootPostId(*channel, 110, 130, "root-first"),
@@ -2261,6 +2314,7 @@ private slots:
         QCOMPARE(followingConversationResumePostId(*channel, cursor, false), cursor.firstUnreadPostId);
         cursor.firstUnreadPostId = QStringLiteral("root-first");
         QCOMPARE(followingConversationResumePostId(*channel, cursor, true), cursor.firstUnreadPostId);
+        QVERIFY(followingConversationResumePostId(*channel, cursor, true, false, readRoots).isEmpty());
         cursor.firstUnreadPostId = QStringLiteral("not-cached");
         QVERIFY(followingConversationResumePostId(*channel, cursor, true).isEmpty());
         QVERIFY(followingConversationResumePostId(*channel, cursor, false, true).isEmpty());
@@ -3768,6 +3822,71 @@ private slots:
         QTRY_VERIFY(hasBoundary(second->id));
         QVERIFY(!hasBoundary(first->id));
         QCOMPARE(list->itemCount(), 3);
+    }
+
+    void repeatedUnreadArrowSkipsTallReplyUnlessScrolledUp()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("unread-arrow"));
+        auto& account = fixture.account;
+        auto& storage = fixture.backend.getStorage();
+        QVERIFY(AccountTestSession::seedLoginUser(fixture.backend, {{"id", "reader"}, {"username", "reader"}}));
+        QVERIFY(storage.addUser({{"id", "user"}, {"username", "sender"}}));
+        auto* channel = storage.addGroupChannel(QJsonObject{{"id", "channel"}, {"type", "G"}});
+        QVERIFY(channel);
+        const int thread = 721;
+        QVERIFY(channel->addPost(post(thread)));
+        auto tall = post(thread, 1);
+        tall.insert("message", QStringLiteral("Line A\n\n").repeated(80));
+        auto* first = channel->addPost(tall);
+        QVERIFY(first);
+        QVERIFY(channel->addPost(post(thread, 2)));
+        QVERIFY(channel->addPost(post(thread, 3)));
+        // Seed the unread boundary before the view exists, without activating
+        // its manual-unread gate. Keep initial tail layout from reading it.
+        auto& following = account.following();
+        following.markPostUnread(channel->id, rootId(thread), first->id, first->create_at);
+        ChatArea area(&account, *channel, rootId(thread), nullptr);
+        area.preparePostNavigation();
+        area.setProperty("sessionBookmark", QStringLiteral("test-bookmark"));
+        area.resize(850, 650);
+        area.show();
+        auto* list = area.findChild<ChatLogWidget*>(QStringLiteral("listWidget"));
+        QVERIFY(list);
+        QTRY_COMPARE(list->itemCount(), 4);
+        const auto reply = [list, id = first->id] { return list->findPost(id); };
+        QTRY_VERIFY(reply() && reply()->height() > list->viewport()->height());
+        list->scrollToIndex(0, LongListWidget::Alignment::Top);
+        QTRY_VERIFY(reply() && reply()->y() > 0);
+
+        const auto clickArrow = [list] {
+            OverlayScrollToEndEvent request;
+            QCoreApplication::sendEvent(list, &request);
+            return request.isAccepted();
+        };
+        const auto atUnreadStart = [list, reply] {
+            return list->hasViewportLock() && reply() && reply()->y() == 0;
+        };
+        QVERIFY(clickArrow());
+        QTRY_VERIFY(atUnreadStart());
+        QVERIFY(!list->itemVisibility(1).testFlag(LongListWidget::ItemVisibility::Bottom));
+        QVERIFY(!list->isAtEnd());
+
+        // Scrolling back above the reply cancels the shortcut for one click.
+        list->verticalScrollBar()->triggerAction(QAbstractSlider::SliderSingleStepSub);
+        QTRY_VERIFY(reply() && reply()->y() > 0);
+        QVERIFY(clickArrow());
+        QTRY_VERIFY(atUnreadStart());
+        area.setProperty("sessionBookmark", QString());
+        list->refreshReadState();
+        QCoreApplication::processEvents();
+        const auto* entry = following.findEntry(channel->id, rootId(thread));
+        QVERIFY(entry);
+        QCOMPARE(entry->firstUnreadPostId, first->id);
+        QVERIFY(entry->readThroughPostId.isEmpty());
+
+        QVERIFY(clickArrow());
+        QTRY_VERIFY(list->isAtEnd());
+        QTRY_VERIFY(list->itemVisibility(3).testFlag(LongListWidget::ItemVisibility::Bottom));
     }
 
     void threadTimelineHasDaySeparatorsAndRetainsRelativeTimestamps()

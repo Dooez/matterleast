@@ -546,6 +546,63 @@ private slots:
         QCOMPARE(model.unreadCount(), quint64(20));
     }
 
+    void oversizedUnreadArrowSkipsOnlyOnRepeat_data()
+    {
+        QTest::addColumn<bool>("measuredBefore");
+        QTest::addColumn<bool>("scrollUp");
+        QTest::addColumn<bool>("manual");
+        QTest::newRow("already-measured") << true << false << false;
+        QTest::newRow("late-measurement") << false << false << false;
+        QTest::newRow("up-cancels") << false << true << false;
+        QTest::newRow("manual-unread") << true << false << true;
+    }
+
+    void oversizedUnreadArrowSkipsOnlyOnRepeat()
+    {
+        QFETCH(bool, measuredBefore);
+        QFETCH(bool, scrollUp);
+        QFETCH(bool, manual);
+        Storage storage;
+        MobileTimelineModel model;
+        auto* source = new Source(storage, 100);
+        model.setSource(source);
+        model.setViewport(0, 410, 360);
+        model.setViewport(78 * 82, 410, 360);
+        const auto first = QStringLiteral("80");
+        model.setUnreadState(20, first);
+        QTRY_VERIFY([&] {
+            for (int i = 0; i < model.rowCount(); ++i)
+                if (model.index(i, 0).data(MobileTimelineModel::KeyRole).toString() == first)
+                    return true;
+            return false;
+        }());
+        QSignalSpy progress(&model, &MobileTimelineModel::visiblePostObserved);
+        if (measuredBefore)
+            model.measure(first, 900, 360);
+        if (manual)
+            model.resetReadObservation(first);
+        model.updateMotion(-1000, 1000);
+        model.updateMotion(0, 1000);
+        model.jumpToUnreadOrEnd();
+        if (!measuredBefore)
+            model.measure(first, 900, 360);
+        QCOMPARE(model.viewportOffset(), qreal(80 * 82));
+        QVERIFY(!model.atTail());
+        model.observeVisibleEdges(true);
+        if (scrollUp) {
+            model.setViewport(model.viewportOffset() - 1, 410, 360);
+            model.jumpToUnreadOrEnd();
+            QVERIFY(!model.atTail());
+            QCOMPARE(model.viewportOffset(), qreal(80 * 82));
+        }
+        model.jumpToUnreadOrEnd();
+        QCOMPARE(model.atTail(), !manual);
+        QCOMPARE(model.viewportOffset(), manual ? qreal(80 * 82) : model.extent() - 410);
+        QCOMPARE(model.unreadCount(), quint64(20));
+        QVERIFY(progress.isEmpty());
+        QCOMPARE(model.readCheckpoint(false).timestamp, quint64(0));
+    }
+
     void scrollingDownAfterUnreadJumpAdvancesCountThroughTail()
     {
         Storage storage;
@@ -757,6 +814,50 @@ private slots:
         QTRY_COMPARE(model.viewportOffset(), model.extent() - 410);
         QCoreApplication::processEvents();
         QCOMPARE(source->held.size(), 1);
+    }
+
+    void fittingThreadFollowsNewRepliesAfterRootNavigation()
+    {
+        Storage storage;
+        MobileTimelineModel model;
+        auto* source = new Source(storage, 4);
+        source->finish(0, 3, true);
+        const QString root = source->postIdAt(0);
+        for (int i = 1; i < 4; ++i)
+            source->postAt(i)->root_id = root;
+        model.setSource(source);
+        model.setThreadRootId(root);
+        model.setViewport(0, 350, 360);
+        model.beginViewportRestore({root, false, 0});
+        QVERIFY(model.tryRestoreViewport());
+        QTRY_COMPARE(model.rowCount(), 4);
+        QSignalSpy roots(&model, &MobileTimelineModel::visibleRootObserved);
+        QSignalSpy progress(&model, &MobileTimelineModel::visiblePostObserved);
+        for (int i : {0, 1, 3})
+            model.measure(source->postIdAt(i), 82, 360);
+        QVERIFY(!model.restoringViewport());
+        model.observeVisibleEdges(true);
+        QCOMPARE(roots.size(), 1);
+        QCOMPARE(roots.first().at(0).toString(), root);
+        QCOMPARE(progress.size(), 1);
+        QCOMPARE(progress.first().at(0).toString(), source->postIdAt(3));
+        QVERIFY(progress.first().at(1).toBool());
+        QVERIFY(!model.atTail()); // The middle row is still an estimate.
+
+        model.measure(source->postIdAt(2), 82, 360);
+        model.observeVisibleEdges(true);
+        QCOMPARE(progress.size(), 1);
+        QVERIFY(model.atTail());
+        QVERIFY(!model.viewportBookmark());
+        QCOMPARE(model.viewportOffset(), qreal(0));
+        source->append();
+        source->finish(4, 4, true);
+        source->postAt(4)->root_id = root;
+        QTRY_COMPARE(model.rowCount(), 5);
+        QVERIFY(model.extent() > 350);
+        QCOMPARE(model.viewportOffset(), model.extent() - 350);
+        model.measure(source->postIdAt(4), 110, 360);
+        QCOMPARE(model.viewportOffset(), model.extent() - 350);
     }
 
     void restoredMeasuredTailKeepsStickyIntent()
