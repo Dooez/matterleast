@@ -165,6 +165,7 @@ The remaining implementation sequence and acceptance evidence are maintained in 
 ### B3 — virtualized timeline and basic messaging
 - Generic QuickLongList wraps the shared A6 engine; choose ListView-compatible or custom lightweight viewport only after prototype proves single geometry ownership, sparse history, variable delegate height, prepend/anchor/seek/tail behavior. Reuse model/source adapter; no Flickable+Repeater of all posts, no duplicate history or fetching from delegate construction. Delegate recycling safe by identity. Report true viewport visibility; hidden/suspended app never acknowledges incidental reads.
 - Text/markdown/links/mentions/emoji, reply/thread, editing/deletion, reactions, unread separator, outbox/delivery/retry, draft persistence, local/server history. Test scroll/read/seek semantics against desktop and shared fixture, including keyboard resizing and long messages. Optimize after profiling real device.
+- [Stationary read observation](android/b3-quick-long-list.md#stationary-read-observation) coalesces model updates without restarting the 120 ms timer. Quick smoke and timeline tests passed. Physical Android verification is pending.
 
 ### B4 — attachments, media and composer
 - Incoming media slice: shared Justified Layout (#475), mobile mixed image/video tiles, swipe gallery and Qt Multimedia transport adapted from AnyKeep. Video is downloaded to a private page-owned temporary file; progressive playback, other file actions, outgoing attachments and device validation remain pending.
@@ -452,4 +453,4 @@ Start with thread tab pinning and bare-URL punctuation regression fixes; these a
 
 - [B3 directional reflow](android/b3-quick-long-list.md) uses shared measurement anchors and bounds preview demand to the active viewport plus a directional lead during movement. Device validation pending.
 
-B3 thread reading uses independent lower-edge evidence for the root. The shared account tracker owns session-local parent count adjustments. See [read projections](read-tracking/projections-and-acknowledgement.md). Timeline tests added, Qt CI and device verification pending.
+B3 thread reading uses independent lower-edge evidence for the root. The shared account tracker owns session-local parent count adjustments. See [read projections](read-tracking/projections-and-acknowledgement.md). Timeline tests passed in CI. Physical Android verification is pending.
