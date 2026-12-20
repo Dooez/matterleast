@@ -20,28 +20,41 @@ start the application with `MATTERLEAST_SNOW_PREVIEW=1`. This is a
 temporary process-local test override, not a persistent setting.
 
 While the season or preview is active, the sidebar hamburger menu offers
-**Turn off snow** or **Turn on snow** through the HeaderMenu extension.
-This is one process-local effect toggle shared by all attached windows
-(including newly attached windows), not a plugin enable/disable operation.
-Turning off the effect stops the animation timers and removes the Wayland
-snow surfaces. The normal calendar checks continue so the menu disappears
-outside the season. A fresh launch or plugin re-enable restores automatic
-snow; users can disable the plugin persistently in Settings → Plugins.
+a **Snow** submenu with three mutually exclusive presets:
+- **Off**: pause the effect for the current process; retain saved parameters.
+- **Light snow**: the defaults (150% size, 100% intensity).
+- **Heavy snow**: the supported maxima (300% size, 250% intensity, up to
+  55 flakes).
+
+The two active presets update the live size and intensity of every window,
+including subsequently attached windows, and save those values in the
+plugin settings through the scoped settings host. The independent frame
+rate setting is unchanged. Custom slider values remain supported; if they
+do not match an active preset exactly, neither intensity choice is checked.
+A fresh launch or plugin re-enable restores automatic snow with the saved
+size and intensity; users can disable the plugin persistently in Settings → Plugins.
+Off stops the animation timers and removes Wayland snow surfaces, but
+normal calendar checks continue so the menu disappears outside the season.
 
 ## Sidebar hat
 
 During the season or preview, the user's own enabled sidebar avatar wears a
-red Santa hat with a white brim and pom-pom. Clicking the hat toggles the
-same snow effect as the menu; the cap becomes muted red when snow is paused
-and remains clickable. Its tooltip describes the next action. Outside the
+red Santa hat with a white brim and pom-pom. Clicking the hat turns off
+any active effect or selects and saves **Light snow** when paused. Heavy
+snow is available only through the menu (or the settings sliders).
+The cap becomes muted red when snow is paused and remains clickable. Its tooltip describes the next action. Outside the
 season or without an available profile, the hat is hidden.
 
 The decoration is a static, mask-shaped button painted by the plugin. On a
-48-pixel avatar it fits in a 48 × 23 logical-pixel rectangle, extending 8
-pixels above and 15 pixels onto the avatar. It does not resize the 68-pixel
-header or consume layout space. The sidebar's left margin is 6 pixels;
-clicks outside the hat's visible outline still reach the avatar and its
-presence badge. It has no animation timer, and is destroyed when its anchor
+48-pixel avatar it fits in a 70 × 29 logical-pixel rectangle, extending 10
+pixels above and 19 pixels onto the avatar. The white brim follows both
+sides of the circle, the red fabric ends behind the brim and the pom-pom
+hangs entirely to the right. The plugin requests up to 16 logical pixels
+of right overhang from the host so it does not obscure the profile text.
+The request is released on hide or unload. It does not resize the 68-pixel
+header or the avatar. The sidebar's left margin remains 6 pixels; clicks
+outside the hat's visible outline still reach the avatar and its presence
+badge. It has no animation timer, and is destroyed when its anchor
 or plugin is removed.
 
 ## Presentation
