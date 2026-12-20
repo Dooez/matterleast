@@ -252,11 +252,20 @@ ChannelTree::ChannelTree (QWidget* parent)
         });
 
     _channelDelegate = new ChannelItemDelegate(this);
-    _channelDelegate->unreadPreview = [this](const QModelIndex& index) {
-        return sidebarUnreadPreview(accountForId(index.data(ItemAccountIdRole).toString()),
+    _channelDelegate->conversationPreview = [this](const QModelIndex& index) {
+        return sidebarConversationPreview(accountForId(index.data(ItemAccountIdRole).toString()),
                                     index.data(ItemIdRole).toString());
     };
+    _channelDelegate->branchOpen = [this](const QModelIndex& index) {
+        return isExpanded(index) && !categoryIsCollapsed(itemFromIndex(index));
+    };
     setItemDelegate(_channelDelegate);
+    const auto updateIndentation = [this] {
+        setIndentation(_channelDelegate->compact ? 8 : 0);
+    };
+    connect(MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true),
+            &MLOptionObject::changed, this, updateIndentation);
+    updateIndentation();
     const auto refreshPreviews = [this] {
         if (!_channelDelegate->compact) viewport()->update();
     };

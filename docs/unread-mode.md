@@ -132,3 +132,21 @@ animation and scrollbar clamp. Reproject the active chat and retain the
 scroll offset across a toggle; a shorter final list can still clamp the
 scrollbar normally. With the option disabled, native expand/collapse
 behavior is unchanged.
+
+## Expanded desktop rows
+
+With compact mode off, server and category expanders share a column inside
+their headers. Server headers use the Servers tab icon and a palette tint.
+Categories use a muted label and rule. Rows have no tree indentation, a 12 px
+icon-to-text gap and a vertically centered title and preview with a 2 px gap.
+ChannelTree owns indentation at startup and on preference changes (compact
+8 px, expanded 0 px). The main window form must not override it.
+Channel and thread symbols use a 36 px circular background and a device-scale
+mask tinted once. Colors come from the row palette, including selection.
+Direct avatars and compact rows do not get a badge. The second
+line is always populated. Thread rows keep their prefix and channel title on
+the first line and show the root snippet below. The combined display label
+remains available for compact mode and filtering. Channels prefer the first
+unread preview or count. Read channels inspect at most 32 resident posts
+for a current root, then use local activity time, profile or channel metadata,
+or a translated conversation type. Painting never requests history or profiles.

@@ -12,6 +12,8 @@
 #include "backend/types/BackendChannel.h"
 #include "channel-tree/ChannelItemDelegate.h"
 #include "channel-tree/SidebarItem.h"
+#include "channel-tree/ChannelIcons.h"
+#include "graphics/AppearancePalette.h"
 
 using namespace Mattermost;
 
@@ -103,6 +105,104 @@ private slots:
         QVERIFY(height(0) > before);
         QCOMPARE(height(1), height(0));
         QCOMPARE(height(2), category);
+    }
+
+    void expandedThreadSeparatesTitleAndRootAndEnlargesIcon()
+    {
+        QStandardItemModel model;
+        auto* item = new QStandardItem(QStringLiteral("Channel A — Topic — Message A"));
+        item->setData(SidebarItem::Thread, SidebarItem::KindRole);
+        item->setData(QStringLiteral("Channel A — Topic"), SidebarItem::ThreadTitleRole);
+        item->setData(QStringLiteral("Message A"), SidebarItem::ThreadSnippetRole);
+        item->setIcon(ChannelIcons::thread());
+        model.appendRow(item);
+        QListView view;
+        view.setModel(&model);
+        ChannelItemDelegate delegate(&view);
+        delegate.compact = false;
+        QStyleOptionViewItem option;
+        option.initFrom(&view);
+        option.widget = &view;
+        option.rect = QRect(0, 0, 440, 64);
+        option.palette.setColor(QPalette::Text, Qt::black);
+        const auto render = [&] {
+            QImage image(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::white);
+            QPainter painter(&image);
+            delegate.paint(&painter, option, model.index(0, 0));
+            painter.end();
+            return image;
+        };
+        const auto first = render();
+        QVERIFY(first.pixelColor(41, 32) != first.pixelColor(45, 32));
+        item->setText(QStringLiteral("Channel A — Topic — Other"));
+        item->setData(QStringLiteral("Other"), SidebarItem::ThreadSnippetRole);
+        const auto second = render();
+        QCOMPARE(first.copy(52, 0, 380, 32), second.copy(52, 0, 380, 32));
+        QVERIFY(first.copy(52, 32, 380, 32) != second.copy(52, 32, 380, 32));
+        item->setData(SidebarItem::Channel, SidebarItem::KindRole);
+        const auto emptyChannel = render();
+        delegate.conversationPreview = [](const QModelIndex&) { return QStringLiteral(" "); };
+        QVERIFY(emptyChannel.copy(52, 32, 380, 32) != render().copy(52, 32, 380, 32));
+    }
+
+    void expandedBadgesTrackPaletteAndSelection()
+    {
+        QStandardItemModel model;
+        auto* item = new QStandardItem(QStringLiteral("Channel A"));
+        model.appendRow(item);
+        QListView view;
+        view.setModel(&model);
+        ChannelItemDelegate delegate(&view);
+        delegate.compact = false;
+        QStyleOptionViewItem option;
+        option.initFrom(&view);
+        option.widget = &view;
+        option.rect = QRect(0, 0, 240, 64);
+        for (auto type : {BackendChannel::privateChannel, BackendChannel::groupChannel,
+                          BackendChannel::unknown}) {
+            const bool thread = type == BackendChannel::unknown;
+            item->setData(thread ? SidebarItem::Thread : SidebarItem::Channel, SidebarItem::KindRole);
+            item->setData(int(type), SidebarItem::ChannelTypeRole);
+            // Keep the same icon while the palette changes, as in an open view.
+            item->setIcon(thread ? ChannelIcons::thread() : ChannelIcons::conversation(type));
+            auto schemes = AppearanceCatalog::builtinIds();
+            schemes.append(QStringLiteral("pale-selection"));
+            schemes.append(QStringLiteral("dark-selection"));
+            for (const auto& id : schemes) {
+                option.palette = AppearancePalette::builtinForScheme(id).widgetPalette();
+                if (id == QStringLiteral("pale-selection")) {
+                    option.palette.setColor(QPalette::Highlight, QColor(211, 227, 245));
+                    option.palette.setColor(QPalette::HighlightedText, QColor(24, 40, 62));
+                } else if (id == QStringLiteral("dark-selection")) {
+                    option.palette.setColor(QPalette::Highlight, QColor(12, 15, 19));
+                    option.palette.setColor(QPalette::HighlightedText, Qt::white);
+                }
+                for (int state = 0; state < 4; ++state) {
+                    item->setData(state == 1, SidebarItem::UnreadRole);
+                    item->setData(state == 2, SidebarItem::MutedRole);
+                    option.state = QStyle::State_Enabled;
+                    if (state == 3) option.state |= QStyle::State_Selected;
+                    QImage image(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+                    image.fill(option.palette.color(QPalette::Base));
+                    QPainter painter(&image);
+                    delegate.paint(&painter, option, model.index(0, 0));
+                    painter.end();
+                    const QColor row = image.pixelColor(48, 31);
+                    const QColor disc = image.pixelColor(26, 15);
+                    const auto context = QStringLiteral("%1 type=%2 state=%3").arg(id).arg(int(type)).arg(state);
+                    QVERIFY2(AppearancePalette::contrastRatio(row, disc) > 1.08, qPrintable(context));
+                    QCOMPARE(image.pixelColor(9, 14), row);
+                    QCOMPARE(image.pixelColor(26, 46), disc);
+                    qreal contrast = 1;
+                    for (int y = 18; y <= 44; ++y)
+                        for (int x = 13; x <= 38; ++x)
+                            contrast = qMax(contrast, AppearancePalette::contrastRatio(
+                                image.pixelColor(x, y), disc));
+                    QVERIFY2(contrast >= 3.0, qPrintable(context));
+                }
+            }
+        }
     }
 
     void hoverStartsOnlyInStatusEmojiRect()
