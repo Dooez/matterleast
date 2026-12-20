@@ -61,11 +61,20 @@ restores the initial catalog, choices and selections. No restart required.
 Styled reaction chips observe their immediate parent's palette changes as
 well as their own because Qt stylesheet polish can prevent child palette
 inheritance. The existing label updates without recreating its reaction widget.
+The sidebar menu and search icons both follow the header's `ButtonText`
+brush. The menu indicator stylesheet can keep the button's own palette
+unchanged when the application switches schemes.
 A new scheme becomes available in the selector but does not automatically
 replace the active scheme. Quick can resolve and display stored custom
 schemes; the editor itself is desktop-only.
 
-## Desktop Bubble background
+## Desktop backgrounds
+
+The sidebar and composer use the inherited `QPalette::Window` brush.
+Desktop post lists, including the channel and thread, use `QPalette::Base`
+in Native and unedited Light and Dark schemes. Named presets and saved
+overrides keep their own chat background. The scheme editor previews the
+same choice using its staged catalog.
 
 The desktop Themes tab sets the background independently of the color scheme:
 standard tinted pattern (default), solid scheme color, or a locally selected

@@ -2845,10 +2845,25 @@ private slots:
                 button->setPalette(lavender);
             }
         }
+        auto* header = window.findChild<QWidget*>(QStringLiteral("lefttop_frame"));
+        QVERIFY(header);
+        auto* menu = header->findChild<QToolButton*>(QStringLiteral("toolButton"));
+        auto* search = header->findChild<QToolButton*>(QStringLiteral("searchButton"));
+        QVERIFY(menu && search);
+        // Simulate a menu-indicator stylesheet retaining the previous palette.
+        menu->setPalette(lavender);
         for (const auto& scheme : {QStringLiteral("forest"), QStringLiteral("twilight"),
                                    QStringLiteral("lavender")}) {
             const auto expected = AppearancePalette::forScheme(scheme).widgetPalette();
             QApplication::setPalette(expected);
+            const auto checkHeaderIcon = [&](QToolButton* button, const QString& path) {
+                const auto icon = IconUtils::tintedSymbolicIcon(path, expected.color(QPalette::ButtonText));
+                const auto size = button->iconSize();
+                QVERIFY(!icon.isNull());
+                QTRY_COMPARE(button->icon().pixmap(size).toImage(), icon.pixmap(size).toImage());
+            };
+            checkHeaderIcon(menu, QStringLiteral(":/icons/burger"));
+            checkHeaderIcon(search, QStringLiteral(":/icons/search"));
             for (auto* area : {tabbed, docked}) {
                 auto* divider = area->findChild<QWidget*>(QStringLiteral("chatHeaderDivider"));
                 QVERIFY(divider);
@@ -4523,10 +4538,19 @@ private slots:
         SidebarTreeModel queueModel;
         SidebarQueueSources projection(nullptr, queueModel, [] {}, [](const QString&, const BackendUser&) {});
         projection.setAccounts({{"a", &accountA}, {"b", &accountB}});
-        const auto unreadProjection = projection.projectUnread({true, false, false}, {}, nullptr);
+        auto unreadProjection = projection.projectUnread({true, false, false}, {}, nullptr);
         QCOMPARE(unreadProjection.count, 2u);
+        QCOMPARE(unreadProjection.rows.size(), 4);
+        unreadProjection.rows[0].entry.message = QStringLiteral("Topic");
+        unreadProjection.rows[1].entry.unreadMentions = 1;
         projection.reconcile(unreadProjection);
         QCOMPARE(queueModel.rowCount(), 5); // two unread threads, divider, two read conversations
+        const auto thread = queueModel.index(0, 0);
+        QCOMPARE(thread.data().toString(), QStringLiteral("Test \u2014 Topic"));
+        QCOMPARE(thread.data(SidebarItem::ThreadTitleRole).toString(), QStringLiteral("Test"));
+        const auto mention = queueModel.index(1, 0);
+        QCOMPARE(mention.data().toString(), QStringLiteral("@ Test"));
+        QCOMPARE(mention.data(SidebarItem::ThreadTitleRole).toString(), QStringLiteral("@ Test"));
         QVERIFY(queueModel.index(2, 0).data(SidebarItem::QueueDividerRole).toBool());
         QCOMPARE(queueModel.flags(queueModel.index(2, 0)), Qt::ItemFlags(Qt::NoItemFlags));
         for (int i = 3; i < 5; ++i) {

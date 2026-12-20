@@ -22,6 +22,10 @@ an unchecked filter.
 
 The filters are stored in `MLOptions` under
 `sidebar/unreadView/{following,channels,muted}`, with defaults `true/true/false`.
+Widgets and Quick share the same preference keys and defaults through
+`SidebarQueueSources`. Each installation restores them before the first
+Activity count, even when another tab opens first. Toggling one control
+saves only its changed value. Opening a tab does not write preferences.
 Changes immediately rebuild the view and clear any obsolete selection-retention
 snapshot; they do not change the Attention tab or the server's mute/read state.
 For example, Following on + Channels off + Muted on shows the old Following
@@ -146,8 +150,9 @@ mask tinted once. Colors come from the row palette, including selection.
 Direct avatars and compact rows do not get a channel badge. In both modes,
 clip avatars to a circle from the first paint. Presence controls only the
 status indicator. The second
-line is always populated. Thread rows keep their prefix and channel title on
-the first line and show the root snippet below. The combined display label
+line is always populated. Thread rows show the channel title on the first
+line and the root snippet below. In Activity, only synthetic root mentions
+and threads with unread mentions get an `@` prefix. The combined display label
 remains available for compact mode and filtering. Channels prefer the first
 unread preview or count. Read channels inspect at most 32 resident posts
 for a current root, then use local activity time, profile or channel metadata,

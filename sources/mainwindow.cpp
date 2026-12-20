@@ -106,11 +106,9 @@ MainWindow::MainWindow(QWidget* parent, QSystemTrayIcon& trayIcon)
 	LOG_DEBUG("MainWindow create start");
 
 	ui->setupUi(this);
-	ui->toolButton->installEventFilter(this);
-    ui->searchButton->installEventFilter(this);
 	setupChannelTabs();
-	refreshMenuButtonIcon();
-    refreshSearchButtonIcon();
+    ui->lefttop_frame->installEventFilter(this);
+    refreshSidebarHeaderIcons();
     connect(ui->searchButton, &QToolButton::clicked,
             this, &MainWindow::openMessageSearch);
     connect(ui->channelList, &ChannelTree::virtualDestinationRequestedForAccount,
@@ -722,13 +720,10 @@ void MainWindow::setupChannelTabs()
     unreadFilterLayout->addStretch(1);
     unreadLayout->addWidget(unreadFilterRow);
 
-    auto* unreadPreferences = MLOptions::instance();
-    _unreadFollowingButton->setChecked(unreadPreferences->value<bool>(
-        UNREAD_VIEW_FOLLOWING, UNREAD_VIEW_FOLLOWING_DEFAULT));
-    _unreadChannelsButton->setChecked(unreadPreferences->value<bool>(
-        UNREAD_VIEW_CHANNELS, UNREAD_VIEW_CHANNELS_DEFAULT));
-    _unreadMutedButton->setChecked(unreadPreferences->value<bool>(
-        UNREAD_VIEW_MUTED, UNREAD_VIEW_MUTED_DEFAULT));
+    const auto savedFilters = SidebarQueueSources::loadUnreadFilters();
+    _unreadFollowingButton->setChecked(savedFilters.following);
+    _unreadChannelsButton->setChecked(savedFilters.channels);
+    _unreadMutedButton->setChecked(savedFilters.muted);
 
     recentChannels = new ChannelQuickList(_unreadPage);
     recentChannels->setObjectName(QStringLiteral("unreadSidebarList"));
@@ -754,32 +749,21 @@ void MainWindow::setupChannelTabs()
                                       guard->tr("Some Activity entries could not be marked as read."));
         });
     });
+    recentChannels->setUnreadFilters(savedFilters);
+    applySidebarTextFilter(recentChannels);
     const auto applyUnreadFilters = [this] {
-        recentChannels->setUnreadFilters({
-            _unreadFollowingButton->isChecked(),
-            _unreadChannelsButton->isChecked(),
-            _unreadMutedButton->isChecked()
-        });
+        const UnreadViewFilters filters{_unreadFollowingButton->isChecked(),
+                                        _unreadChannelsButton->isChecked(),
+                                        _unreadMutedButton->isChecked()};
+        SidebarQueueSources::saveUnreadFilters(filters);
+        recentChannels->setUnreadFilters(filters);
         // Changing a source must not briefly reveal rows excluded by an
         // already-active sidebar text filter.
         applySidebarTextFilter(recentChannels);
     };
-    connect(_unreadFollowingButton, &QPushButton::toggled, this,
-            [unreadPreferences, applyUnreadFilters](bool checked) {
-        unreadPreferences->setValue(UNREAD_VIEW_FOLLOWING, checked);
-        applyUnreadFilters();
-    });
-    connect(_unreadChannelsButton, &QPushButton::toggled, this,
-            [unreadPreferences, applyUnreadFilters](bool checked) {
-        unreadPreferences->setValue(UNREAD_VIEW_CHANNELS, checked);
-        applyUnreadFilters();
-    });
-    connect(_unreadMutedButton, &QPushButton::toggled, this,
-            [unreadPreferences, applyUnreadFilters](bool checked) {
-        unreadPreferences->setValue(UNREAD_VIEW_MUTED, checked);
-        applyUnreadFilters();
-    });
-    applyUnreadFilters();
+    connect(_unreadFollowingButton, &QPushButton::toggled, this, applyUnreadFilters);
+    connect(_unreadChannelsButton, &QPushButton::toggled, this, applyUnreadFilters);
+    connect(_unreadMutedButton, &QPushButton::toggled, this, applyUnreadFilters);
 
     auto& pageHost = ChannelPageHost::instance(*ui->chatAreaStackedWidget);
     recentChannels->setPageHost(pageHost);
@@ -1527,10 +1511,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     if (event && (event->type() == QEvent::PaletteChange
                   || event->type() == QEvent::ApplicationPaletteChange
                   || event->type() == QEvent::StyleChange)) {
-		if (watched == ui->toolButton) {
-			refreshMenuButtonIcon();
-        } else if (watched == ui->searchButton) {
-            refreshSearchButtonIcon();
+        if (watched == ui->lefttop_frame) {
+            refreshSidebarHeaderIcons();
         } else if (unreadFilterButton
                    && (watched == unreadFilterButton
                        || watched == unreadFilterButton->parentWidget())) {
@@ -1542,27 +1524,16 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 	return QMainWindow::eventFilter(watched, event);
 }
 
-void MainWindow::refreshMenuButtonIcon()
+void MainWindow::refreshSidebarHeaderIcons()
 {
-	if (!ui || !ui->toolButton) {
-		return;
-	}
-	ui->toolButton->setIcon(IconUtils::tintedSymbolicIcon(
-		QStringLiteral(":/icons/burger"),
-		ui->toolButton->palette().color(QPalette::ButtonText)));
+    // The menu-indicator stylesheet can leave the menu button on the old
+    // palette. Both glyphs belong to the same unstyled header.
+    const QColor tint = ui->lefttop_frame->palette().color(QPalette::ButtonText);
+    ui->toolButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/burger"), tint));
+    ui->searchButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/search"), tint));
     if (QMenu* menu = ui->toolButton->menu()) {
         IconUtils::refreshMenuActionIcons(*menu);
     }
-}
-
-void MainWindow::refreshSearchButtonIcon()
-{
-    if (!ui || !ui->searchButton) {
-        return;
-    }
-    ui->searchButton->setIcon(IconUtils::tintedSymbolicIcon(
-        QStringLiteral(":/icons/search"),
-        ui->searchButton->palette().color(QPalette::ButtonText)));
 }
 
 void MainWindow::refreshUnreadFilterIcon()
@@ -1614,8 +1585,7 @@ void MainWindow::changeEvent(QEvent* event)
         // Refresh after Qt finishes propagating the new palette to child
         // buttons. IconUtils produces tinted QPixmaps, not live SVG icons.
         QTimer::singleShot(0, this, [this] {
-            refreshMenuButtonIcon();
-            refreshSearchButtonIcon();
+            refreshSidebarHeaderIcons();
             refreshUnreadFilterIcon();
             // The mute glyph is supplied by the current Qt style, just like
             // the sidebar row indicator. Re-resolve it on style changes.
