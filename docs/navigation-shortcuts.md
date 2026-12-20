@@ -54,3 +54,40 @@ On Unix desktops, SIGINT (terminal Ctrl+C) and SIGTERM enter the same normal Qt 
 
 Account disconnection belongs to the Servers tab; the sidebar menu does not
 contain a global or implicitly selected-account Logout action.
+
+## Message link hints
+
+Press Alt+F in a channel or thread to label visible links in message bodies.
+Type the letters on the yellow badge to activate the same link as a click.
+Backspace removes the last letter. Escape cancels without closing the chat.
+The Keyboard shortcuts settings page can change or clear this binding.
+The shortcut uses the Find focus policy, including detached threads. Keyboard
+focus stays with the editor. Scrolling or leaving the window cancels selection.
+
+The frontend supplies an ordered snapshot of visible targets. The standalone
+navigation/LinkHints.h selector assigns prefix-free codes and matches Latin
+and Russian home-row input. A terminal frontend can supply its own visible
+targets, draw matching suffixes and dispatch the selected index. Widgets
+validates the original browser, position and href before activation. No hidden
+history is loaded to construct hints.
+
+## Keyboard shortcut registry
+
+Settings → Keyboard shortcuts edits the same command catalog used by Help →
+Keyboard shortcuts (Ctrl+/). Changes are staged until acceptance. An empty
+binding disables the command. Reset restores defaults in the editor. Duplicate
+bindings, bare typing keys, multiple chords and reserved editing/history keys
+are rejected. The shared QtCore catalog owns stable IDs, descriptions and
+desktop defaults. The Widgets layer handles QKeySequence, settings and dispatch.
+Media viewer and call controls remain local to their respective windows.
+
+Ctrl+K focuses the Channels filter and selects the current query. Enter applies
+the filter immediately and opens the first matching conversation. With a
+selection in the message editor Ctrl+K inserts a link, as does Ctrl+Alt+K
+regardless of selection. Ctrl+Shift+K opens the account conversation picker.
+Alt+Up/Down cycles through expanded channel rows in tree order. Adding Shift
+includes unread rows inside collapsed categories without expanding them. Hidden
+rows are excluded and account identity is preserved. Ctrl+U attaches a file
+in the focused conversation. Ctrl+Shift+A opens settings. Ctrl+1 through
+Ctrl+9 select tabs by position. Ctrl+Tab and Ctrl+Shift+Tab supplement the
+existing page-key bindings.

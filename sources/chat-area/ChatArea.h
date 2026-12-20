@@ -89,6 +89,8 @@ public:
     QMenu* headerActionsMenu() const { return chatActionsMenu; }
     void refreshHeaderAppearance();
     void openFind();
+    void attachFileFromKeyboard();
+    void openLinkHints();
     QString teamContextId() const;
     ChatArea* parentChatArea() const { return parentArea.data(); }
     /** Last semantic centre captured when an inactive channel view was detached. */
@@ -227,6 +229,9 @@ private:
     ThreadFollowModel _threadFollow;
     ThreadFindBar* threadFindBar_ = nullptr;
     QShortcut* detachedFind_ = nullptr;
+    QShortcut* detachedHints_ = nullptr;
+    QShortcut* detachedAttach_ = nullptr;
+    QShortcut* detachedHelp_ = nullptr;
     QToolButton* chatActionsButton = nullptr;
     QToolButton* chatCallButton = nullptr;
     QMenu* chatActionsMenu = nullptr;
