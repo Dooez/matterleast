@@ -8,14 +8,19 @@
 #include <QPalette>
 #include <QPaintEvent>
 #include <QTimer>
+#include <QAbstractButton>
+#include <QPushButton>
+#include <QPointer>
 #include "ui/WindowVisibilityMonitor.h"
 #include "plugins/api/WindowVisibilityAccessor.h"
 #include <QWidget>
 #include <QWindow>
 #include <QTimeZone>
 
+#include "plugins/api/HeaderMenuInterface.h"
 #include "plugins/api/MainWindowOverlayInterface.h"
 #include "plugins/api/PluginInterface.h"
+#include "plugins/api/ProfileAvatarOverlayInterface.h"
 #include "plugins/api/PluginSettingsInterface.h"
 #include "plugins/seasonal-snow/SnowSeason.h"
 #include "plugins/seasonal-snow/SnowSettings.h"
@@ -214,9 +219,18 @@ private slots:
             MatterLeast::PluginApi::MainWindowOverlayInterface*>(object);
         auto* settings = qobject_cast<
             MatterLeast::PluginApi::PluginSettingsInterface*>(object);
+        auto* menu = qobject_cast<MatterLeast::PluginApi::HeaderMenuInterface*>(object);
+        auto* avatarExtension = qobject_cast<MatterLeast::PluginApi::ProfileAvatarOverlayInterface*>(object);
+        QVERIFY(avatarExtension);
         QVERIFY(plugin);
         QVERIFY(overlayExtension);
         QVERIFY(settings);
+        QVERIFY(menu);
+        const QVariantHash sidebar{{QStringLiteral("location"), QStringLiteral("sidebar")}};
+        const QVariantHash chat{{QStringLiteral("location"), QStringLiteral("chat")}};
+        const QVariantHash thread{{QStringLiteral("location"), QStringLiteral("thread")}};
+        const auto snowAction = QStringLiteral("snow.toggle");
+        QVERIFY(menu->headerMenuActions(sidebar).isEmpty()); // Not enabled.
         FakeVisibilityHost visibilityHost;
         auto* visibilityAccessor = qobject_cast<MatterLeast::PluginApi::WindowVisibilityAccessor*>(object);
         QVERIFY(visibilityAccessor);
@@ -235,6 +249,19 @@ private slots:
         QCOMPARE(descriptors.at(2).value(QStringLiteral("minimum")).toInt(), 15);
         QCOMPARE(descriptors.at(2).value(QStringLiteral("maximum")).toInt(), 30);
         QVERIFY(plugin->enable());
+        QVERIFY(menu->headerMenuActions(chat).isEmpty());
+        QVERIFY(menu->headerMenuActions(thread).isEmpty());
+        const auto initialActions = menu->headerMenuActions(sidebar);
+        QCOMPARE(initialActions.size(), 1);
+        QCOMPARE(initialActions.first().value(QStringLiteral("id")).toString(), snowAction);
+        QCOMPARE(initialActions.first().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("Turn off snow"));
+
+        // Preview is the only way the menu is available outside the season.
+        qunsetenv("MATTERLEAST_SNOW_PREVIEW");
+        QCOMPARE(!menu->headerMenuActions(sidebar).isEmpty(),
+                 MatterLeast::SeasonalSnow::activeOn(QDate::currentDate()));
+        qputenv("MATTERLEAST_SNOW_PREVIEW", "1");
 
         QWidget mainWindow;
         mainWindow.resize(800, 600);
@@ -242,6 +269,14 @@ private slots:
         windowPalette.setColor(QPalette::Window, QColor(31, 122, 79));
         mainWindow.setPalette(windowPalette);
         mainWindow.setAutoFillBackground(true);
+
+        // Model the real 68px sidebar header and 48px own-profile avatar.
+        QWidget header(&mainWindow);
+        header.setGeometry(0, 0, 280, 68);
+        QPushButton avatar(QStringLiteral("A"), &header);
+        avatar.setGeometry(6, 10, 48, 48);
+        avatar.show();
+        header.show();
 
         // Two different surfaces emulate a styled chat panel over a window
         // background. The overlay must not obscure either sibling content.
@@ -258,6 +293,41 @@ private slots:
         QVERIFY(!beforeSnow.isNull());
 
         overlayExtension->attachToMainWindow(&mainWindow);
+        avatarExtension->attachToProfileAvatar(&avatar);
+        avatarExtension->attachToProfileAvatar(&avatar); // Idempotent.
+        auto* hat = header.findChild<QAbstractButton*>(QStringLiteral("seasonalSnowHat"));
+        QVERIFY(hat);
+        QTRY_VERIFY(hat->isVisible());
+        QCOMPARE(header.findChildren<QAbstractButton*>(QStringLiteral("seasonalSnowHat")).size(), 1);
+        QCOMPARE(header.height(), 68);
+        QCOMPARE(avatar.geometry(), QRect(6, 10, 48, 48));
+        QCOMPARE(hat->geometry(), QRect(6, 2, 48, 23));
+        QVERIFY(header.rect().contains(hat->geometry()));
+        QVERIFY(!hat->mask().isEmpty());
+        QCOMPARE(header.childAt(avatar.geometry().center()), static_cast<QWidget*>(&avatar));
+        QCOMPARE(header.childAt(avatar.geometry().bottomRight()), static_cast<QWidget*>(&avatar));
+        QCOMPARE(header.childAt(avatar.geometry().topRight() + QPoint(0, 2)), static_cast<QWidget*>(&avatar));
+        const auto hatHit = hat->geometry().topLeft() + QPoint(18, 5);
+        QCOMPARE(header.childAt(hatHit), static_cast<QWidget*>(hat));
+        QSignalSpy profileClicks(&avatar, &QPushButton::clicked);
+        QTest::mouseClick(&avatar, Qt::LeftButton, Qt::NoModifier, avatar.rect().center());
+        QCOMPARE(profileClicks.size(), 1);
+        QCOMPARE(hat->toolTip(), QStringLiteral("Turn off snow"));
+
+        // The decoration follows changes to the anchor, not the profile text,
+        // and disappears whenever there is no usable own avatar.
+        avatar.move(12, 10);
+        QCOMPARE(hat->geometry(), QRect(12, 2, 48, 23));
+        avatar.move(6, 10);
+        avatar.setEnabled(false);
+        QVERIFY(!hat->isVisible());
+        avatar.setEnabled(true);
+        QTRY_VERIFY(hat->isVisible());
+        avatar.hide();
+        QVERIFY(!hat->isVisible());
+        avatar.show();
+        QTRY_VERIFY(hat->isVisible());
+
         QWidget secondWindow;
         secondWindow.resize(640, 480);
         overlayExtension->attachToMainWindow(&secondWindow);
@@ -343,6 +413,50 @@ private slots:
         QCOMPARE(frames->interval(), 67);
         QCOMPARE(secondFrames->interval(), 67);
 
+        // The effect toggle is independent of plugin enablement and window
+        // visibility. Both existing windows stop and a new window stays paused.
+        menu->headerMenuActionTriggered(snowAction, chat, false);
+        QVERIFY(frames->isActive() && secondFrames->isActive());
+        const auto capColor = [hat] {
+            const auto image = hat->grab().toImage();
+            return image.pixelColor(qRound(18 * image.devicePixelRatio()),
+                                    qRound(5 * image.devicePixelRatio()));
+        };
+        const auto runningRed = capColor();
+        QVERIFY(runningRed.red() > runningRed.green() + 50);
+        menu->headerMenuActionTriggered(snowAction, sidebar, false);
+        QVERIFY(!frames->isActive() && !secondFrames->isActive());
+        const auto pausedRed = capColor();
+        QVERIFY(pausedRed.red() - pausedRed.green() < runningRed.red() - runningRed.green());
+        QVERIFY(!overlay->isVisible() && !secondOverlay->isVisible());
+        QVERIFY(!snowSurface());
+        const auto pausedActions = menu->headerMenuActions(sidebar);
+        QCOMPARE(pausedActions.size(), 1);
+        QVERIFY(hat->isVisible());
+        QCOMPARE(hat->toolTip(), QStringLiteral("Turn on snow"));
+        QCOMPARE(pausedActions.first().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("Turn on snow"));
+        QWidget thirdWindow;
+        thirdWindow.resize(500, 400);
+        thirdWindow.show();
+        overlayExtension->attachToMainWindow(&thirdWindow);
+        auto* thirdOverlay = thirdWindow.findChild<QWidget*>(QStringLiteral("seasonalSnowOverlay"));
+        QVERIFY(thirdOverlay);
+        auto* thirdFrames = frameTimer(thirdOverlay);
+        QVERIFY(thirdFrames && !thirdFrames->isActive());
+        mainWindow.hide();
+        mainWindow.show();
+        QCoreApplication::processEvents();
+        QVERIFY(!frames->isActive());
+        // Clicking the hat resumes exactly the effect controlled by the menu.
+        QTRY_VERIFY(hat->isVisible());
+        QTest::mouseClick(hat, Qt::LeftButton, Qt::NoModifier, QPoint(18, 5));
+        QTRY_VERIFY(frames->isActive() && secondFrames->isActive() && thirdFrames->isActive());
+        QCOMPARE(hat->toolTip(), QStringLiteral("Turn off snow"));
+        QCOMPARE(menu->headerMenuActions(sidebar).first().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("Turn off snow"));
+        QCOMPARE(profileClicks.size(), 1);
+
         QSignalSpy ticks(frames, &QTimer::timeout);
         QVERIFY(settings->setSettingValue(frameRateKey, 30));
         QVERIFY(!settings->setSettingValue(frameRateKey, 14));
@@ -381,7 +495,36 @@ private slots:
         if (usesSubsurface)
             QTRY_VERIFY(snowSurface() && snowSurface()->isExposed());
 
+        // Simulate the plugin calendar tick without depending on the actual
+        // runner's date: the preview override and the season gate use one timer.
+        auto* calendarTimer = object->findChild<QTimer*>(QStringLiteral("seasonalSnowCalendarTimer"));
+        QVERIFY(calendarTimer && calendarTimer->isActive());
+        if (!MatterLeast::SeasonalSnow::activeOn(QDate::currentDate())) {
+            qunsetenv("MATTERLEAST_SNOW_PREVIEW");
+            calendarTimer->start(1);
+            QTRY_VERIFY(!hat->isVisible() && !frames->isActive());
+            QVERIFY(menu->headerMenuActions(sidebar).isEmpty());
+            QVERIFY(!frames->isActive());
+            qputenv("MATTERLEAST_SNOW_PREVIEW", "1");
+            calendarTimer->start(1);
+            QTRY_VERIFY(hat->isVisible() && frames->isActive());
+        }
+
+        // The decoration is a sibling and must also disappear if its avatar
+        // is destroyed independently of the header.
+        auto* temporaryAvatar = new QPushButton(&header);
+        temporaryAvatar->setGeometry(72, 10, 48, 48);
+        temporaryAvatar->show();
+        avatarExtension->attachToProfileAvatar(temporaryAvatar);
+        QCOMPARE(header.findChildren<QAbstractButton*>(QStringLiteral("seasonalSnowHat")).size(), 2);
+        delete temporaryAvatar;
+        QCOMPARE(header.findChildren<QAbstractButton*>(QStringLiteral("seasonalSnowHat")).size(), 1);
+
+        const QPointer<QAbstractButton> hatGuard(hat);
         QVERIFY(plugin->disable());
+        QVERIFY(hatGuard.isNull());
+        QVERIFY(!calendarTimer->isActive());
+        QVERIFY(menu->headerMenuActions(sidebar).isEmpty());
         QVERIFY(!snowSurface());
         QVERIFY(mainWindow.findChild<QWidget*>(
             QStringLiteral("seasonalSnowOverlay")) == nullptr);

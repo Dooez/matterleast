@@ -88,6 +88,7 @@
 #include "notifications/NotificationManager.h"
 #include "options/MLOptions.h"
 #include "post-collection/PostCollectionView.h"
+#include "plugins/PluginManagerDesktop.h"
 #include "ui/IconUtils.h"
 #include "ui/ThemeIconWidgets.h"
 #include "ui/EmojiPresentation.h"
@@ -199,6 +200,7 @@ MainWindow::MainWindow(QWidget* parent, QSystemTrayIcon& trayIcon)
     _defaultProfileStatusFont = ui->statusLabel->font();
     ui->usericon_label->clear();
     ui->usericon_label->setEnabled(false);
+    DesktopPlugins::attachProfileAvatar(*ui->usericon_label);
     connect(ui->usericon_label, &PresenceAvatarLabel::reconnectRequested, this, [this] {
         if (_profileBackend) _profileBackend->retryWebSocketConnectionNow();
     });
@@ -1491,7 +1493,10 @@ void MainWindow::createMenu()
     IconUtils::setMenuActionIcon(*aboutQtAction,
                                  QStringLiteral(":/icons/menu-info"));
 
-    mainMenu->addSeparator();
+    auto* quitSeparator = mainMenu->addSeparator();
+    DesktopPlugins::installHeaderMenu(*mainMenu, {
+        {QStringLiteral("location"), QStringLiteral("sidebar")}
+    }, quitSeparator);
     QAction* quitAction = mainMenu->addAction(tr("Quit"), qApp, &QApplication::quit);
     quitAction->setObjectName(QStringLiteral("sidebarQuitAction"));
     IconUtils::setMenuActionIcon(*quitAction,
