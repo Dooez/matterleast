@@ -1,7 +1,7 @@
 # Offline Windows cross-build PoC
 
 This experimental SDK extends the tested `ci-toolkit` Windows x64 Qt 6.12.1
-MinGW image; it **prebuilds and installs static QCA with WinCrypto and
+MinGW image with FFmpeg 9.0.3; it **prebuilds and installs static QCA with WinCrypto and
 QtKeychain**, adds the pinned Qite sources, and supplies the host OpenSSL signing CLI.
 The application build links the installed CMake targets; it never compiles QCA
 or QtKeychain again. QCA 3.5.2's SDK-only install rule is extended to export
@@ -17,15 +17,20 @@ identical image from an internal registry. Authenticate on the host first if
 the package is private. Then, from the MatterLeast checkout:
 
 ```sh
-base='ghcr.io/ri0n/ci-toolkit-windows-cross-qt6@sha256:64f6089f4c9d3dcc46c007e83d91333c0cabbcf27354a15f0bbb0a36b26d205d'
+base='ghcr.io/ri0n/ci-toolkit-windows-cross-multimedia-qt6@sha256:5e32bddaf5e6418693132142435ebceda3397bc3dfa145b73935f2143470dafd'
 docker pull --platform linux/amd64 "$base"
 bash packaging/windows-cross/build-image.sh "$base" matterleast-cross:poc
-mkdir -p build-windows
+mkdir -p build-windows "$HOME/.cache/matterleast-windows-ccache"
 # /path/to/keys holds PEM files provided by the organization; never bake
 # them or the application's source checkout into the container image.
 docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -e WINDOWS_PACKAGE=1 \
+  -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=2G \
+  -e WINDOWS_UPDATE_SIGNING_KEY_FILE=/keys/update-private.pem \
+  -e WINDOWS_UPDATE_PACKAGE_URL=https://updates.example.test/packages/matterleast-9.9-windows-x64-portable.zip \
   --mount "type=bind,source=$PWD,target=/src,readonly" \
   --mount "type=bind,source=$PWD/build-windows,target=/build" \
+  --mount "type=bind,source=$HOME/.cache/matterleast-windows-ccache,target=/ccache" \
   --mount "type=bind,source=/path/to/keys,target=/keys,readonly" \
   matterleast-cross:poc \
   -DMATTERLEAST_VERSION=9.9 \
@@ -46,21 +51,63 @@ private if configuring with private-key paths; do not export a CMake cache as
 an ordinary release artifact. The private keys must remain external read-only
 mounts, and only public verification keys are embedded in the binaries.
 
-The existing `scripts/sign-update-manifest.sh` can be run separately in the
-same image with `--entrypoint bash`, the source mounted read-only, the output
-writable and the update signing key mounted read-only. Corporate manifests
-will need configurable package URLs when cross-package deployment is added.
+## Persistent compiler cache
 
-The PoC's CI deliberately runs the app build with Docker `--network none` and
-read-only source/keys, builds the application, launcher, updater and snow plugin,
-checks PE x86-64 architecture, verifies the installed QCA/WinCrypto and
-QtKeychain static archives were linked without any bundled recompilation, and
-verifies the plugin's detached signature
-with a disposable RSA key. This first stage does not yet produce a redistributable
-Windows package: Qt's existing native deployment uses `windeployqt`, and the
-cross-built SDK must still prove a complete runtime DLL/plugin closure,
-versioned portable ZIP, NSIS installer and Windows runtime/update smoke.
-The base SDK also excludes FFmpeg. Do not replace native release builds yet.
+The default `CCACHE_DIR=/build/ccache` already survives container removal
+when the build directory is mounted. For clean or concurrent build
+directories, mount a separate writable host directory (as above), or a
+Docker named volume, with `CCACHE_DIR=/ccache`. Use the same container
+source/build paths to maximize cache hits. The image hashes compiler
+contents instead of timestamps for cache compatibility across image rebuilds.
+Keep corporate compiler caches private: cached object files can contain
+compiled configuration and source-derived data. Do not distribute them with
+the SDK image or release artifacts.
+
+GitHub Actions restores and saves a separate cache keyed by the SDK and
+dependency recipe, before packaging, so a failed installer does not discard
+successful compilation work.
+
+## Offline release packaging
+
+With `WINDOWS_PACKAGE=1`, the build additionally stages the Qt runtime with
+the Linux host's MinGW objdump/compiler tools, then uses the existing
+versioned install rules and CPack NSIS template. Branding text trimming is
+only enabled on Windows hosts because Linux makensis cannot measure it.
+No Wine or Windows host
+tools are needed. Outputs are in `/build/packages/`:
+
+- `matterleast-<version>-windows-x64-portable.zip` (nightly includes its build ID).
+- The per-user NSIS installer.
+- If both update environment variables are supplied, `windows-x64.json`
+  and `windows-x64.json.sig`, signed by the mounted update key and verified
+  against the configured application verification key.
+
+The update package URL must be immutable HTTPS and use the exact ZIP filename;
+upload the resulting files to the corresponding organization-controlled
+endpoints, after your normal promotion and rollback checks. For nightly,
+set the normal CMake channel and unique install-ID options. Leave
+`WINDOWS_PACKAGE` unset for just compilation. If creating packages without
+a manifest, omit both update signing environment variables.
+
+The deployment walker resolves PE imports from the matching Qt and compiler
+SDKs, failing on unresolved non-system DLLs; it explicitly deploys the Windows
+platform, SQLite, Schannel, and relevant dynamically loaded Qt plugins. It
+keeps the root launcher independent of the versioned runtime. When Qt
+Multimedia is linked, the FFmpeg backend and its five shared libraries are
+required and their redistribution notices are included in the installed
+runtime. FFmpeg is the SDK's default media backend, with the native Windows
+backend retained as a fallback; this SDK is not yet a replacement for the
+MSVC release pipeline.
+
+CI compiles, stages, packages and signs with Docker `--network none` and
+read-only source/keys, verifies PE x86-64 architecture, prebuilt static
+QCA and QtKeychain linking, archived plugin signatures and the signed manifest
+hash. A separate Windows job exercises startup both from the portable ZIP and
+after a silent NSIS install using the existing application health probe.
+Both distributions also run the SDK's offline-built WAV decoder probe with
+their own DLLs and the native media backend disabled. The probe is a separate
+CI artifact, not part of the release packages.
+Full native update/channel promotion and feature parity are separate gates.
 
 After CI and packaging verification, publish an authorized SDK image by digest
 and mirror that digest into the internal registry; alternatively transfer it
