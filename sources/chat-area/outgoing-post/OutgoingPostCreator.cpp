@@ -502,18 +502,9 @@ void OutgoingPostCreator::init(Account& account,
 			setProperty(PostProps::ReplyToPostId, QString());
 			return;
 		}
-        suppressDraftPersistence = true;
-		clear();
-		postToEdit = nullptr;
-		editResidencyLease.reset();
-		setEditingVisual(false);
-        suppressDraftPersistence = false;
-        if (attachmentList) {
-            savePersistentDraftNow();
-        } else {
-            discardPersistentDraft();
-        }
-		emit postEditFinished();
+        // In idle composition Escape switches to reading mode. Text,
+        // attachments and draft state remain untouched.
+        if (chatLogWidget) chatLogWidget->setFocus(Qt::OtherFocusReason);
 	});
 
 	connect(this, &MessageTextEditWidget::upArrowPressed,
@@ -790,6 +781,15 @@ void OutgoingPostCreator::setEditingVisual(bool editing)
 	}
 
 	updateSendButtonState();
+}
+
+bool OutgoingPostCreator::isRecordingVoiceMessage() const
+{
+#ifdef MATTERLEAST_VOICE_RECORDING
+    return voiceRecorder_ && voiceRecorder_->active();
+#else
+    return false;
+#endif
 }
 
 bool OutgoingPostCreator::isEditingPost() const

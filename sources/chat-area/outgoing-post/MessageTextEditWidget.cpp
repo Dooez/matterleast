@@ -790,6 +790,12 @@ void MessageTextEditWidget::keyPressEvent(QKeyEvent* event)
 {
     if (!event)
         return;
+    // Holding Escape must not cancel a local operation and then also leave
+    // the composer or close the thread.
+    if (event->key() == Qt::Key_Escape && event->isAutoRepeat()) {
+        event->accept();
+        return;
+    }
 
     const bool autoConvert = MLOptions::instance()->optionObject<bool>(
         EMOJI_CONVERT_CLASSIC, EMOJI_CONVERT_CLASSIC_DEFAULT)->value().toBool();
@@ -823,7 +829,10 @@ void MessageTextEditWidget::keyPressEvent(QKeyEvent* event)
                 break;
             case Qt::Key_Escape:
                 emit escapePressed();
-                break;
+                InteractiveTextEdit::keyPressEvent(event);
+                // Do not propagate the same Escape after canceling an editor action.
+                event->accept();
+                return;
             default:
                 break;
             }
