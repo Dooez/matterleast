@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: MIT
+#include "ConversationBrowser.h"
+#include "backend/Account.h"
+#include "backend/AccountManager.h"
+#include "backend/ConversationsManager.h"
+#include "backend/PostRepository.h"
+#include "backend/Storage.h"
+#include "backend/types/BackendChannel.h"
+#include "backend/types/BackendPost.h"
+#include "channel-tree/SidebarItem.h"
+#include <QTextBoundaryFinder>
+#include <QTimer>
+
+namespace Mattermost {
+namespace S = SidebarItem;
+using Sources = SidebarChannelSources;
+
+ConversationBrowser::ConversationBrowser(AccountManager& registry, Terminal& tty)
+    : manager(registry), terminal(tty), viewId(registry.activeViewId())
+{
+    sources.bindActivity(model);
+    connect(&manager, &AccountManager::layoutChanged, this, &ConversationBrowser::schedule);
+    connect(&manager, &AccountManager::activeViewChanged, this, [this] {
+        if (viewId != manager.activeViewId()) {
+            save();
+            clear();
+            viewId = manager.activeViewId();
+        }
+        schedule();
+    });
+    connect(&sources, &Sources::accountRemoved, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::catalogReady, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::categoriesChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::channelMutedChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::teamMembershipChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::teamLeft, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::directConversationsChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::conversationSearchChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::sessionChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::channelChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::channelLeft, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::followingChanged, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::channelActivityReset, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::profileResolved, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::channelPostActivity, this, &ConversationBrowser::schedule);
+    connect(&sources, &Sources::channelActivityChanged, this, &ConversationBrowser::schedule);
+    connect(&model, &SidebarTreeModel::dataChanged, this, &ConversationBrowser::changed);
+    connect(&model, &SidebarTreeModel::rowsInserted, this, &ConversationBrowser::changed);
+    connect(&model, &SidebarTreeModel::rowsRemoved, this, &ConversationBrowser::changed);
+    connect(&model, &SidebarTreeModel::rowsMoved, this, &ConversationBrowser::changed);
+    connect(&model, &SidebarTreeModel::modelReset, this, &ConversationBrowser::changed);
+    reconcile();
+}
+
+ConversationBrowser::~ConversationBrowser()
+{
+    save();
+    for (const auto& id : accounts)
+        if (auto* owner = sources.account(id)) owner->conversations().setConversationSearchTerm({});
+}
+
+void ConversationBrowser::schedule()
+{
+    if (queued) return;
+    queued = true;
+    QTimer::singleShot(0, this, &ConversationBrowser::reconcile);
+}
+
+void ConversationBrowser::reconcile()
+{
+    ChannelProjection projection{manager, model, sources, accounts, shared, search};
+    projection.sync(true, tr("Direct Messages"));
+    BackendChannel* current = nullptr;
+    if (active()) {
+        const auto address = active()->location();
+        auto* owner = sources.account(address.accountId);
+        current = owner ? owner->storage()->getChannelById(address.channelId) : nullptr;
+        if (!current || current->delete_at || owner->storage()->channelMembershipUnconfirmed(address.channelId)) {
+            clear();
+            current = nullptr;
+        } else {
+            channel->updateUnread(*owner, *current);
+            if (thread) thread->updateUnread(*owner, *current);
+        }
+    }
+    if (!accounts.isEmpty()) projection.reconcile(current, {});
+    queued = false;
+    flatten();
+    emit changed();
+}
+
+void ConversationBrowser::append(SidebarTreeNode& node, const QStringList& path, int depth)
+{
+    for (int i = 0; i < node.childCount(); ++i) {
+        auto* child = node.childNode(i);
+        const auto kind = child->data(S::KindRole).toInt();
+        if (kind == S::VirtualDestination || child->data(S::ConversationSearchExcludedRole).toBool()) continue;
+        auto key = path;
+        key << child->data(S::AccountIdRole).toString() << child->data(S::TeamIdRole).toString()
+            << QString::number(kind) << child->data(S::IdRole).toString();
+        rows.append(Row{model.indexForNode(child), key, depth});
+        if (!search.isEmpty() || !child->data(S::CategoryCollapsedRole).toBool())
+            append(*child, key, depth + 1);
+    }
+}
+
+void ConversationBrowser::flatten()
+{
+    const auto previous = rows.value(selected).path;
+    rows.clear();
+    if (!accounts.isEmpty()) append(*model.rootNode(), {viewId}, 0);
+    selected = qBound(0, selected, qMax(0, int(rows.size()) - 1));
+    for (int i = 0; i < rows.size(); ++i)
+        if (rows[i].path == previous) { selected = i; break; }
+}
+
+void ConversationBrowser::filter(const QString& value)
+{
+    search = value;
+    reconcile();
+    if (search.isEmpty()) {
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i].path == beforeSearch) selected = i;
+    } else {
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i].index.data(S::KindRole).toInt() == S::Channel) { selected = i; break; }
+    }
+}
+
+void ConversationBrowser::activate()
+{
+    if (rows.isEmpty()) return;
+    const auto row = rows[selected].index;
+    if (!row.isValid()) return;
+    if (row.data(S::KindRole).toInt() != S::Channel) {
+        auto* branch = model.node(row);
+        if (branch && search.isEmpty())
+            Sources::saveBranchCollapsed(&manager, *branch, !row.data(S::CategoryCollapsedRole).toBool());
+        flatten();
+        return;
+    }
+    Location target;
+    target.accountId = row.data(S::AccountIdRole).toString();
+    target.teamContextId = row.data(S::TeamIdRole).toString();
+    target.channelId = row.data(S::IdRole).toString();
+    if (!open(target)) status = tr("Channel unavailable");
+}
+
+void ConversationBrowser::save()
+{
+    if (auto* session = manager.viewSession(viewId); session && active())
+        session->updateCurrentBookmark(active()->bookmark());
+}
+
+void ConversationBrowser::clear()
+{
+    hints.reset();
+    thread.reset();
+    channel.reset();
+    reading = false;
+    emit changed();
+}
+
+void ConversationBrowser::retire(Account* owner)
+{
+    if (active() && active()->location().accountId == owner->id()) {
+        save();
+        clear();
+    }
+    sources.detach(owner->id(), true);
+    schedule();
+}
+
+bool ConversationBrowser::open(Location target, bool replay)
+{
+    if (!target.isChat() || !accounts.contains(target.accountId) || viewId != manager.activeViewId()) return false;
+    auto* owner = sources.account(target.accountId);
+    if (!owner || !owner->storage() || owner->storage()->channelMembershipUnconfirmed(target.channelId))
+        return false;
+    auto* room = owner->storage()->getChannelById(target.channelId);
+    if (!room || room->delete_at || &room->storage != owner->storage()) return false;
+    PostResidencyLease lease;
+    if (!target.rootId.isEmpty()) {
+        const auto* root = room->postIdToPost.value(target.rootId, nullptr);
+        if (root && (root->channel_id != target.channelId || !root->root_id.isEmpty()
+                     || root->isDeleted || root->hidden)) return false;
+        if (!root && !owner->posts().online()) return false;
+        if (root) lease = owner->posts().leasePost(*root);
+    }
+    const QPointer<BackendChannel> roomGuard(room);
+    const QPointer<Account> accountGuard(owner);
+    if (!manager.activateView(viewId, target.accountId) || !accountGuard || !roomGuard
+        || manager.activeViewId() != viewId || manager.account(target.accountId) != owner
+        || owner->storage()->getChannelById(target.channelId) != room)
+        return false;
+    save();
+    const auto make = [&](const Location& address) -> std::unique_ptr<TimelinePane> {
+        auto pane = std::make_unique<TimelinePane>();
+        if (!pane->bind(*owner, *room, address, viewport())) return {};
+        connect(pane.get(), &TimelinePane::changed, this, &ConversationBrowser::changed);
+        connect(pane.get(), &TimelinePane::invalidated, this, &ConversationBrowser::clear);
+        return pane;
+    };
+    const bool same = channel && channel->location().accountId == target.accountId
+        && channel->location().channelId == target.channelId;
+    const bool keep = same && (!target.rootId.isEmpty() || (replay && thread));
+    std::unique_ptr<TimelinePane> next, replies;
+    if (!keep) {
+        auto base = target;
+        if (!target.rootId.isEmpty()) {
+            base.rootId.clear();
+            base.postId.clear();
+            base.viewportAnchor.reset();
+        }
+        next = make(base);
+        if (!next) return false;
+    }
+    if (!target.rootId.isEmpty()) {
+        replies = make(target);
+        if (!replies) return false;
+    }
+    thread = std::move(replies);
+    if (next) channel = std::move(next);
+    channel->setActive(!thread);
+    if (auto* session = manager.viewSession(viewId); session && !replay) session->recordVisit(target);
+    reading = true;
+    searching = false;
+    status.clear();
+    schedule();
+    return true;
+}
+
+void ConversationBrowser::navigate(bool forward)
+{
+    auto* session = manager.viewSession(viewId);
+    if (!session) return;
+    save();
+    const auto snapshot = session->snapshot();
+    const auto& history = forward ? snapshot.forward : snapshot.back;
+    if (history.isEmpty() || !open(history.last(), true)) {
+        status = tr("History target unavailable");
+        return;
+    }
+    if (forward) session->goForward(); else session->goBack();
+}
+
+void ConversationBrowser::parent()
+{
+    save();
+    thread.reset();
+    channel->setActive(true);
+    if (auto* session = manager.viewSession(viewId)) session->returnTo(channel->bookmark());
+}
+
+bool ConversationBrowser::back()
+{
+    status.clear();
+    prefixG = false;
+    if (help) help = false;
+    else if (hints) hints.reset();
+    else if (reading && thread) parent();
+    else if (reading) reading = false;
+    else if (searching || !search.isEmpty()) {
+        searching = false;
+        filter({});
+    } else return false;
+    emit changed();
+    return true;
+}
+
+void ConversationBrowser::nextUnread()
+{
+    if (searching || !search.isEmpty()) {
+        searching = false;
+        filter({});
+    }
+    // Walk the full tree, including collapsed categories. Do not open a
+    // duplicate occurrence of the current conversation.
+    QVector<QPersistentModelIndex> targets;
+    const auto collect = [&](auto&& self, SidebarTreeNode* node) -> void {
+        for (int i = 0; i < node->childCount(); ++i) {
+            auto* child = node->childNode(i);
+            if (child->data(S::KindRole).toInt() == S::Channel)
+                targets.append(model.indexForNode(child));
+            else self(self, child);
+        }
+    };
+    collect(collect, model.rootNode());
+    const auto here = active() ? active()->location() : Location{};
+    int start = 0;
+    const auto same = [&](const QModelIndex& row) {
+        return row.data(S::AccountIdRole).toString() == here.accountId
+            && row.data(S::IdRole).toString() == here.channelId;
+    };
+    for (int i = 0; i < targets.size(); ++i)
+        if (same(targets[i])) { start = i + 1; break; }
+    QModelIndex best;
+    for (int i = 0; i < targets.size(); ++i) {
+        const auto& row = targets[(start + i) % targets.size()];
+        const auto type = row.data(S::ChannelTypeRole).toInt();
+        const bool mention = row.data(S::MentionedRole).toBool();
+        if (same(row) || (!mention && (!row.data(S::UnreadRole).toBool() || row.data(S::MutedRole).toBool())))
+            continue;
+        if (!best.isValid()) best = row;
+        if (mention || type == BackendChannel::directChannel || type == BackendChannel::groupChannel) {
+            best = row;
+            break;
+        }
+    }
+    if (!best.isValid()) {
+        status = tr("No other unread channels");
+        return;
+    }
+    Location target;
+    target.accountId = best.data(S::AccountIdRole).toString();
+    target.channelId = best.data(S::IdRole).toString();
+    target.teamContextId = best.data(S::TeamIdRole).toString();
+    if (!open(target)) status = tr("Channel unavailable");
+}
+
+void ConversationBrowser::showHints()
+{
+    hintTargets.clear();
+    if (reading) {
+        for (const auto& root : active()->visibleRoots()) hintTargets.append(QStringList{root.first});
+    } else {
+        const int count = terminal.size().height() - 4;
+        const int start = qMax(0, selected - count + 1);
+        for (int i = start; i < rows.size() && i < start + count; ++i)
+            if (rows[i].index.data(S::KindRole).toInt() == S::Channel) hintTargets.append(rows[i].path);
+    }
+    if (hintTargets.isEmpty()) status = tr("No visible targets");
+    else hints.emplace(int(hintTargets.size()));
+}
+
+void ConversationBrowser::typeHint(QChar key)
+{
+    const auto index = hints->type(key.unicode());
+    if (index < 0) return;
+    hints.reset();
+    const auto& target = hintTargets[index];
+    if (reading) {
+        if (active()->selectRoot(target.first())) return this->key(Key::Enter);
+    } else {
+        flatten();
+        const int count = terminal.size().height() - 4;
+        const int start = qMax(0, selected - count + 1);
+        for (int i = start; i < rows.size() && i < start + count; ++i)
+            if (rows[i].path == target) {
+                selected = i;
+                return activate();
+            }
+    }
+    status = tr("Target changed");
+}
+
+void ConversationBrowser::text(const QString& value, bool paste)
+{
+    if (help) {
+        if (!paste && value == "?") key(Key::Help);
+        return;
+    }
+    if (hints) {
+        if (!paste && value.size() == 1) typeHint(value.front());
+    } else if (searching) {
+        if (!value.contains('\n') && search.size() + value.size() <= 128) filter(search + value);
+    } else if (!paste && value == "g" && !prefixG) {
+        prefixG = true;
+        status = tr("g: press g again for top");
+        emit changed();
+        return;
+    } else if (!paste && value == "g" && prefixG) key(Key::Home);
+    else if (!paste && value == "G") key(Key::End);
+    else if (!paste && value == "j") key(Key::Down);
+    else if (!paste && value == "k") key(Key::Up);
+    else if (!paste && value == "h") key(reading ? Key::Tab : Key::Left);
+    else if (!paste && value == "l") key(reading ? Key::Enter : Key::Right);
+    else if (!paste && value == "?") key(Key::Help);
+    else if (!paste && value == "f") key(Key::Hints);
+    else if (!paste && value == "n") key(Key::NextUnread);
+    else if (!paste && reading && (value == "u" || value == "U")) active()->jumpToUnread();
+    else if (!paste && reading && (value == "t" || value == "T")) key(Key::Enter);
+    else if (!paste && value == "/") key(Key::Search);
+    prefixG = false;
+    emit changed();
+}
+
+void ConversationBrowser::key(Key input)
+{
+    status.clear();
+    prefixG = false;
+    if (input == Key::Help) {
+        hints.reset();
+        help = !help;
+        emit changed();
+        return;
+    }
+    if (help) return;
+    if (hints && input == Key::Backspace) {
+        hints->backspace();
+        emit changed();
+        return;
+    }
+    hints.reset();
+    if (input == Key::Hints && !searching) showHints();
+    else if (input == Key::NextUnread) nextUnread();
+    else if (input == Key::Search) {
+        reading = false;
+        if (!searching) beforeSearch = rows.value(selected).path;
+        searching = true;
+    } else if (input == Key::Back || input == Key::Forward) {
+        navigate(input == Key::Forward);
+    } else if (reading) {
+        if (input == Key::Enter && !thread) {
+            const auto id = channel->selectedRoot();
+            auto target = channel->location();
+            target.rootId = id;
+            target.postId.clear();
+            target.viewportAnchor.reset();
+            if (id.isEmpty() || !open(target)) status = tr("Thread unavailable");
+        } else if (input == Key::Tab) reading = false;
+        else if (input == Key::Up || input == Key::Down || input == Key::Earlier
+                 || input == Key::Later || input == Key::End || input == Key::Home) active()->scroll(input);
+    } else if (input == Key::Backspace && searching) {
+        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, search);
+        finder.toEnd();
+        const auto pos = finder.toPreviousBoundary();
+        if (pos >= 0) filter(search.left(pos));
+    } else if (input == Key::Tab && active()) {
+        reading = true;
+        searching = false;
+    } else if (input == Key::Enter) activate();
+    else if (input == Key::Home) selected = 0;
+    else if (input == Key::End) selected = qMax(0, int(rows.size()) - 1);
+    else if (input == Key::Right && rows.value(selected).index.data(S::KindRole).toInt() == S::Channel) activate();
+    else if (input == Key::Down && selected + 1 < rows.size()) ++selected;
+    else if (input == Key::Up && selected > 0) --selected;
+    else if ((input == Key::Left || input == Key::Right) && !rows.isEmpty()) {
+        const auto row = rows[selected].index;
+        if (row.data(S::KindRole).toInt() != S::Channel &&
+            row.data(S::CategoryCollapsedRole).toBool() == (input == Key::Right)) activate();
+    }
+    emit changed();
+}
+
+int ConversationBrowser::sideWidth() const
+{
+    const auto size = terminal.size();
+    return size.width() >= 100 && size.height() >= 18 ? qBound(24, size.width() / 4, 38) : 0;
+}
+
+QSize ConversationBrowser::viewport() const
+{
+    return {terminal.size().width() - sideWidth() - 3, terminal.size().height() - 4};
+}
+
+void ConversationBrowser::paint(Terminal::Frame& frame)
+{
+    using Style = Terminal::Style;
+    flatten();
+    const int w = terminal.size().width(), h = terminal.size().height(), side = sideWidth();
+    const int count = h - 4;
+    if (help) {
+        frame.append({0, 0, w, tr(" Navigation shortcuts"), Style::Title});
+        const QStringList lines{
+            tr("j/k  Down/up     h/l  Fold/open"),
+            tr("/  Ctrl+K  Ctrl+G   Find channel"),
+            tr("f  Alt+F   Pick by letter hint"),
+            tr("n  Alt+N  Alt+A   Next unread chat"),
+            tr("gg/G  Top/end    Ctrl+U/D  Page"),
+            tr("t  Thread    u  Unread or latest"),
+            tr("Tab  Focus     F7/F8  Back/forward")
+        };
+        for (int i = 0; i < lines.size(); ++i)
+            frame.append({1, 1 + i, w - 2, lines[i], i % 2 ? Style::Normal : Style::Accent});
+        frame.append({0, h - 1, w, tr(" Esc Back    F2 Servers    F10 Quit"), Style::Title});
+        return;
+    }
+    const QString heading = reading && thread ? tr("Thread") : reading ? tr("Channel") : tr("Channels");
+    frame.append({0, 0, w, " MatterLeast   /   " + heading, Style::Title});
+    if (side || !reading) {
+        const int width = side ? side : w;
+        frame.append({0, 1, width, searching || !search.isEmpty() ? "/ " + search : tr("Channels"), Style::Accent});
+        const int start = qMax(0, selected - count + 1);
+        for (int i = start; i < rows.size() && i < start + count; ++i) {
+            const auto& row = rows[i];
+            const auto& idx = row.index;
+            const bool branch = idx.data(S::KindRole).toInt() != S::Channel;
+            QString label(row.depth * 2, ' ');
+            if (branch) label += idx.data(S::CategoryCollapsedRole).toBool() ? "+ " : "- ";
+            else if (idx.data(S::MentionedRole).toBool()) label += "@ ";
+            else if (idx.data(S::MutedRole).toBool()) label += "~ ";
+            else label += idx.data(S::UnreadRole).toBool() ? "* " : "# ";
+            const bool current = !branch && active()
+                && active()->location().accountId == idx.data(S::AccountIdRole).toString()
+                && active()->location().channelId == idx.data(S::IdRole).toString();
+            label += idx.data().toString();
+            frame.append({0, 2 + i - start, width, label, i == selected && !reading ? Style::Selected : current ? Style::Accent : Style::Normal});
+        }
+        if (rows.isEmpty()) frame.append({0, 2, width, search.isEmpty() ? tr("No channels") : tr("No matches")});
+    }
+    if ((side || reading) && active()) {
+        const auto& address = active()->location();
+        const auto* owner = sources.account(address.accountId);
+        const auto* room = owner ? owner->storage()->getChannelById(address.channelId) : nullptr;
+        if (room && owner->record()) {
+            frame.append({side + 1, 1, w - side - 1, owner->record()->name + " / " + room->display_name, Style::Accent});
+            active()->paint(terminal, frame, side + 2, viewport().width(), count);
+        }
+    }
+    if (hints) {
+        auto mark = [&](const QStringList& path, int x, int y) {
+            const int i = hintTargets.indexOf(path);
+            if (i < 0 || !hints->matches(i)) return;
+            const auto label = QString::fromStdString(hints->label(i));
+            frame.append({x, y, int(label.size()) + 2, "[" + label + "]", Style::Selected});
+        };
+        if (reading) {
+            for (const auto& root : active()->visibleRoots()) mark({root.first}, side + 1, root.second);
+        } else {
+            const int start = qMax(0, selected - count + 1);
+            for (int i = start; i < rows.size() && i < start + count; ++i)
+                mark(rows[i].path, 0, 2 + i - start);
+        }
+    }
+    frame.append({0, h - 2, w, hints ? tr("Hints: type label or Esc") : status, Style::Warning});
+    frame.append({0, h - 1, w, reading ? tr(" j/k Move  f Hints  t Thread  Esc Back  ? Help  gg/G Edges  F7/F8 History")
+                                        : tr(" / Filter  f Hints  n Unread  ? Help  Enter Open  F2 Servers  F10 Quit"), Style::Title});
+}
+
+} // namespace Mattermost

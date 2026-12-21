@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 import fcntl
+import json
 import os
 import pty
 import select
@@ -100,6 +101,37 @@ exercise(False)
 exercise(True)
 
 
+def fixture(path, tall):
+    team, channel, root, reply = (letter * 26 for letter in "tcrp")
+    user = "synthetic-user"
+    now = 1700000000000
+    if path.endswith("/users/me/teams"):
+        return [{"id": team, "name": "lab", "display_name": "DemoTeam", "type": "O"}]
+    if path.endswith("/channels"):
+        return [{"id": channel, "team_id": team, "name": "fixturetown", "type": "O",
+                 "display_name": "FixtureTown", "last_post_at": now, "total_msg_count": 2,
+                 "total_msg_count_root": 1}]
+    if path.endswith("/channel_members"):
+        return [{"channel_id": channel, "user_id": user, "msg_count": 2,
+                 "msg_count_root": 1, "last_viewed_at": now + 1}]
+    if path.endswith("/channels/categories"):
+        return {"order": ["regular"], "categories": [{"id": "regular", "team_id": team,
+                "display_name": "Channels", "type": "channels", "channel_ids": [channel]}]}
+    post = {"id": root, "channel_id": channel, "user_id": user, "create_at": now, "update_at": now,
+            "reply_count": 1, "message": "RootBeacon\n" + "wide 界 " * 15 + "\x1b]52;c;test\x07"}
+    if tall:
+        post["message"] = "\n".join(["TopBeacon"] + [f"Line {i}" for i in range(198)] + ["TailBeacon"])
+    if path.endswith("/posts/" + root):
+        return post
+    if path.endswith("/posts"):
+        return {"order": [root], "posts": {root: post}}
+    if path.endswith("/thread"):
+        child = dict(post, id=reply, root_id=root, create_at=now + 1, update_at=now + 1,
+                     reply_count=0, message="ThreadBeacon")
+        return {"order": [reply, root], "posts": {root: post, reply: child}, "total_replies": 1}
+    return []
+
+
 class Identity(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -107,6 +139,8 @@ class Identity(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
         content = self.rfile.read(length)
+        if "/channels/members/" in self.path or self.path.endswith("/view"):
+            self.server.read_mark.set()
         if self.path == "/api/v4/users/login" and b"private-test-value" in content:
             self.send_response(200)
             self.send_header("Token", "second-session")
@@ -118,7 +152,8 @@ class Identity(BaseHTTPRequestHandler):
             self.wfile.write(b"[]")
 
     def do_GET(self):
-        body = b"[]"
+        self.server.routes.add(self.path.split("?")[0])
+        body = json.dumps(fixture(self.path.split("?")[0], self.server.tall) if self.server.browse else []).encode()
         if self.path == "/api/v4/users/me":
             self.server.identity.set()
             self.server.release.wait(8)
@@ -162,13 +197,18 @@ def exercise_client(home, mode):
                 if not marker:
                     return
                 break
-        raise AssertionError((mode, marker, child.poll(), len(transcript)))
+        raise AssertionError((mode, marker, child.poll(), len(transcript),
+                              sorted(server.routes) if server and server.browse else []))
 
     try:
         wait(b"Cannot load" if mode == "invalid" else b"Password")
         assert not termios.tcgetattr(slave)[3] & termios.ECHO
-        if mode in ("login", "cancel", "pending", "switch"):
+        if mode in ("login", "cancel", "pending", "switch", "browse", "tall"):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Identity)
+            server.routes = set()
+            server.tall = mode == "tall"
+            server.browse = mode in ("browse", "tall")
+            server.read_mark = threading.Event()
             server.identity = threading.Event()
             server.release = threading.Event()
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -179,10 +219,44 @@ def exercise_client(home, mode):
             os.write(master, b"y")
             wait(b"Signing")
             assert server.identity.wait(4)
-            if mode in ("login", "switch"):
+            if mode in ("login", "switch", "browse", "tall"):
                 server.release.set()
                 wait(b"Signed in")
-                if mode == "switch":
+                if mode == "tall":
+                    os.write(master, b"\x1bOR")
+                    wait(b"FixtureTown")
+                    os.write(master, b"?")
+                    wait(b"Navigation shortcuts")
+                    os.write(master, b"?")
+                    wait(b"FixtureTown")
+                    os.write(master, b"\x07fixture\r")  # Ctrl+G
+                    wait(b"TailBeacon")
+                    os.write(master, b"gg")
+                    wait(b"TopBeacon")
+                    os.write(master, b"G")
+                    wait(b"TailBeacon")
+                    assert not server.read_mark.is_set()
+                elif mode == "browse":
+                    os.write(master, b"\x1bOR")
+                    wait(b"FixtureTown")
+                    os.write(master, b"/fixture\r")
+                    wait(b"RootBeacon")
+                    os.write(master, b"f")
+                    wait(b"Hints:")
+                    os.write(master, "ф".encode())
+                    wait(b"ThreadBeacon")
+                    os.write(master, b"\x1b")
+                    # A sidebar redraw may also contain "Channel". Wait for
+                    # Termpaint's standalone Escape probe and our DSR reply first.
+                    wait(b"\x1b[5n")
+                    wait(b"Channel")
+                    resize(slave, 8, 39)
+                    wait(b"Resize")
+                    resize(slave, 12, 52)
+                    wait(b"RootBeacon")
+                    assert not server.read_mark.is_set()
+                    assert b"\x1b]52;c;test" not in transcript
+                elif mode == "switch":
                     os.write(master, b"a")
                     wait(b"Password")
                     os.write(master, url + b"\rsecond\rprivate-test-value\r")
@@ -199,7 +273,7 @@ def exercise_client(home, mode):
                     wait(b"Password")
             elif mode == "cancel":
                 os.write(master, b"\x1b")
-                wait(b"Enter")
+                wait(b"F3 Channels")
                 server.release.set()
             os.write(master, b"\x1b[21~")
         elif mode == "invalid":
@@ -227,7 +301,7 @@ def exercise_client(home, mode):
             child.send_signal(signal.SIGCONT)
             wait(b"Password")
             os.write(master, b"\x1b")
-            wait(b"Enter")
+            wait(b"F3 Channels")
             os.write(master, b"\x1bOP")
             wait(b"shortcuts")
             os.write(master, b"\x1b[21~")
@@ -255,7 +329,7 @@ with tempfile.TemporaryDirectory() as home:
     for mode in ("interactive", signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         exercise_client(home, mode)
 
-for mode in ("login", "cancel", "pending", "invalid", "switch"):
+for mode in ("login", "cancel", "pending", "invalid", "switch", "browse", "tall"):
     with tempfile.TemporaryDirectory() as home:
         config = Path(home) / "config/matterleast-tui/MatterLeastTui-default.conf"
         if mode == "invalid":
