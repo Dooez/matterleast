@@ -1,6 +1,7 @@
 #include "UserActivityMonitor.h"
 
 #include <utility>
+#include <QDateTime>
 
 #include "application/ApplicationRuntime.h"
 #include "Backend.h"
@@ -35,6 +36,7 @@ void UserActivityMonitor::forgetInput()
 void UserActivityMonitor::setIdleTimeProvider(IdleTimeProvider provider)
 {
     _idleTimeProvider = std::move(provider);
+    _lastSampleWallMs = 0;
 }
 
 qint64 UserActivityMonitor::idleTimeMs() const
@@ -48,6 +50,15 @@ qint64 UserActivityMonitor::idleTimeMs() const
 
 void UserActivityMonitor::sample()
 {
+    // Desktop only. A suspend can pause the monotonic clock and delivers
+    // no missed timer ticks. Feed one hint into the normal account recovery
+    // path before sampling activity, without treating a wake as user input.
+    if (_idleTimeProvider) {
+        const auto wallMs = QDateTime::currentMSecsSinceEpoch();
+        const auto previous = std::exchange(_lastSampleWallMs, wallMs);
+        if (previous && wallMs - previous >= WebSocketConnector::HeartbeatReplyTimeoutMs)
+            _runtime->accounts().onNetworkChanged();
+    }
     const qint64 now = _clock.elapsed();
     const qint64 idle = idleTimeMs();
     // Query actual input/idle only once per process. Each session has its
