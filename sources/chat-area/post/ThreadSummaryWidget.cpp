@@ -107,6 +107,17 @@ ThreadSummaryWidget::ThreadSummaryWidget(Backend* backend, BackendChannel& chann
     refresh();
 }
 
+void ThreadSummaryWidget::setReplyChipFirst(bool first)
+{
+    if (replyChipFirst_ == first || retired_)
+        return;
+
+    replyChipFirst_ = first;
+    layout->removeWidget(chip);
+    layout->insertWidget(first ? 0 : layout->count(), chip, 0, Qt::AlignVCenter);
+    updateGeometry();
+}
+
 void ThreadSummaryWidget::setSession(Backend* session)
 {
     if (retired_ || backend == session) return;
@@ -174,8 +185,8 @@ void ThreadSummaryWidget::applyPresentationFont()
     }
 
     chip->setFont(font());
-    const int extent = ReactionChipStyle::iconExtent(font());
-    chipIcon->setFixedSize(extent, extent);
+    const int boxExtent = ReactionChipStyle::iconBoxExtent(font());
+    chipIcon->setFixedSize(boxExtent, boxExtent);
     chipCount->setFont(ReactionChipStyle::countFont(font()));
     chipCount->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     ReactionChipStyle::updateMetrics(chip, chipLayout, font());
@@ -194,9 +205,10 @@ void ThreadSummaryWidget::refreshTheme()
     chipCount->setPalette(currentPalette);
 
     const QColor iconColor = currentPalette.color(QPalette::WindowText);
+    const int extent = ReactionChipStyle::iconExtent(font());
     chipIcon->setPixmap(IconUtils::tintedSymbolicIcon(
         QStringLiteral(":/icons/message-balloon"), iconColor)
-                            .pixmap(chipIcon->width(), chipIcon->height()));
+                            .pixmap(extent, extent));
     chipIcon->update();
     chipCount->update();
 }
@@ -277,7 +289,7 @@ void ThreadSummaryWidget::rebuildParticipantAvatars()
         layout->addWidget(avatar, 0, Qt::AlignVCenter);
     }
 
-    layout->addWidget(chip, 0, Qt::AlignVCenter);
+    layout->insertWidget(replyChipFirst_ ? 0 : layout->count(), chip, 0, Qt::AlignVCenter);
 
     if (backend && !missingUserIds.isEmpty()) {
         QPointer<ThreadSummaryWidget> guard(this);
