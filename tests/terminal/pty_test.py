@@ -9,6 +9,10 @@ import subprocess
 import sys
 import termios
 import time
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 probe, client = sys.argv[1:]
 env = dict(os.environ, TERM="xterm-256color", LC_ALL="C.UTF-8")
@@ -94,3 +98,172 @@ for args, expected in ((["--help"], 0), (["--version"], 0), (["--bad"], 2), ([],
     assert run.returncode == expected and b"\x1b" not in run.stdout + run.stderr, run
 exercise(False)
 exercise(True)
+
+
+class Identity(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        content = self.rfile.read(length)
+        if self.path == "/api/v4/users/login" and b"private-test-value" in content:
+            self.send_response(200)
+            self.send_header("Token", "second-session")
+            self.end_headers()
+            self.wfile.write(b'{"id":"second-user","username":"second"}')
+        else:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"[]")
+
+    def do_GET(self):
+        body = b"[]"
+        if self.path == "/api/v4/users/me":
+            self.server.identity.set()
+            self.server.release.wait(8)
+            body = b'{"id":"synthetic-user","username":"synthetic"}'
+        elif "/config/client" in self.path:
+            body = b"{}"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+def exercise_client(home, mode):
+    master, slave = pty.openpty()
+    before = termios.tcgetattr(slave)
+    flags = fcntl.fcntl(slave, fcntl.F_GETFL)
+    resize(slave, 24, 110)
+    local = dict(env, HOME=home, XDG_DATA_HOME=home + "/data", XDG_CONFIG_HOME=home + "/config",
+                 XDG_CACHE_HOME=home + "/cache", DBUS_SESSION_BUS_ADDRESS="unix:path=" + home + "/absent")
+    child = subprocess.Popen([client], stdin=slave, stdout=slave, stderr=subprocess.PIPE,
+                             env=local, preexec_fn=controlling_tty)
+    transcript = bytearray()
+    server = None
+
+    def wait(marker):
+        offset = len(transcript)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if select.select([master], [], [], 0.05)[0]:
+                chunk = os.read(master, 16384)
+                transcript.extend(chunk)
+                if b"\x1b[5n" in chunk:
+                    os.write(master, b"\x1b[0n")
+                if marker and marker in transcript[offset:]:
+                    return
+            elif child.poll() is not None:
+                if not marker:
+                    return
+                break
+        raise AssertionError((mode, marker, child.poll(), len(transcript)))
+
+    try:
+        wait(b"Cannot load" if mode == "invalid" else b"Password")
+        assert not termios.tcgetattr(slave)[3] & termios.ECHO
+        if mode in ("login", "cancel", "pending", "switch"):
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Identity)
+            server.identity = threading.Event()
+            server.release = threading.Event()
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{server.server_port}".encode()
+            os.write(master, url + b"\rsynthetic\r\x1b[Cprivate-test-value\r")
+            wait(b"unencrypted")
+            assert not server.identity.is_set()
+            os.write(master, b"y")
+            wait(b"Signing")
+            assert server.identity.wait(4)
+            if mode in ("login", "switch"):
+                server.release.set()
+                wait(b"Signed in")
+                if mode == "switch":
+                    os.write(master, b"a")
+                    wait(b"Password")
+                    os.write(master, url + b"\rsecond\rprivate-test-value\r")
+                    wait(b"unencrypted")
+                    os.write(master, b"y")
+                    wait(b"Signed in")
+                    os.write(master, b"\x1b[A\r")
+                    wait(b"Active")
+                    assert b"synthetic" in transcript and b"second" in transcript
+                else:
+                    os.write(master, b"d")
+                    wait(b"Dis")
+                    os.write(master, b"e")
+                    wait(b"Password")
+            elif mode == "cancel":
+                os.write(master, b"\x1b")
+                wait(b"Enter")
+                server.release.set()
+            os.write(master, b"\x1b[21~")
+        elif mode == "invalid":
+            os.write(master, b"\x1b[21~")
+        elif mode == "interactive":
+            os.write(master, b"http://example.invalid\rsynthetic\r")
+            os.write(master, b"\x1b[200~private-test-value\x1b[201~")
+            wait(b"********")
+            os.write(master, b"\r")
+            wait(b"unencrypted")
+            os.write(master, b"\x1b")
+            wait(b"Password")
+            resize(slave, 9, 39)
+            wait(b"Resize")
+            resize(slave, 10, 40)
+            wait(b"Password")
+            resize(slave, 18, 100)
+            wait(b"No accounts")
+            child.send_signal(signal.SIGTSTP)
+            deadline = time.monotonic() + 3
+            while not os.waitpid(child.pid, os.WUNTRACED | os.WNOHANG)[0]:
+                assert time.monotonic() < deadline
+                time.sleep(.01)
+            assert termios.tcgetattr(slave) == before
+            child.send_signal(signal.SIGCONT)
+            wait(b"Password")
+            os.write(master, b"\x1b")
+            wait(b"Enter")
+            os.write(master, b"\x1bOP")
+            wait(b"shortcuts")
+            os.write(master, b"\x1b[21~")
+        else:
+            child.send_signal(mode)
+        wait(None)
+        assert child.wait(timeout=3) == 0
+        output = transcript + child.stderr.read()
+        assert b"private-test-value" not in output and b"second-session" not in output
+        assert termios.tcgetattr(slave) == before
+        assert fcntl.fcntl(slave, fcntl.F_GETFL) == flags
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+        os.close(master)
+        os.close(slave)
+        if server:
+            server.release.set()
+            server.shutdown()
+            server.server_close()
+
+
+with tempfile.TemporaryDirectory() as home:
+    for mode in ("interactive", signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        exercise_client(home, mode)
+
+for mode in ("login", "cancel", "pending", "invalid", "switch"):
+    with tempfile.TemporaryDirectory() as home:
+        config = Path(home) / "config/matterleast-tui/MatterLeastTui-default.conf"
+        if mode == "invalid":
+            config.parent.mkdir(parents=True)
+            config.write_bytes(b"[workspaces]\nlayout=@ByteArray(broken)\n")
+        exercise_client(home, mode)
+        if mode == "invalid":
+            assert b"@ByteArray(broken)" in config.read_bytes()
+        if config.exists():
+            assert b"private-test-value" not in config.read_bytes()
+            assert b"second-session" not in config.read_bytes()
