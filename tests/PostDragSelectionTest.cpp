@@ -5,7 +5,10 @@
 #include <QJsonDocument>
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QKeyEvent>
+#include <QTextEdit>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTcpServer>
@@ -83,6 +86,7 @@ class Server final : public QTcpServer
 public:
     QString secondMessage;
     bool secondHasImage = true;
+    bool channelMode = false;
 
     Server()
     {
@@ -104,8 +108,9 @@ public:
                     const qint64 base = 1790000000000LL;
                     const QJsonObject root =
                         post(RootId, QStringLiteral("Message above the picture"), base, false);
-                    const QJsonObject image =
+                    QJsonObject image =
                         post(ImagePostId, secondMessage, base + 1000, secondHasImage);
+                    if (channelMode) image.insert(QStringLiteral("root_id"), QString());
 
                     QByteArray contentType = "application/json";
                     QByteArray body = "[]";
@@ -118,6 +123,13 @@ public:
                             {QStringLiteral("id"), QStringLiteral("linkedlinkedlinkedlinkedli")},
                             {QStringLiteral("name"), ChannelSlug},
                             {QStringLiteral("display_name"), QStringLiteral("Linked Channel")},
+                        }).toJson(QJsonDocument::Compact);
+                    } else if (path == QStringLiteral("/api/v4/channels/channel/posts")) {
+                        body = QJsonDocument(QJsonObject {
+                            {QStringLiteral("posts"), QJsonObject {
+                                {RootId, root}, {ImagePostId, image}}},
+                            {QStringLiteral("order"), QJsonArray {ImagePostId, RootId}},
+                            {QStringLiteral("has_next"), false},
                         }).toJson(QJsonDocument::Compact);
                     } else if (path == QStringLiteral("/api/v4/posts/") + RootId) {
                         body = QJsonDocument(root).toJson(QJsonDocument::Compact);
@@ -170,11 +182,13 @@ struct Thread {
     PostWidget* secondPost = nullptr;
 };
 
-void openThread(Thread& thread, const QString& secondMessage, bool secondHasImage)
+void openThread(Thread& thread, const QString& secondMessage, bool secondHasImage,
+                bool channelMode = false)
 {
     thread.server = std::make_unique<Server>();
     thread.server->secondMessage = secondMessage;
     thread.server->secondHasImage = secondHasImage;
+    thread.server->channelMode = channelMode;
     QVERIFY(thread.server->listen(QHostAddress::LocalHost));
     thread.manager = std::make_unique<AccountManager>();
     thread.account = &AccountTestSession::createAccount(*thread.manager, QStringLiteral("fixture-account"));
@@ -191,7 +205,11 @@ void openThread(Thread& thread, const QString& secondMessage, bool secondHasImag
         {"display_name", "Chan"}, {"team_id", "team"}});
     QVERIFY(channel);
 
-    thread.area = std::make_unique<ChatArea>(thread.account, *channel, RootId, nullptr);
+    if (channelMode) {
+        thread.area = std::make_unique<ChatArea>(thread.account, *channel, QStringLiteral("team"), true);
+    } else {
+        thread.area = std::make_unique<ChatArea>(thread.account, *channel, RootId, nullptr);
+    }
     thread.area->resize(900, 700);
     thread.area->show();
     QVERIFY(QTest::qWaitForWindowExposed(thread.area.get()));
@@ -279,6 +297,94 @@ private slots:
         QTest::keyClick(thread.area.get(), Qt::Key_A);
         QCOMPARE(activated.count(), 1);
         QVERIFY(!activated.first().first().toUrl().isEmpty());
+    }
+
+    void linkHintsIFocusesComposer()
+    {
+        Thread thread;
+        openThread(thread, QStringLiteral("A synthetic message"), false);
+        if (QTest::currentTestFailed()) return;
+        auto* composer = thread.area->findChild<QTextEdit*>(QStringLiteral("outgoingPostCreator"));
+        QVERIFY(composer);
+        thread.area->activateWindow();
+        composer->setPlainText(QStringLiteral("Draft"));
+        thread.log->setFocus();
+        QTRY_VERIFY(thread.log->hasFocus());
+        const auto overlay = [&] {
+            return thread.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
+        };
+
+        thread.area->openLinkHints();
+        QVERIFY(overlay() && overlay()->isVisible());
+        QTest::keyPress(thread.log, Qt::Key_I);
+        QVERIFY(thread.log->hasFocus());
+        QTest::keyRelease(thread.log, Qt::Key_I);
+        QTRY_VERIFY(composer->hasFocus());
+        QCOMPARE(composer->toPlainText(), QStringLiteral("Draft"));
+        QTRY_VERIFY(!overlay() || !overlay()->isVisible());
+
+        thread.log->setFocus();
+        QTRY_VERIFY(thread.log->hasFocus());
+        thread.area->openLinkHints();
+        QKeyEvent press(QEvent::KeyPress, 0x0428, Qt::NoModifier, QStringLiteral("ш"));
+        QKeyEvent release(QEvent::KeyRelease, 0x0428, Qt::NoModifier);
+        QApplication::sendEvent(thread.log, &press);
+        QApplication::sendEvent(thread.log, &release);
+        QTRY_VERIFY(composer->hasFocus());
+        QCOMPARE(composer->toPlainText(), QStringLiteral("Draft"));
+    }
+
+    void linkHintsActivateExistingAndNewThreads()
+    {
+        Thread channel;
+        openThread(channel, QStringLiteral("Another root message"), false, true);
+        if (QTest::currentTestFailed()) return;
+        auto* chip = channel.rootPost->threadHintAnchor();
+        QVERIFY(chip);
+        QCOMPARE(chip->objectName(), QStringLiteral("threadReactionChip"));
+        auto* body = channel.secondPost->threadHintAnchor();
+        QVERIFY(body);
+        QCOMPARE(body->objectName(), QStringLiteral("postBody"));
+
+        QSignalSpy toggled(channel.area.get(), &ChatArea::threadToggleRequested);
+        channel.area->openLinkHints();
+        QTest::keyClick(channel.area.get(), Qt::Key_A);
+        QCOMPARE(toggled.count(), 1);
+        QCOMPARE(toggled.takeFirst().first().toString(), RootId);
+
+        channel.area->openLinkHints();
+        QTest::keyClick(channel.area.get(), Qt::Key_S);
+        QCOMPARE(toggled.count(), 1);
+        QCOMPARE(toggled.takeFirst().first().toString(), ImagePostId);
+    }
+
+    void linkHintsKeepModeWhileScrolling()
+    {
+        Thread thread;
+        openThread(thread, QStringLiteral("A synthetic line of text\n").repeated(20), false);
+        if (QTest::currentTestFailed()) return;
+        thread.area->resize(650, 300);
+        auto* bar = thread.log->verticalScrollBar();
+        QTRY_VERIFY(bar->maximum() > bar->minimum());
+        thread.log->scrollToEnd();
+        QTRY_COMPARE(bar->value(), bar->maximum());
+        const auto before = bar->value();
+
+        thread.area->openLinkHints();
+        const auto overlay = [&] {
+            return thread.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
+        };
+        QVERIFY(overlay() && overlay()->isVisible());
+        QTest::keyClick(thread.area.get(), Qt::Key_PageUp);
+        QTRY_VERIFY(bar->value() < before);
+        QVERIFY(overlay() && overlay()->isVisible());
+        // A viewport resize during hint mode invalidates only its targets.
+        const QPointer<QWidget> originalOverlay(overlay());
+        thread.area->resize(720, 360);
+        QTRY_VERIFY(originalOverlay && originalOverlay->isVisible());
+        QTRY_COMPARE(originalOverlay->geometry(), thread.log->viewport()->rect());
+        QTest::keyClick(thread.area.get(), Qt::Key_Escape);
+        QVERIFY(!overlay() || !overlay()->isVisible());
     }
 
     void dragOutOfPostSelectsMessages_data()
