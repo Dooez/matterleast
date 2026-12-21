@@ -37,6 +37,22 @@ For the underlying virtualized list and thread source contracts, also see
 
 ## One read rule for every scrolling mechanism
 
+An explicit channel post is supplied to the Widgets page at activation.
+The page installs the resolved window and locks the post before the first
+list synchronization. It skips the bookmark, newest positioning and startup
+tail validation. If Activity opens a dock for this root, the parent uses the
+same window. Programmatic tab insertion suppresses the synchronous
+`currentChanged` from the first tab so only the caller activates the destination
+with its resolved target. If the retained page still has the confirmed position and
+message, it reuses that row and lets the viewport request any missing
+neighbours. A complete target body from the unread response also replaces
+the separate target fetch after session, selection and freshness checks.
+
+A pending measured viewport lock defers read observations until geometry
+settles. Asynchronous thread jumps and unresolved dock roots retain a scoped
+`ChatArea::ReadObservationHold` until their callbacks complete or are
+cancelled. Releasing the last hold schedules a fresh viewport check.
+
 `ChatLogWidget::updateReadCursorFromVisibility()` is the canonical place where
 visible timeline geometry becomes read progress. It is scheduled after viewport,
 materialization, source, and navigation changes. Consequently wheel scrolling,

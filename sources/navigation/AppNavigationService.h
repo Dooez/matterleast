@@ -30,8 +30,11 @@ public:
     void detachBackend(Backend& session);
     using ExistingDestinationActivator =
         std::function<bool(const QString&, const QString&, bool)>;
+    using UnreadContextRequired =
+        std::function<bool(const BackendChannel&, const QString&, const QString&)>;
     // One optional frontend binding per account; the owner is weakly held.
-    bool bindPresentation(QObject& owner, ExistingDestinationActivator activate);
+    bool bindPresentation(QObject& owner, ExistingDestinationActivator activate,
+                          UnreadContextRequired needsContext = {});
     void unbindPresentation(QObject& owner);
     void cancelPendingNavigation() { navigationRequests.begin(); }
     quint64 beginNavigation();
@@ -46,7 +49,7 @@ public:
     void openPost(const QString& postId);
     // Resume a channel row, respecting the optional root-to-thread promotion.
     // An actual reply still requires its thread regardless of the preference.
-    void openUnreadConversationPost(const QString& postId);
+    void openUnreadConversationPost(const QString& postId, bool targetAlreadyFetched = false);
     void openPostInTab(const QString& postId);
     void openThreadRootInChannel(QString channelId, QString rootId, bool inTab);
     void openThread(const QString& channelId, const QString& rootId,
@@ -86,9 +89,10 @@ signals:
 
 private:
     void openUrlImpl(const QUrl& url, bool inTab);
-    enum class PostTarget { Automatic, ParentChannel, ReplyThreadOnly };
+    enum class PostTarget { Automatic, UnreadAutomatic, ParentChannel, ReplyThreadOnly };
     void openPostImpl(const QString& postId, bool inTab,
-                      PostTarget destination = PostTarget::Automatic);
+                      PostTarget destination = PostTarget::Automatic,
+                      bool targetAlreadyFetched = false);
     bool activateExistingDestination(const QString& channelId,
                                      const QString& rootId = QString(),
                                      bool restoreBookmark = true);
@@ -97,7 +101,8 @@ private:
     BackendChannel* findPostChannel(const QString& postId) const;
     void openPostInChannel(BackendChannel& channel, const QString& postId,
                            quint64 navigationGeneration, bool inTab,
-                           PostTarget destination = PostTarget::Automatic);
+                           PostTarget destination = PostTarget::Automatic,
+                           bool targetAlreadyFetched = false);
     void presentPost(const QString& channelId,
                      const QString& postId,
                      const QString& rootId,
@@ -112,6 +117,7 @@ private:
     QMetaObject::Connection sessionEndingConnection;
     QPointer<QObject> presentationOwner;
     ExistingDestinationActivator existingDestinationActivator;
+    UnreadContextRequired unreadContextRequired;
     QMetaObject::Connection presentationDestroyed;
     NavigationRequestGate navigationRequests;
     int contextFetchPerSide = 0;

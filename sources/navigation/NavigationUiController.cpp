@@ -813,6 +813,11 @@ int NavigationUiController::appendNavigationTab(const Location& location,
     const auto* entry = tabModel.at(index);
     const QString title = entry ? entry->title : tabTitle(location);
     if (index >= oldCount) {
+        // Adding the first tab emits currentChanged synchronously. Callers
+        // select/activate the model entry themselves, with the appropriate
+        // bookmark or explicit target. Do not navigate to its default edge
+        // while that entry is still being created.
+        QSignalBlocker blocker(navigationTabs);
         navigationTabs->addTab(title);
     }
     setNavigationTabTitle(index, title);
@@ -1103,7 +1108,10 @@ void NavigationUiController::activateTab(int index, bool restoreBookmark)
             navigationSurfaceStack->setCurrentWidget(mainStack);
             mainStack->show();
         }
-        navigateTo(location);
+        // An explicit online target follows with its resolved context. Selecting
+        // the tab must not open the same channel once more at its default edge.
+        if (restoreBookmark || !tabAccount || !tabAccount->backend())
+            navigateTo(location);
     }
 
     switchingTabs = previousSwitching;
@@ -2328,7 +2336,7 @@ bool NavigationUiController::hasIndependentThreadPresentation(
 }
 
 void NavigationUiController::selectContextualThreadTab(
-    Account& account, const QString& channelId, const QString& rootId)
+    Account& account, const QString& channelId, const QString& rootId, bool explicitParentPost)
 {
     if (!canPresentAccount(account)
         || !navigationTabs || hasIndependentThreadPresentation(account, channelId, rootId)
@@ -2354,7 +2362,7 @@ void NavigationUiController::selectContextualThreadTab(
         return;
     }
     if (decision.route == ThreadParentTabRoute::ActivateExisting) {
-        activateTab(decision.index);
+        activateTab(decision.index, !explicitParentPost);
         return;
     }
 
@@ -2370,7 +2378,7 @@ void NavigationUiController::selectContextualThreadTab(
             // channel tab first, if needed, then let MainWindow open the
             // requested parent channel normally.
             if (decision.index != activeTabIndex) {
-                activateTab(decision.index);
+                activateTab(decision.index, !explicitParentPost);
             }
             return;
         }
@@ -2406,7 +2414,7 @@ void NavigationUiController::selectContextualThreadTab(
             // thread-only entry, without snapshotting its retired view again.
             activeTabIndex = -1;
         }
-        activateTab(decision.index);
+        activateTab(decision.index, !explicitParentPost);
         scheduleSessionSave();
         return;
     }
@@ -2418,7 +2426,7 @@ void NavigationUiController::selectContextualThreadTab(
     parent.channelId = channelId;
     const int index = appendNavigationTab(parent, true);
     if (index >= 0) {
-        activateTab(index);
+        activateTab(index, !explicitParentPost);
     }
 }
 
@@ -2525,14 +2533,33 @@ void NavigationUiController::closeThreadView(ChatArea* area)
         syncSplitterEdgeGutters();
 }
 
-ChatArea* NavigationUiController::activateChannel(Account& account, BackendChannel& channel)
+bool NavigationUiController::needsUnreadChannelContext(
+    Account& account, const BackendChannel& channel, const QString& postId, const QString& rootId) const
+{
+    if (!mainStack || !canPresentAccount(account))
+        return false;
+    const auto& pages = ChannelPageHost::instance(*mainStack);
+    auto* page = pages.pageFor(channel);
+    if (!rootId.isEmpty()) {
+        if (hasIndependentThreadPresentation(account, channel.id, rootId)
+            || tabModel.findDestination(channel.id, rootId, account.id()) >= 0)
+            return false;
+        if (pages.currentPage() && pages.currentPage() != page
+            && !shouldOpenParentChannelForThread(account, channel.id))
+            return false;
+    }
+    return !page || !page->hasChannelPostPosition(postId);
+}
+
+ChatArea* NavigationUiController::activateChannel(Account& account, BackendChannel& channel,
+                                                   const ChannelPostTarget* target)
 {
     if (!mainStack || !canPresentAccount(account)
         || account.storage()->channelMembershipUnconfirmed(channel.id)) return nullptr;
     if (!channelTree)
-        return ChannelPageHost::instance(*mainStack).activate(account, channel, {});
+        return ChannelPageHost::instance(*mainStack).activate(account, channel, {}, target);
     return channelTree->activateConversation(account, channel,
-        channelTree->selectChannelForAccount(channel.id, account.id()));
+        channelTree->selectChannelForAccount(channel.id, account.id()), target);
 }
 
 void NavigationUiController::editScheduledPost(Account& account, const QJsonObject& post)

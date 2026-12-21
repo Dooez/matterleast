@@ -12,6 +12,27 @@
 
 namespace Mattermost {
 
+bool ChatArea::hasChannelPostPosition(const QString& postId) const
+{
+    if (isThread || !postSource || !postSource->isPostPositionAuthoritative(postId))
+        return false;
+    const int row = postSource->indexOfPost(postId);
+    return row >= 0 && postSource->isAvailable(row);
+}
+
+void ChatArea::positionChannelPost(const ChannelPostTarget& target)
+{
+    preparePostNavigation();
+    if (!target.contextPostIds.isEmpty()
+        && !(target.contextPostIds.size() == 1 && hasChannelPostPosition(target.postId))
+        && !ensurePinnedPostVisible(target.postId, target.contextPostIds,
+                                    target.reachedOldest, target.reachedNewest)) {
+        return;
+    }
+    if (lockNavigationToPost(target.postId, 0))
+        highlightPostWhenReady(target.postId, {}, target.focusPost);
+}
+
 bool ChatArea::ensurePostVisible(const QString& postId)
 {
     if (postId.isEmpty() || !ui || !ui->listWidget) {
