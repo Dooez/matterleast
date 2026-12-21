@@ -193,9 +193,12 @@ public:
     bool crtMentionFixture = false;
     bool unreadReplyFixture = false;
     QString unreadRootTarget;
+    bool tallChannelPosts = false;
     QJsonObject channelFixturePost(int index) const
     {
         auto object = channelPost(index);
+        if (tallChannelPosts && (index == 2 || index == 3))
+            object.insert("message", QStringLiteral("Line A\n\n").repeated(80));
         if (!unreadRootTarget.isEmpty()) {
             object.insert("user_id", "peer");
             if (index == 6 || index == 8) {
@@ -1898,6 +1901,14 @@ private slots:
 
     void coldChannelSessionRestoresPostRelativeViewport()
     {
+        // Exercise semantic navigation independently of the native window
+        // manager's asynchronous resize/clamp when the thread dock opens.
+        // Dock auto-resizing has its own integration/geometry tests.
+        auto* resize = MLOptions::instance()->optionObject<bool>(
+            THREAD_SIDEBAR_RESIZE_WINDOW, THREAD_SIDEBAR_RESIZE_WINDOW_DEFAULT);
+        const auto savedResize = resize->value();
+        const auto restoreResize = qScopeGuard([&] { resize->setValue(savedResize); });
+        resize->setValue(false);
         Server server;
         server.startupChannels = true;
         server.channelRootCount = 48;
@@ -1941,6 +1952,10 @@ private slots:
             QStringLiteral("listWidget"));
         QVERIFY(log);
         QTRY_VERIFY(server.channelContextRequests.contains(targetId));
+        // Wait for the session restore to finish, not just for the post to
+        // become visible. A pending bookmark can otherwise be retried when
+        // opening the dock changes the materialized range.
+        QTRY_VERIFY(tree->getCurrentPage()->property("sessionBookmark").toString().isEmpty());
 
         // A body-only post lookup cannot assign ChannelPostSource an exact
         // position. The existing server-context adoption must materialize
@@ -1965,15 +1980,23 @@ private slots:
         // position within the visible timeline and do not start a highlight.
         const ChatLogWidget::SemanticViewportBookmark clickedPosition {
             targetId, LongListWidget::SemanticAnchorPoint::ItemCenter, -0.3};
+        // Directly positioning the test list does not emit userScrollStarted.
+        // Match real user navigation by canceling stale activation bookmarks.
+        tree->getCurrentPage()->preparePostNavigation();
         QVERIFY(log->restoreSemanticViewportBookmark(clickedPosition));
         QTRY_VERIFY(semanticBookmarkRestored(log, clickedPosition));
         QVERIFY(!log->findPost(targetId)->findChild<QVariantAnimation*>(
             QString(), Qt::FindDirectChildrenOnly));
+        QSignalSpy threadNavigation(&account.navigation(), &AppNavigationService::channelRequested);
         log->findPost(targetId)->activateDefault();
         QTRY_VERIFY(ui.findThread(QStringLiteral("channel"), targetId));
+        QCOMPARE(threadNavigation.count(), 1);
+        QCOMPARE(threadNavigation.first().at(2).toString(), targetId);
+        QVERIFY(!threadNavigation.first().at(7).toBool()); // No parent-root reveal.
         // The unwanted reveal is scheduled after presenting the dock.
+        // Allow any deferred splitter/layout work to complete as well.
         QTest::qWait(150);
-        QVERIFY(semanticBookmarkRestored(log, clickedPosition));
+        QTRY_VERIFY(semanticBookmarkRestored(log, clickedPosition));
         QVERIFY(!log->findPost(targetId)->findChild<QVariantAnimation*>(
             QString(), Qt::FindDirectChildrenOnly));
         emit tree->getCurrentPage()->threadToggleRequested(targetId);
@@ -3920,6 +3943,75 @@ private slots:
         QVERIFY(clickArrow());
         QTRY_VERIFY(list->isAtEnd());
         QTRY_VERIFY(list->itemVisibility(3).testFlag(LongListWidget::ItemVisibility::Bottom));
+    }
+
+    void repeatedUnreadArrowInChannelSurvivesProgrammaticScrollCorrection()
+    {
+        Server server;
+        server.channelRootCount = 4;
+        server.tallChannelPosts = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("unread-channel-arrow"));
+        auto& account = fixture.account;
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        auto& storage = backend.getStorage();
+        QVERIFY(AccountTestSession::seedLoginUser(backend, {{"id", "reader"}, {"username", "reader"}}));
+        QVERIFY(storage.addUser({{"id", "user"}, {"username", "sender"}}));
+        auto* channel = storage.addGroupChannel({
+            {"id", "channel"}, {"type", "G"},
+            {"total_msg_count", 4}, {"total_msg_count_root", 4},
+            {"last_post_at", channelPost(4).value("create_at")},
+            {"last_root_post_at", channelPost(4).value("create_at")}});
+        QVERIFY(channel);
+        account.conversations().applyServerPostUnread(channel->id, {
+            {"msg_count", 1}, {"msg_count_root", 1},
+            {"last_viewed_at", channelPost(1).value("create_at")}});
+        QCOMPARE(account.conversations().channelUnreadSpan(*channel, true), quint64(3));
+
+        ChatArea area(&account, *channel, QString(), true);
+        QVERIFY(!area.isThread);
+        area.preparePostNavigation();
+        // The test examines scrolling, not read acknowledgement.
+        area.setProperty("sessionBookmark", QStringLiteral("test-bookmark"));
+        area.resize(850, 650);
+        area.show();
+        auto* list = area.findChild<ChatLogWidget*>(QStringLiteral("listWidget"));
+        QVERIFY(list);
+        QTRY_COMPARE(list->itemCount(), 4);
+        QTRY_COMPARE(list->property("mattermostOverlayBottomBadgeText").toString(),
+                     QStringLiteral("3"));
+        list->scrollToIndex(0, LongListWidget::Alignment::Top);
+        const QString firstId = channelPostId(2);
+        QTRY_VERIFY(list->findPost(firstId)
+            && list->findPost(firstId)->height() > list->viewport()->height());
+        const int row = list->source()->indexOfPost(firstId);
+        QVERIFY(row >= 0);
+        const auto clickArrow = [list] {
+            OverlayScrollToEndEvent request;
+            QCoreApplication::sendEvent(list, &request);
+            return request.isAccepted();
+        };
+        const auto atUnreadStart = [list, firstId] {
+            auto* widget = list->findPost(firstId);
+            return list->hasViewportLock() && widget && widget->y() == 0;
+        };
+        QVERIFY(clickArrow());
+        QTRY_VERIFY(atUnreadStart());
+        QVERIFY(!list->itemVisibility(row).testFlag(LongListWidget::ItemVisibility::Bottom));
+
+        // Programmatic anchor corrections can decrease the scrollbar value
+        // even when the user never scrolled upwards. The unread row is still
+        // the same tall post and must not trap the next arrow click.
+        list->scrollToIndex(row, LongListWidget::Alignment::Bottom);
+        const int correctedValue = list->verticalScrollBar()->value();
+        list->scrollToIndex(row, LongListWidget::Alignment::Top);
+        QVERIFY(list->verticalScrollBar()->value() < correctedValue);
+        QTRY_VERIFY(atUnreadStart());
+        QVERIFY(clickArrow());
+        QTRY_VERIFY(list->isAtEnd());
+        QTRY_VERIFY(list->itemVisibility(3).testFlag(LongListWidget::ItemVisibility::Bottom));
+        QCOMPARE(account.conversations().channelUnreadSpan(*channel, true), quint64(3));
     }
 
     void threadTimelineHasDaySeparatorsAndRetainsRelativeTimestamps()
