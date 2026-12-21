@@ -1,4 +1,6 @@
 #include <QtTest>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QGroupBox>
 #include <QComboBox>
@@ -41,6 +43,21 @@ class ApplicationFontTest final : public QObject
     QFont systemFont;
 
 private slots:
+    void serverThemeUsesOnlyGlobalBackground()
+    {
+        QJsonObject preference{{"category", "theme"}, {"name", ""},
+                               {"value", "{\"centerChannelBg\":\"#101820\"}"}};
+        QCOMPARE(serverAppearanceMode({preference}), QStringLiteral("dark"));
+        preference["value"] = QStringLiteral("{\"centerChannelBg\":\"#fafafa\"}");
+        QCOMPARE(serverAppearanceMode({preference}), QStringLiteral("light"));
+        preference["name"] = QStringLiteral("team");
+        QCOMPARE(serverAppearanceMode({preference}), QStringLiteral("default"));
+        preference["name"] = QString();
+        preference["value"] = QStringLiteral("invalid");
+        QCOMPARE(serverAppearanceMode({preference}), QStringLiteral("default"));
+        QCOMPARE(serverAppearanceMode({}), QStringLiteral("default"));
+    }
+
     void appearancePaletteRoundTrip()
     {
         for (const auto& id : AppearanceCatalog::builtinIds()) {
@@ -127,6 +144,32 @@ private slots:
             QVERIFY(tabs->widget(1)->findChild<QFontComboBox*>(QStringLiteral("codeFontFamily")));
             QVERIFY(tabs->widget(2)->findChild<QWidget*>(QStringLiteral("appearanceMode")));
             QVERIFY(tabs->widget(2)->findChild<QComboBox*>(QStringLiteral("chatTheme")));
+        }
+    }
+
+    void avatarSlidersFollowNumericValuesAndDiscard()
+    {
+        ApplicationSettingsFeatures features;
+        features.desktop = true;
+        std::unique_ptr<SettingsForm::Form> form(createApplicationSettings(nullptr, features));
+        std::unique_ptr<QWidget> page(SettingsForm::renderWidgets(*form, QStringLiteral("appearance")));
+        for (const auto& name : {QStringLiteral("chatAvatarSize"), QStringLiteral("profileAvatarSize")}) {
+            auto* slider = page->findChild<QSlider*>(name + QStringLiteral("Slider"));
+            auto* number = page->findChild<QSpinBox*>(name + QStringLiteral("Value"));
+            QVERIFY(slider && number);
+            const auto key = QString::fromLatin1(name == QLatin1String("chatAvatarSize")
+                                                ? CHAT_AVATAR_SIZE : PROFILE_AVATAR_SIZE);
+            const int initial = form->values().value(key).toInt();
+            QCOMPARE(slider->minimum(), name == QLatin1String("chatAvatarSize") ? 0 : 24);
+            QCOMPARE(slider->maximum(), 48);
+            slider->setValue(slider->minimum());
+            QCOMPARE(number->value(), slider->minimum());
+            QCOMPARE(form->values().value(key).toInt(), slider->minimum());
+            number->setValue(36);
+            QCOMPARE(slider->value(), 36);
+            QVERIFY(form->discard());
+            QCOMPARE(number->value(), initial);
+            QCOMPARE(slider->value(), initial);
         }
     }
 
@@ -226,7 +269,9 @@ private slots:
         tabs->setCurrentIndex(2);
         auto* modeCombo = tabs->widget(2)->findChild<QComboBox*>(QStringLiteral("bubbleWallpaperMode"));
         auto* imageEdit = tabs->widget(2)->findChild<QLineEdit*>(QStringLiteral("bubbleWallpaperFile"));
-        QVERIFY(modeCombo && imageEdit);
+        auto* modern = tabs->widget(2)->findChild<QComboBox*>(QStringLiteral("modernWallpaperMode"));
+        QVERIFY(modeCombo && imageEdit && modern);
+        QVERIFY(modern->isVisibleTo(editor.get()));
         QVERIFY(imageEdit->isReadOnly());
         QVERIFY(!form->enabled(mode));
         QVERIFY(!modeCombo->isVisibleTo(editor.get()));
@@ -277,7 +322,7 @@ private slots:
         auto* light = page->findChild<QComboBox*>(QStringLiteral("systemLightScheme"));
         auto* dark = page->findChild<QComboBox*>(QStringLiteral("systemDarkScheme"));
         QVERIFY(mode && light && dark);
-        QCOMPARE(mode->findChildren<QRadioButton*>().size(), 3);
+        QCOMPARE(mode->findChildren<QRadioButton*>().size(), 4);
         QVERIFY(light->isEnabled());
         QVERIFY(light->currentData().toString().isEmpty());
         QVERIFY(!page->findChild<QComboBox*>(QStringLiteral("appearanceColorScheme")));
@@ -445,6 +490,8 @@ private slots:
         QVERIFY(!darkCombo->isEnabled());
         QVERIFY(lightCombo->isVisibleTo(editor.get()));
         QVERIFY(darkCombo->isVisibleTo(editor.get()));
+        QVERIFY(form->setValue(schemeKey, QStringLiteral("server")));
+        QVERIFY(lightCombo->isEnabled() && darkCombo->isEnabled());
         QVERIFY(form->setValue(schemeKey, system));
         QVERIFY(lightCombo->isEnabled());
         QVERIFY(darkCombo->isEnabled());
