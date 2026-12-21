@@ -102,6 +102,7 @@ public:
         QJsonObject raw = postJson(id, createAt);
         if (!pendingPostId.isEmpty()) {
             raw.insert(QStringLiteral("pending_post_id"), pendingPostId);
+            raw.insert(QStringLiteral("user_id"), storage_.loginUser->id);
         }
         posts_.push_back(
             std::make_unique<BackendPost>(raw, storage_));
@@ -148,6 +149,40 @@ private slots:
         QStandardPaths::setTestModeEnabled(true);
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
              + QStringLiteral("/outbox")).removeRecursively();
+    }
+
+    void independentSendersAtTheSameMillisecond()
+    {
+        Backend desktop, terminal;
+        auto& a = desktop.getStorage();
+        auto& b = terminal.getStorage();
+        const QJsonObject user{{"id", "same-user"}, {"username", "same-user"}};
+        a.addUser(user, true);
+        b.addUser(user, true);
+        DraftService left(a), right(b);
+        PendingPostService first(a, left), second(b, right);
+        first.setBackend(&desktop);
+        second.setBackend(&terminal);
+        const auto id = first.newPendingPostId(1700000000000LL);
+        const auto other = second.newPendingPostId(1700000000000LL);
+        QVERIFY(id.startsWith(QStringLiteral("same-user:1700000000000:")));
+        QCOMPARE(id.section(':', 0, 1), other.section(':', 0, 1));
+        QVERIFY(id != other);
+    }
+
+    void noLocalKeyKeepsEditsInMemory()
+    {
+        Backend backend;
+        auto& storage = backend.getStorage();
+        storage.addUser(QJsonObject{{"id", "memory-only"}, {"username", "memory-only"}}, true);
+        DraftService drafts(storage, nullptr,
+            [](QObject*, LocalContentKeyStore::Callback callback) { callback(QByteArray()); });
+        drafts.setBackend(&backend);
+        const auto revision = drafts.localRevision();
+        drafts.updateDraft(QStringLiteral("room"), {}, QStringLiteral("keep me"), {});
+        QVERIFY(drafts.localRevision() > revision);
+        QCOMPARE(drafts.localState(), DraftService::LocalState::MemoryOnly);
+        QCOMPARE(drafts.draftCount(), 1);
     }
 
     void uploadStateTextIncludesMeasuredProgress()
@@ -208,6 +243,7 @@ private slots:
         PendingPostService outbox(storage, drafts);
         outbox.setBackend(&backend);
         QVERIFY(!drafts.localStoreLoaded());
+        QCOMPARE(drafts.localState(), DraftService::LocalState::WaitingForKey);
         QVERIFY(drafts.drafts().isEmpty());
         QVERIFY(QFile::exists(outboxPath));
 
@@ -218,6 +254,12 @@ private slots:
 
         deliverKey(QByteArray(LocalMessageCrypto::KeyBytes, 'k'));
         QVERIFY(drafts.localStoreLoaded());
+        QCOMPARE(drafts.localState(), DraftService::LocalState::Saved);
+#ifdef Q_OS_UNIX
+        const auto others = QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther;
+        QVERIFY(!(QFileInfo(outboxPath).permissions() & others));
+        QVERIFY(!(QFileInfo(QFileInfo(outboxPath).absolutePath()).permissions() & others));
+#endif
         // Deliver the queued recovery without running the new post's send timer.
         QCoreApplication::sendPostedEvents(&outbox, QEvent::MetaCall);
         const auto recovered = drafts.drafts();
@@ -494,6 +536,7 @@ private slots:
         const QString id = outbox.newPendingPostId();
         QVERIFY(!id.isEmpty());
         QVERIFY(id != outbox.newPendingPostId());
+        QCOMPARE(id.section(':', -1).size(), 32);
         QCOMPARE(outbox.enqueueMessage(channel, QStringLiteral("image"),
             {{QString(), managed, QStringLiteral("file-1")},
              {QString(), external, QStringLiteral("file-2")},
@@ -867,6 +910,15 @@ private slots:
             QStringLiteral("pending_post_id"), first);
         confirmedJson.insert(
             QStringLiteral("user_id"), QStringLiteral("me4"));
+        for (const auto& field : {QStringLiteral("user_id"), QStringLiteral("channel_id"),
+                                  QStringLiteral("root_id"), QStringLiteral("pending_post_id")}) {
+            auto foreign = confirmedJson;
+            foreign.insert(field, QStringLiteral("foreign"));
+            BackendPost mismatch(foreign, backend.getStorage());
+            QVERIFY(!service.matchesConfirmation(first, mismatch));
+            if (field == QStringLiteral("root_id")) emit backend.onNewPost(channel, mismatch);
+            QVERIFY(service.pendingPost(first));
+        }
         BackendPost confirmed(confirmedJson, backend.getStorage());
 
         // First delivery confirms/removes the FIFO head.
