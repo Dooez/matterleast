@@ -309,6 +309,33 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
     if (features.desktop)
         add(SIDEBAR_COMPACT, QT_TRANSLATE_NOOP("ApplicationSettings", "Compact mode"), "boolean", true);
     add(SHOW_UNREAD_IN_COLLAPSED, QT_TRANSLATE_NOOP("ApplicationSettings", "Show unread chats in collapsed categories"), "boolean", false);
+    section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"), QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"));
+    const char* categories[] = {
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Unread direct messages"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Unread group messages"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Unread threads"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Unread channel mentions"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Manually marked unread"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Unread muted channel mentions"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Unread channels"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Direct messages"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Group messages"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Followed threads"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Mentions"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Urgent mentions"),
+    };
+    static_assert(std::size(categories) == std::size(ActivitySettings));
+    const QStringList headings {
+        tr(QT_TRANSLATE_NOOP("ApplicationSettings", "Priority")),
+        tr(QT_TRANSLATE_NOOP("ApplicationSettings", "Show first")),
+        tr(QT_TRANSLATE_NOOP("ApplicationSettings", "Category"))
+    };
+    for (size_t i = 0; i < std::size(categories); ++i) {
+        const auto& setting = ActivitySettings[i];
+        add(setting.enabled, categories[i], "boolean", setting.enabledDefault, {{"hidden", true}});
+        integer(setting.priority, categories[i], setting.priorityDefault, 1, 99, "",
+                {{"checkKey", setting.enabled}, {"presentation", "pairedCheck"}, {"headings", headings}});
+    }
     if (features.desktop) {
         section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"), QT_TRANSLATE_NOOP("ApplicationSettings", "Unread mode"));
         add(UNREAD_MODE_IGNORE_WHILE_FILTERING, QT_TRANSLATE_NOOP("ApplicationSettings", "Ignore while filtering"), "boolean",

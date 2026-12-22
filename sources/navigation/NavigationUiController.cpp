@@ -1073,7 +1073,9 @@ void NavigationUiController::activateTab(int index, bool restoreBookmark)
         && !(hasBoundView() && viewNavigationSession->allowsAccount(entry->accountId)))
         return;
 
-    if (activeTabIndex != index) {
+    const auto savedDock = entry->dock;
+    const bool changingTab = activeTabIndex != index;
+    if (changingTab) {
         saveActiveTabLocation();
 
         retireTabbedThread(activeTabIndex);
@@ -1133,10 +1135,39 @@ void NavigationUiController::activateTab(int index, bool restoreBookmark)
             navigationSurfaceStack->setCurrentWidget(mainStack);
             mainStack->show();
         }
-        // An explicit online target follows with its resolved context. Selecting
-        // the tab must not open the same channel once more at its default edge.
-        if (restoreBookmark || !tabAccount || !tabAccount->backend())
+        // A dock retired on a tab switch has no live widget. Consume its
+        // bookmark once, so closing the restored pane cannot resurrect it.
+        const bool returning = changingTab && !savedDock.rootId.isEmpty() && !applyingViewSession && !restoringSession;
+        if (returning)
+            tabModel.setDock(index, {});
+        const bool resumeDock = returning && restoreBookmark && !replayingHistory
+            && !pendingContextualThread && !pendingHistoryThread
+            && tabAccount && canPresentAccount(*tabAccount)
+            && MLOptions::instance()->value<bool>(
+                THREAD_SIDEBAR_FOLLOWS_CHANNEL, THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT)
+            && tabModel.findDestination(location.channelId, savedDock.rootId, location.accountId) < 0
+            && !findThreadForAccount(*tabAccount, location.channelId, savedDock.rootId);
+        if (resumeDock) {
+            Location dock = location;
+            dock.rootId = savedDock.rootId;
+            dock.postId = savedDock.postId;
+            dock.viewportAnchor = savedDock.viewportAnchor;
+            // Treat parent and pane as a single history visit, as for a
+            // contextual thread click. Restore both bookmarks passively.
+            pendingContextualThread = dock;
             navigateTo(location);
+            auto* parent = currentChannelPage();
+            if (activeTabIndex == index && parent && parent->account() == tabAccount
+                && parent->getChannel().id == location.channelId) {
+                const QScopedValueRollback<int> width(restoringDockWidth, savedDock.width);
+                navigateTo(dock);
+            }
+            if (pendingContextualThread && pendingContextualThread->sameDestination(dock))
+                pendingContextualThread.reset();
+        } else if (restoreBookmark || !tabAccount || !tabAccount->backend()) {
+            // Explicit online targets supply their own channel context.
+            navigateTo(location);
+        }
     }
 
     switchingTabs = previousSwitching;
@@ -2176,10 +2207,16 @@ void NavigationUiController::attachThread(ChatArea* area)
     } else {
         const int available = contentSplitter->contentsRect().width()
             - contentSplitter->handleWidth();
-        contentSplitter->setSizes(resizeWindow
-            ? preservedChannelPaneSizes(available, channelWidth, threadStack->minimumWidth(),
-                                        comfortableChatPaneWidth())
-            : threadPaneSizes(available, comfortableChatPaneWidth()));
+        // Use the actual split before the first paint. A saved pane can
+        // be wider than the channel, even with automatic resizing disabled.
+        if (restoringDockWidth > 0 && restoringDockWidth < available) {
+            contentSplitter->setSizes({available - restoringDockWidth, restoringDockWidth});
+        } else {
+            contentSplitter->setSizes(resizeWindow
+                ? preservedChannelPaneSizes(available, channelWidth, threadStack->minimumWidth(),
+                                            comfortableChatPaneWidth())
+                : threadPaneSizes(available, comfortableChatPaneWidth()));
+        }
     }
     if (!wasExpanded && updatesEnabled)
         window.setUpdatesEnabled(true);
@@ -2274,7 +2311,7 @@ void NavigationUiController::resizeForThreadPane(bool opening, int channelWidth,
     const int maxClient = std::min(window.maximumWidth(), std::max(0, frameWidthLimit - frameExtra));
     const int requested = threadWindowWidth(window.width(), window.width() - chrome,
         channelWidth, contentSplitter->handleWidth(), threadStack->minimumWidth(),
-        comfortableChatPaneWidth(), maxClient, opening);
+        comfortableChatPaneWidth(), maxClient, opening, restoringDockWidth);
     // The visible dock can impose a larger minimum than the original window.
     // Only exceed the screen limit if the actual widget minimum requires it.
     const int minimum = std::min(window.maximumWidth(),
@@ -2490,6 +2527,18 @@ void NavigationUiController::closeThreadDockIfDifferent(const QString& accountId
             channelId, docked->getChannel().id, accountId,
             docked->account()->id()))) {
         return;
+    }
+
+    if (!force && !applyingViewSession && !restoringSession && !replayingHistory) {
+        const int parent = tabModel.findDestination(
+            docked->getChannel().id, {}, docked->account()->id());
+        // Explicit targets may activate the channel after activateTab returns.
+        if (parent >= 0 && parent != activeTabIndex) {
+            const auto previous = captureLocation(docked);
+            tabModel.setDock(parent, NavigationTabsModel::DockBookmark {
+                previous.rootId, previous.postId, previous.viewportAnchor,
+                contentSplitter ? contentSplitter->sizes().value(1) : 0});
+        }
     }
 
     // Closing, rather than merely hiding, releases the old timeline and avoids

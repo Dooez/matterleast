@@ -34,3 +34,19 @@ font/style changes, and a final stretch keeps sections at the top. The Quick
 renderer continues to use the same field descriptors without Widgets styling.
 
 Wide choice, string and composite font editors share a font-relative width cap and a trailing stretch. Font rows reserve aligned size/slider columns; the slider prefers 18 digit advances and shrinks with the available editor width, without establishing a minimum page width. Family-only rows align with the family column when the page contains full font editors. Standalone numbers remain compact.
+
+
+### Paired numeric rows
+
+Use `presentation: pairedCheck` on an integer field in a dedicated group.
+Supply three translated `headings` for the number, checkbox and category.
+Set `checkKey` to the key of a hidden boolean field in the same form.
+Both renderers show its checkbox beside the spin box. The checkbox and
+integer remain independently editable. Use `enabledKey` only for an actual
+dependency. Each key participates independently in Apply and Discard.
+
+The form exposes visual positions in `pairedRows`. Checked rows precede
+unchecked rows with one separator between nonempty groups. Both groups sort
+by descending integer value, retaining descriptor order for ties. Call
+`sortPairedRows()` after a checkbox change or when numeric editing finishes.
+Keeping the descriptors in place preserves each editor and its focus.

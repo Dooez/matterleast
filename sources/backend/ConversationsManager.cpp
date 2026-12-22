@@ -1313,7 +1313,8 @@ void ConversationsManager::applyServerPostUnread(const QString& channelId,
         data.contains(QStringLiteral("msg_count_root")),
         field("mention_count"),
         field("mention_count_root"),
-        data.contains(QStringLiteral("mention_count_root")), ownReadCheckpoint);
+        data.contains(QStringLiteral("mention_count_root")), ownReadCheckpoint,
+        field("urgent_mention_count"));
     if (wasMentioned != activityTracker.hasMention(channelId)) {
         emit channelMentionedChanged(channelId,
                                      activityTracker.hasMention(channelId));
@@ -1462,7 +1463,8 @@ void ConversationsManager::recordChannelPost(BackendChannel& channel, const Back
     }
 
     activityTracker.recordPost(channel.id, post.create_at, post.isOwnPost(),
-                               !post.root_id.isEmpty(), post.currentUserMentioned, post.id);
+                               !post.root_id.isEmpty(), post.currentUserMentioned, post.id,
+                               post.priority == QLatin1String("urgent"));
     resurfaceDirectConversation(channel, post.create_at);
     emit channelActivityChanged(channel.id);
 }
@@ -1576,7 +1578,7 @@ void ConversationsManager::applyChannelMemberships(const QJsonArray& memberships
             mentionCount,
             rootMentionCount,
             hasRootMentionCount,
-            muted);
+            muted, object.value(QStringLiteral("urgent_mention_count")).toVariant().toULongLong());
         if (partial)
             activityTracker.reconcileObservedActivity(channelId);
     }

@@ -270,7 +270,7 @@ bool FollowingModel::syncConversation(const QString& channelId)
         entries_.push_back(std::move(next));
     } else {
         // A server echo often confirms the already visible local projection.
-        if (it->unread == next.unread && it->mentioned == next.mentioned
+        if (it->unread == next.unread && it->mentioned == next.mentioned && it->urgent == next.urgent
             && it->muted == next.muted && it->lastReplyAt == next.lastReplyAt
             && it->attentionSince == next.attentionSince && it->resumeState == next.resumeState
             && it->firstUnreadPostId == next.firstUnreadPostId
@@ -320,7 +320,7 @@ bool FollowingModel::projectConversation(const BackendChannel& channel, Entry& e
     entry.unreadReplies = 0;
     entry.unreadMentions = 0;
     entry.synthetic = false;
-    entry.urgent = false;
+    entry.urgent = conversations_.hasUrgentMention(channel.id);
     entry.lastReplyAt = conversations_.channelActivityTime(channel);
     if (entry.lastReplyAt == 0) {
         entry.lastReplyAt = channel.last_post_at;
@@ -346,6 +346,11 @@ void FollowingModel::noteAttentionTransition(Entry& entry, bool wasAttention)
     if (!wasAttention || entry.attentionSince == 0) {
         entry.attentionSince = entry.lastReplyAt != 0 ? entry.lastReplyAt : nowMs();
     }
+}
+
+bool FollowingModel::manuallyUnread(const QString& channelId, const QString& threadId) const
+{
+    return manualUnreadMarkers_.contains(manualUnreadKey(channelId, threadId));
 }
 
 bool FollowingModel::noteIncomingPost(BackendChannel& channel,
@@ -432,6 +437,7 @@ bool FollowingModel::noteSyntheticMention(BackendChannel& channel,
     existing->lastReplyAt = post.create_at;
     existing->unreadMentions = 1;
     existing->mentioned = true;
+    existing->urgent = post.priority == QLatin1String("urgent");
     existing->muted = conversations_.isChannelMuted(channel);
     noteAttentionTransition(*existing, wasAttention);
     return true;
@@ -472,6 +478,11 @@ void FollowingModel::channelViewed(const QString& channelId, quint64 viewedAt)
     const bool removed = entries_.size() != before;
     if (syncConversation(channelId) || removed)
         emit changed(channelId);
+}
+
+QString FollowingModel::manualUnreadPostId(const QString& channelId, const QString& threadId) const
+{
+    return manualUnreadMarkers_.value(manualUnreadKey(channelId, threadId)).postId;
 }
 
 void FollowingModel::markPostUnread(const QString& channelId,

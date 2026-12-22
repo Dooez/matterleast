@@ -41,6 +41,21 @@ class ChannelActivityTrackerTest : public QObject
     Q_OBJECT
 
 private slots:
+    void urgentMentionLifecycle()
+    {
+        ChannelActivityTracker tracker;
+        const QString id = QStringLiteral("channel");
+        tracker.setMembership(id, 100, 1, 1, true, 2, 2, true, false, 2);
+        QCOMPARE(tracker.sidebarMembership(id).value("urgent_mention_count").toInt(), 2);
+        QVERIFY(tracker.hasUrgentMention(id));
+        tracker.recordViewed(id, 200, 2, 2, true);
+        QVERIFY(!tracker.hasUrgentMention(id));
+        tracker.recordPost(id, 300, false, false, true, "post", true);
+        QVERIFY(tracker.hasUrgentMention(id));
+        tracker.setMentioned(id, false);
+        QVERIFY(!tracker.hasUrgentMention(id));
+    }
+
     void outOfOrderRootsSurviveStaleTotalsAndPartialReads()
     {
         ChannelActivityTracker tracker;

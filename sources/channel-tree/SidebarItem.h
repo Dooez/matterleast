@@ -84,7 +84,7 @@ enum Role {
     CustomStatusNameRole,
     CustomStatusTextRole,
     CategoryTypeRole,
-    QueueDividerRole, // Non-interactive boundary between unread and read rows
+    QueueDividerRole, // Non-interactive boundary between Activity groups
     DraftCountRole, // Account-wide count, only for the Drafts destination
     CustomStatusImageSourceRole, // Local desktop animation source; never a wire identity
     ThreadTitleRole,

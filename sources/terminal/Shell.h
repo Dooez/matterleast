@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ShortcutHelp.h"
 #include "Terminal.h"
 #include <QPointer>
 #include <QModelIndex>
@@ -31,6 +32,8 @@ private:
     struct Retirement { QPointer<Account> owner; QPointer<Backend> backend; };
     enum class Page { Servers, Channels, Login, Help, ConfirmHttp, ConfirmLogout };
     void paint();
+    void openChannels();
+    void openRestoredWorkspace();
     void rebuild();
     void appendRows(const QModelIndex& parent, int depth);
     void key(Key input);
@@ -47,6 +50,7 @@ private:
     std::unique_ptr<ConversationBrowser> browser;
     QVector<Row> rows;
     QVector<Retirement> retirements;
+    ShortcutHelp shortcuts;
     int selected = 0;
     Page page = Page::Servers;
     Page previous = Page::Servers;
@@ -55,7 +59,7 @@ private:
     QString editingId, awaitingStorage;
     QPointer<Account> attempt;
     QPointer<Backend> logoutTarget;
-    bool focused = true;
+    bool focused = true, initialScreen = true;
     quint64 quitRevision = 0;
     quint64 generation = 0, revision = 0, pasteRevision = 0, ticket = 0;
     int field = 0;

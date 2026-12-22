@@ -106,6 +106,13 @@ Plugin menu descriptors, invocation and activation are separated from the deskto
 
 ### A4 — sidebar model and actions (high-risk milestone)
 
+[Activity ordering](android/a4-sidebar.md#activity-ordering) stays in the shared
+queue projection. Quick and desktop share twelve independently editable
+priorities. Show first controls grouping across a single divider.
+The shared settings form also orders checked categories first and defers
+priority reordering until the numeric edit finishes. The Qt 6 desktop and headless checks cover ordering and staged
+settings. Android device verification remains open.
+
 [Restart and reconnect](android/a4-sidebar.md#restart-and-reconnect) reuse account storage and the incremental tree on both frontends. A cold login can project the previous sidebar immediately after identity verification. The server still confirms membership and supplies the current read cursors. Loopback and Quick smoke coverage added. Physical-device startup and reconnect verification remain open.
 
 [Scoped read updates](android/a4-sidebar.md) reuse the shared activity roles for ordinary channel reads in Quick. Category ordering still belongs to ConversationsManager. Isolated scheduler and proxy checks passed. Full application CI and device checks of recent sorting and direct-list updates remain pending.

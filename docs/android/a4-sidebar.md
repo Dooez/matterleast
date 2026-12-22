@@ -109,3 +109,25 @@ In a merged view, authentication can finish in a different order on each launch.
 A Qt 6.8.2 offscreen experiment with a scrolled TreeView and QSortFilterProxyModel showed that even one move could pool all visible delegates. Remove vanished occurrences before ordering survivors and insert new rows directly at their final positions. Keep real cross-category moves and persistent indexes. Quick smoke exercises staggered logins and cancellation, a repeated merged snapshot at a nonzero scroll position and removal of a recent group with one proxy removal and no layout change.
 
 The loopback account test covers process-style restart, rejection of a foreign identity, membership revalidation, a read rewind, stable indexes, presence after a gap, rename, removal and logout. Quick smoke exercises unchanged refresh with a local collapse override and removal of the last team. Verify startup visually with several accounts, a delayed network, merged DMs and a real Android background/foreground transition.
+
+## Activity ordering
+
+Widgets and Quick share the [Activity table](../unread-mode.md) through
+ApplicationSettings. The form computes category positions on checkbox changes
+and completed numeric edits. Quick moves existing rows within the grid to
+preserve editor focus. A single separator marks the first unchecked row
+when both groups exist. SidebarQueueSources reads all ranks and checkboxes
+once per row projection and skips sorting for counts. Any checked match
+places the row first. All matching ranks count, even for unchecked rows.
+Explicit unread categories distinguish individual mention posts in muted
+channels from unread threads and channel rows. The Attention tab remains
+independent of these settings. Reconciliation inserts one disabled
+divider at the transition to unprioritized rows. Changes reuse the existing
+refresh callback and preserve account-qualified selection and read ownership.
+ChannelActivityTracker keeps server urgent counts separate from live root
+and reply mentions. No additional history requests are needed.
+
+Qt 6 desktop checks cover sorting, live changes, muted membership, selection
+and table layout. All 14 headless model tests passed. An isolated offscreen
+Quick check covered narrow rows with long Russian labels. Android device
+appearance and interaction remain unverified.
