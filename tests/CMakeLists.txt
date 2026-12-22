@@ -884,7 +884,12 @@ endif()
 if(TARGET matterleast-widgets)
     add_executable(post-drag-selection-test PostDragSelectionTest.cpp)
     target_link_libraries(post-drag-selection-test PRIVATE matterleast-widgets Qt${QT_VERSION_MAJOR}::Test)
-    add_test(NAME post-drag-selection-test COMMAND post-drag-selection-test)
+    if(WIN32)
+        add_test(NAME post-drag-selection-test COMMAND post-drag-selection-test
+            -o "${CMAKE_CURRENT_BINARY_DIR}/post-drag-selection-test.txt,txt")
+    else()
+        add_test(NAME post-drag-selection-test COMMAND post-drag-selection-test)
+    endif()
     set_tests_properties(post-drag-selection-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 

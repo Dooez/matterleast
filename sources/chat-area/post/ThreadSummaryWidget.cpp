@@ -129,6 +129,10 @@ bool ThreadSummaryWidget::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == chip && event && event->type() == QEvent::MouseButtonRelease) {
         auto* mouseEvent = static_cast<QMouseEvent*>(event);
+        if (mouseEvent->button() == Qt::MiddleButton) {
+            emit middleClicked();
+            return true;
+        }
         if (mouseEvent->button() == Qt::LeftButton) {
             emit clicked();
             return true;

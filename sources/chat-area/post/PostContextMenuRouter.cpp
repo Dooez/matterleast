@@ -1,3 +1,4 @@
+#include "navigation/ThreadNavigationOptions.h"
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QApplication>
@@ -172,6 +173,9 @@ protected:
 
         if (event->type() == QEvent::MouseButtonPress) {
             auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::MiddleButton && ThreadNavigation::middleClick()) {
+                rememberDefaultPress(widget, mouse);
+            }
             if (mouse->button() == Qt::LeftButton) {
                 rememberDefaultPress(widget, mouse);
                 PostWidget* post = enclosingPost(widget);
@@ -199,7 +203,7 @@ protected:
 
         if (event->type() == QEvent::MouseMove && clickOrigin_) {
             auto* mouse = static_cast<QMouseEvent*>(event);
-            if ((mouse->buttons() & Qt::LeftButton)
+            if ((mouse->buttons() & (Qt::LeftButton | Qt::MiddleButton))
                 && (globalMousePosition(mouse) - clickStart_).manhattanLength()
                     >= QApplication::startDragDistance()) {
                 clickMoved_ = true;
@@ -253,6 +257,18 @@ protected:
 
         if (event->type() == QEvent::MouseButtonRelease) {
             auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::MiddleButton && ThreadNavigation::middleClick()) {
+                clickReleaseSeen_ = true;
+                if (clickOrigin_ && clickEligible_ && !clickBlocked_ && !clickMoved_
+                    && (widget == clickOrigin_ || widget == clickReceiver_)
+                    && (globalMousePosition(mouse) - clickStart_).manhattanLength()
+                        < QApplication::startDragDistance()) {
+                    auto target = clickOrigin_;
+                    cancelDefaultClick();
+                    target->openThreadInNewTab();
+                    return true;
+                }
+            }
             if (mouse->button() == Qt::LeftButton && dragLog_) {
                 const bool consumed = wholePostDrag_;
                 if (returningToText_ && textEditor_) {

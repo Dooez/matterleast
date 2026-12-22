@@ -680,6 +680,11 @@ void PostListWidget::clearActiveHover(bool immediate)
 
 bool PostListWidget::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == threadButton_ && event && event->type() == QEvent::MouseButtonRelease
+        && static_cast<QMouseEvent*>(event)->button() == Qt::MiddleButton) {
+        if (toolbarPost_) toolbarPost_->openThreadInNewTab();
+        return true;
+    }
     if (event && event->type() == QEvent::Enter
         && OverlayScrollBarManager::isEdgeNavigationExclusion(watched)) {
         // The guards around scroll-to-edge controls are direct scroll-area

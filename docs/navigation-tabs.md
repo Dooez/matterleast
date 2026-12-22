@@ -57,7 +57,7 @@ model merely to change its presentation.
   creating a duplicate. This applies equally to channels, DMs/GMs and threads.
 - Pinning is a property of the semantic tab entry, not of a `ChatArea`
   widget. The header Pin/Unpin action is also available in standalone thread
-  tabs, but not in the right-hand dock or detached windows. Thread tabs already
+  tabs, but not in the right-hand dock or detached windows. By default thread tabs
   are excluded from ordinary channel reuse; the pin flag is persisted and
   restored like any other tab flag. A pinned channel destination cannot be replaced by ordinary
   navigation. If a new channel is opened while its pinned tab is active, a new
@@ -81,11 +81,36 @@ model merely to change its presentation.
   may restore a recorded bookmark, but the tab model must not become a second
   post-loading state machine.
 
+## Desktop thread navigation
+
+**Navigation → Threads → Open threads in the current tab** is off by default
+(`navigation/openThreadsInCurrentTab`). When enabled, opening a thread from
+a post, sidebar or resolved thread link replaces the active unpinned destination.
+The tab shows just the thread. The parent channel can remain cached without
+being selected, acknowledged or added to the tab list. Ordinary channel and
+thread visits can replace each other. Back and Forward restore the previous
+destination and its bookmark. When **Keep the thread pane in the current conversation**
+is enabled, Close and Escape on the sole thread tab open the thread's parent
+channel, even when the thread was opened directly from Activity. With that
+setting disabled, they restore the latest available channel in Back history,
+falling back to the parent. Back always follows history.
+
+Existing destinations take precedence. Detached windows stay independent.
+A pinned active tab forces a new tab for a new thread. Explicit new-tab
+requests still preserve the source tab. When replacing a thread in place,
+capture its bookmark and retire its view before changing the tab identity.
+The tab index alone cannot detect this transition.
+
+**Open threads in a new tab with middle-click** is on by default
+(`navigation/middleClickThreadInNewTab`). It covers post bodies, reply counts,
+thread actions and Following/Attention thread rows. Turning it off leaves
+middle-click on links, channel rows, thread headers and tab close unchanged.
+
 ## Contextual thread pane option
 
-`Sidebar → Thread sidebar → Keep the thread pane in the current conversation`
+`Navigation → Thread sidebar → Keep the thread pane in the current conversation`
 (`navigation/threadSidebarFollowsChannel`, enabled by default) is an optional
-presentation policy. When enabled:
+presentation policy. With current-tab mode off and this policy enabled:
 
 - Selecting a different central channel, DM or GM closes a docked thread from
   the previous conversation, including its transient post source. This does not
@@ -142,7 +167,7 @@ account of the affected destination, not the window's selected server.
 
 ## Opening a new tab
 
-The normal left click preserves existing navigation semantics. A middle click
+Normal left click follows the configured placement policy. A middle click
 is the browser-like modifier for opening the semantic target in a tab without
 changing the sidebar selection first. This applies to channel/conversation rows,
 Following/Attention channel or thread rows, internal Mattermost links in
@@ -354,7 +379,7 @@ the target once outside resize event delivery. A different size or a new
 dock cancels recovery. Test the settled width after focus returns, since an
 offscreen test or a synchronous width check misses this transition.
 
-`Sidebar → Thread sidebar → Resize window when opening and closing threads`
+`Navigation → Thread sidebar → Resize window when opening and closing threads`
 (`navigation/threadSidebarResizeWindow`, enabled by default) controls
 automatic main-window geometry changes. With it disabled, or when the
 window cannot be resized (e.g. maximized/fullscreen/minimized or restoring),
