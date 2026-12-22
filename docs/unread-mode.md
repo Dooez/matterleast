@@ -32,23 +32,32 @@ For example, Following on + Channels off + Muted on shows the old Following
 queue together with unread muted conversations, without ordinary unmuted
 channels.
 
-The projection is a union with **three priority groups**, top to bottom:
+**Settings → Sidebar → Activity → Show unread topics first**
+(`sidebar/showUnreadTopicsFirst`) defaults to on. Desktop and Quick share
+the preference. Changes reorder the current projection without changing
+the source filters, selection identity, read state or badge counts.
 
-1. **Unread Following** — unread DMs/GMs, followed threads and synthetic
-   mentions from the shared Following model. This group always comes before
-   ordinary unread channels, regardless of relative timestamps.
-2. **Unread Channels + Muted** — one mixed chronological stream of unread
-   channel-only rows (including the independent Muted source). A newer muted
-   channel sorts above an older unmuted channel, and vice versa.
-3. **Read Following** — already-read followed threads and other read items
-   still owned by Following, after every unread item.
+With priority enabled, the four groups in display order are
+
+1. **Attention** — Following entries requiring attention that pass the
+   Attention mute policy. These remain eligible regardless of source filters.
+2. **Unread Following** — other eligible unread Following entries.
+3. **Unread Channels + Muted** — channel-only rows in one chronological group.
+4. **Read Following** — read followed threads, recent read conversations
+   and eligible retained selections.
 
 Within a group, sorting is descending by activity timestamp. Unread thread
 rows use `attentionSince` when available, otherwise `lastReplyAt`; read thread
 rows use `lastReplyAt`. All conversation rows use
 `ConversationsManager::channelLastMessageTime()` (including Following and muted
 channels), independent of channel views or when a conversation became unread. Equal timestamps break ties by the
-stable semantic key, and unknown timestamps sort last within their group.
+stable account-qualified semantic key, and unknown timestamps sort last within their group.
+
+With priority disabled, all eligible rows share one newest-first list without
+a read divider. Threads use `lastReplyAt` even when `attentionSince` is set.
+Conversations use the same message time as above. Ties and unknown timestamps
+follow the same rules. Reading an item that stays eligible leaves its position
+unchanged when its activity time stays the same. Attention indicators remain visible.
 
 Stable identity is `c:<channelId>` for conversations and `t:<threadId>`
 for threads. When an unread channel is already represented by Following
@@ -70,7 +79,7 @@ field applies that search when Channels becomes visible. A text-only Activity
 filter does not reconcile either model, and a row reorder rechecks only moved
 rows against the flat filter.
 A selected Following conversation may remain momentarily after being read
-for click stability, but it belongs to the **read** group, never to the
+for click stability, but with priority enabled it belongs to the **read** group, never to the
 unread Following or Channels groups. A read Channels/Muted-only row cannot
 masquerade as read Following through selection retention.
 

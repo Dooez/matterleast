@@ -4,6 +4,16 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="311"/>
+        <source>Activity</source>
+        <translation>Activity</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
+        <source>Show unread topics first</source>
+        <translation>Show unread topics first</translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="75"/>
         <location filename="../sources/options/ApplicationSettings.cpp" line="89"/>
         <source>General</source>

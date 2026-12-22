@@ -60,6 +60,15 @@ struct UnreadSortKey {
     QString identity;
 };
 
+inline UnreadSortKey unreadSortKey(bool unreadFirst, UnreadSortGroup group,
+                                   std::uint64_t activityAt, const QString& identity,
+                                   std::uint64_t attentionSince = 0)
+{
+    if (!unreadFirst)
+        return {UnreadSortGroup::UnreadChannel, activityAt, identity};
+    return {group, attentionSince ? attentionSince : activityAt, identity};
+}
+
 inline bool unreadSortBefore(const UnreadSortKey& lhs, const UnreadSortKey& rhs)
 {
     if (lhs.group != rhs.group) {

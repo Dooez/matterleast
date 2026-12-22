@@ -308,6 +308,9 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
     if (features.desktop)
         add(SIDEBAR_COMPACT, QT_TRANSLATE_NOOP("ApplicationSettings", "Compact mode"), "boolean", true);
     add(SHOW_UNREAD_IN_COLLAPSED, QT_TRANSLATE_NOOP("ApplicationSettings", "Show unread chats in collapsed categories"), "boolean", false);
+    section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"), QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"));
+    add(SHOW_UNREAD_TOPICS_FIRST, QT_TRANSLATE_NOOP("ApplicationSettings", "Show unread topics first"), "boolean",
+        SHOW_UNREAD_TOPICS_FIRST_DEFAULT);
     if (features.desktop) {
         section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"), QT_TRANSLATE_NOOP("ApplicationSettings", "Unread mode"));
         add(UNREAD_MODE_IGNORE_WHILE_FILTERING, QT_TRANSLATE_NOOP("ApplicationSettings", "Ignore while filtering"), "boolean",

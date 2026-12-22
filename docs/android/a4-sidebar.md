@@ -109,3 +109,18 @@ In a merged view, authentication can finish in a different order on each launch.
 A Qt 6.8.2 offscreen experiment with a scrolled TreeView and QSortFilterProxyModel showed that even one move could pool all visible delegates. Remove vanished occurrences before ordering survivors and insert new rows directly at their final positions. Keep real cross-category moves and persistent indexes. Quick smoke exercises staggered logins and cancellation, a repeated merged snapshot at a nonzero scroll position and removal of a recent group with one proxy removal and no layout change.
 
 The loopback account test covers process-style restart, rejection of a foreign identity, membership revalidation, a read rewind, stable indexes, presence after a gap, rename, removal and logout. Quick smoke exercises unchanged refresh with a local collapse override and removal of the last team. Verify startup visually with several accounts, a delayed network, merged DMs and a real Android background/foreground transition.
+
+## Activity ordering
+
+The shared ApplicationSettings schema exposes [both ordering modes](../unread-mode.md)
+to Widgets and Quick. SidebarQueueSources observes the preference through the
+existing refresh callback. Its projection carries the ordering choice into
+reconciliation because the read divider only makes sense with grouped rows.
+The count-only path skips ordering. Account-qualified identity, source filters,
+Attention eligibility, read ownership and incremental selection survive mode changes.
+
+Qt 6 desktop and headless models built locally. FollowingPresentationTest,
+ThreadTabsIntegrationTest and MLOptionsTest passed offscreen, including live
+reordering, muted filtering, account collisions and both settings schemas.
+All 14 headless tests passed. Quick rendering and Android device behavior
+remain unverified.

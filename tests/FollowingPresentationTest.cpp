@@ -265,6 +265,23 @@ private slots:
         }));
     }
 
+    void chronologicalActivityIgnoresPriorityAndAttentionTime()
+    {
+        using Group = UnreadSortGroup;
+        const auto older = unreadSortKey(false, Group::Attention, 100, "a", 500);
+        const auto newer = unreadSortKey(false, Group::ReadFollowing, 200, "b");
+        const auto muted = unreadSortKey(false, Group::UnreadChannel, 200, "c");
+        const auto unknown = unreadSortKey(false, Group::UnreadFollowing, 0, "d", 600);
+        QVERIFY(unreadSortBefore(newer, muted));
+        QVERIFY(unreadSortBefore(muted, older));
+        QVERIFY(unreadSortBefore(older, unknown));
+        const auto afterRead = unreadSortKey(false, Group::ReadFollowing, 100, "a");
+        QVERIFY(!unreadSortBefore(afterRead, older));
+        QVERIFY(!unreadSortBefore(older, afterRead));
+        QVERIFY(unreadSortBefore(muted, afterRead));
+        QCOMPARE(unreadSortKey(true, Group::Attention, 100, "a", 500).activityAt, 500u);
+    }
+
     void unreadViewSortTiesAreStableAndSourceDriven()
     {
         const auto followedUnread = unreadSortGroup(true, true);

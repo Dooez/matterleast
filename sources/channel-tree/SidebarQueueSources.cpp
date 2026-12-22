@@ -52,6 +52,8 @@ SidebarQueueSources::SidebarQueueSources(QObject* parent, SidebarTreeModel& mode
     : QObject(parent), sources_(this), model_(model), changed_(std::move(changed))
 {
     sources_.bindUserData(model_);
+    connect(MLOptions::instance()->optionObject<bool>(SHOW_UNREAD_TOPICS_FIRST, SHOW_UNREAD_TOPICS_FIRST_DEFAULT),
+            &MLOptionObject::changed, this, [this] { changed_(); });
     const auto refresh = [this](const QString&) { changed_(); };
     connect(&sources_, &SidebarChannelSources::accountRemoved, this, refresh);
     connect(&sources_, &SidebarChannelSources::sessionChanged, this, refresh);
@@ -229,8 +231,11 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
         UnreadSortKey sort;
     };
 
+    const bool unreadFirst = includeRows && MLOptions::instance()->value<bool>(
+        SHOW_UNREAD_TOPICS_FIRST, SHOW_UNREAD_TOPICS_FIRST_DEFAULT);
     QVector<Candidate> candidates;
     Projection result;
+    result.unreadFirst = unreadFirst;
     QSet<QString> projectedKeys;
     const auto accounts = this->accounts();
     for (auto accountIt = accounts.cbegin(); accountIt != accounts.cend(); ++accountIt) {
@@ -241,7 +246,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
         qCDebug(lcSidebarActivityTrace).nospace()
             << "ACTIVITY_ACCOUNT account=" << accountId << " includeRows=" << includeRows;
         for (const FollowingModel::Entry& entry : model.entries()) {
-            // Former Attention entries are the mandatory first group.
+            // Attention entries remain eligible in either ordering mode.
             // The filters govern the additional rows.
             const bool attention = entry.requiresAttention()
                 && attentionMuteAllowsEntry(entry.muted, entry.isThread() && !entry.synthetic);
@@ -286,10 +291,9 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
                 const auto* channel = account->storage()->getChannelById(entry.channelId);
                 candidate.entry.lastReplyAt = sidebar.channelLastMessageTime(*channel);
             }
-            const uint64_t sortTime = entry.isThread() && unread && entry.attentionSince != 0
-                ? entry.attentionSince : candidate.entry.lastReplyAt;
-            candidate.sort = {attention ? UnreadSortGroup::Attention
-                                        : unreadSortGroup(true, unread), sortTime, candidate.key};
+            candidate.sort = unreadSortKey(unreadFirst,
+                attention ? UnreadSortGroup::Attention : unreadSortGroup(true, unread),
+                candidate.entry.lastReplyAt, key, entry.isThread() && unread ? entry.attentionSince : 0);
             candidates.push_back(std::move(candidate));
         }
 
@@ -337,9 +341,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
                 candidate.entry.muted = muted;
                 candidate.entry.lastReplyAt = sidebar.channelLastMessageTime(*channel);
                 candidate.key = key;
-                candidate.sort = {
-                    unreadSortGroup(false, true), candidate.entry.lastReplyAt, key
-                };
+                candidate.sort = unreadSortKey(unreadFirst, unreadSortGroup(false, true), candidate.entry.lastReplyAt, key);
                 candidates.push_back(std::move(candidate));
             }
         }
@@ -369,7 +371,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
                 candidate.entry.resumeState = FollowingModel::ResumeState::AtEnd;
                 candidate.entry.lastReplyAt = sidebar.channelLastMessageTime(*channel);
                 candidate.key = key;
-                candidate.sort = {UnreadSortGroup::ReadFollowing, candidate.entry.lastReplyAt, key};
+                candidate.sort = unreadSortKey(unreadFirst, UnreadSortGroup::ReadFollowing, candidate.entry.lastReplyAt, key);
                 candidates.push_back(std::move(candidate));
             }
         }
@@ -414,9 +416,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
             if (channel && !candidate.entry.isThread())
                 candidate.entry.lastReplyAt = retainedAccount->conversations().channelLastMessageTime(*channel);
             candidate.key = key;
-            candidate.sort = {
-                unreadSortGroup(true, false), candidate.entry.lastReplyAt, key
-            };
+            candidate.sort = unreadSortKey(unreadFirst, unreadSortGroup(true, false), candidate.entry.lastReplyAt, key);
             candidates.push_back(std::move(candidate));
         }
     }
@@ -534,7 +534,7 @@ void SidebarQueueSources::reconcile(const Projection& projection)
         else
             hasRead = true;
     }
-    const bool divide = !projection.attentionMode && hasUnread && hasRead;
+    const bool divide = projection.unreadFirst && !projection.attentionMode && hasUnread && hasRead;
     if (divide)
         desired.insert(dividerKey);
 

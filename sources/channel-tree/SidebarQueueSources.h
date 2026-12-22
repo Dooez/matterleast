@@ -30,6 +30,7 @@ public:
         uint32_t count = 0;
         bool attentionMode = false;
         uint32_t attentionCount = 0;
+        bool unreadFirst = true;
     };
 
     SidebarQueueSources(QObject* parent, SidebarTreeModel& model,

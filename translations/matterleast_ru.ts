@@ -4,6 +4,16 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="311"/>
+        <source>Activity</source>
+        <translation>Активность</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
+        <source>Show unread topics first</source>
+        <translation>Сначала показывать непрочитанные темы</translation>
+    </message>
+    <message>
         <source>Compact mode</source>
         <translation>Компактный режим</translation>
     </message>

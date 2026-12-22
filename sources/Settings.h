@@ -159,6 +159,9 @@ static constexpr const char* UNREAD_MODE_IGNORE_WHILE_FILTERING =
     "sidebar/unreadMode/ignoreWhileFiltering";
 static constexpr bool UNREAD_MODE_IGNORE_WHILE_FILTERING_DEFAULT = true;
 
+static constexpr const char* SHOW_UNREAD_TOPICS_FIRST = "sidebar/showUnreadTopicsFirst";
+static constexpr bool SHOW_UNREAD_TOPICS_FIRST_DEFAULT = true;
+
 // Unread tab source filters. Keep Following's historical queue visible by
 // default, add unread channels, and exclude muted channels unless requested.
 static constexpr const char* UNREAD_VIEW_FOLLOWING =
