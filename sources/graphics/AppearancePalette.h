@@ -36,7 +36,7 @@ struct AppearancePalette {
                           blend(base.blue(), threadAccent.blue()));
         }
 
-        QColor color(int index, const QColor& base) const
+        QColor color(std::size_t index, const QColor& base) const
         {
             if (accents[index].isValid()) return accents[index];
             static constexpr QRgb light[] = {
