@@ -8,6 +8,7 @@
 #include <termpaint.h>
 #include <utility>
 #include <cerrno>
+#include <cstdio>
 #include <fcntl.h>
 #include <langinfo.h>
 #include <poll.h>
@@ -35,6 +36,8 @@ struct Terminal::State : termpaint_integration {
     termios saved{};
     bool raw = false;
     bool broken = false;
+    const bool color = !qEnvironmentVariableIsSet("NO_COLOR");
+    const bool extended = qgetenv("TERM").contains("256color") || !qgetenv("COLORTERM").isEmpty();
     QSize extent;
     termpaint_terminal* terminal = nullptr;
     QTimer callback;
@@ -45,7 +48,32 @@ struct Terminal::State : termpaint_integration {
     Frame pending;
     quint64 nextTicket = 0, writingTicket = 0;
     bool writing = false;
-    bool dirty = false;
+    bool dirty = false, fullPaint = true;
+
+    // Only the dedicated terminal descriptor may move the cursor. Leave
+    // diagnostics redirected by the caller (e.g. stderr to a file) intact.
+    int savedOut = -1, savedErr = -1;
+    bool isolate(int stream, int& backup)
+    {
+        struct stat tty{}, dest{};
+        if (!::isatty(stream) || ::fstat(stream, &dest) || ::fstat(fd, &tty)
+            || tty.st_rdev != dest.st_rdev) return true;
+        backup = ::fcntl(stream, F_DUPFD_CLOEXEC, 3);
+        if (backup < 0) return false;
+        const int sink = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
+        if (sink < 0) return false;
+        const int result = ::dup2(sink, stream);
+        ::close(sink);
+        return result >= 0;
+    }
+
+    static void restore(FILE* stream, int backup)
+    {
+        if (backup < 0) return;
+        std::fflush(stream);
+        while (::dup2(backup, ::fileno(stream)) < 0 && errno == EINTR) {}
+        ::close(backup);
+    }
 
     ~State()
     {
@@ -64,6 +92,8 @@ struct Terminal::State : termpaint_integration {
             while (::tcsetattr(fd, TCSANOW, &saved) == -1 && errno == EINTR) {}
         }
         if (fd >= 0) ::close(fd);
+        restore(stdout, savedOut);
+        restore(stderr, savedErr);
     }
 
     void fail()
@@ -140,11 +170,28 @@ struct Terminal::State : termpaint_integration {
         int used = 0;
         auto visible = layout(surface, span.text, room, span.tail, false, used).first();
         unsigned fg = TERMPAINT_DEFAULT_COLOR, bg = TERMPAINT_DEFAULT_COLOR;
-        switch (span.style) {
-        case Style::Title: fg = TERMPAINT_COLOR_WHITE; bg = TERMPAINT_COLOR_BLUE; break;
-        case Style::Selected: fg = TERMPAINT_COLOR_BLACK; bg = TERMPAINT_COLOR_CYAN; break;
-        case Style::Accent: fg = TERMPAINT_COLOR_CYAN; break;
-        case Style::Warning: fg = TERMPAINT_COLOR_YELLOW; break;
+        const auto ink = [this](unsigned index, unsigned basic) {
+            return extended ? TERMPAINT_INDEXED_COLOR + index : basic;
+        };
+        if (color) switch (span.style) {
+        case Style::Brand:
+        case Style::Keycap:
+            bg = ink(73, TERMPAINT_COLOR_CYAN); fg = ink(16, TERMPAINT_COLOR_BLACK); break;
+        case Style::Title:
+            bg = ink(237, TERMPAINT_COLOR_BLACK); fg = ink(253, TERMPAINT_COLOR_WHITE); break;
+        case Style::Selected:
+            bg = ink(24, TERMPAINT_COLOR_BLUE); fg = ink(231, TERMPAINT_COLOR_WHITE); break;
+        case Style::Active:
+            bg = ink(23, TERMPAINT_COLOR_BLACK); fg = ink(159, TERMPAINT_COLOR_CYAN); break;
+        case Style::Muted: fg = ink(245, TERMPAINT_DEFAULT_COLOR); break;
+        case Style::Divider: fg = ink(240, TERMPAINT_DEFAULT_COLOR); break;
+        case Style::Section: fg = ink(110, TERMPAINT_COLOR_BLUE); break;
+        case Style::Accent: fg = ink(73, TERMPAINT_COLOR_CYAN); break;
+        case Style::Warning: fg = ink(179, TERMPAINT_COLOR_YELLOW); break;
+        case Style::AuthorOne: fg = ink(111, TERMPAINT_COLOR_BLUE); break;
+        case Style::AuthorTwo: fg = ink(174, TERMPAINT_COLOR_MAGENTA); break;
+        case Style::AuthorThree: fg = ink(107, TERMPAINT_COLOR_GREEN); break;
+        case Style::AuthorFour: fg = ink(173, TERMPAINT_COLOR_YELLOW); break;
         case Style::Normal: break;
         }
         if (bg != TERMPAINT_DEFAULT_COLOR) visible += QString(room - used, ' ');
@@ -161,7 +208,7 @@ struct Terminal::State : termpaint_integration {
             auto* surface = termpaint_terminal_get_surface(terminal);
             termpaint_surface_clear(surface, TERMPAINT_DEFAULT_COLOR, TERMPAINT_DEFAULT_COLOR);
             for (const auto& span : std::as_const(pending)) paint(span);
-            termpaint_terminal_flush(terminal, false);
+            termpaint_terminal_flush(terminal, std::exchange(fullPaint, false));
         }
         if (!drain()) return fail();
         writer->setEnabled(!output.isEmpty() || dirty);
@@ -189,6 +236,12 @@ struct Terminal::State : termpaint_integration {
                 QTimer::singleShot(0, &callback, [this, key] {
                     emit screen.keyPressed(key == "f" ? Key::Hints : Key::NextUnread);
                 });
+        } else if (e.type == TERMPAINT_EV_MOUSE && e.mouse.action == TERMPAINT_MOUSE_PRESS
+                   && !e.mouse.modifier && (e.mouse.button == 4 || e.mouse.button == 5)) {
+            const auto key = e.mouse.button == 4 ? Key::WheelUp : Key::WheelDown;
+            QTimer::singleShot(0, &callback, [this, key, x = e.mouse.x, y = e.mouse.y] {
+                emit screen.wheel(key, x, y);
+            });
         } else if (e.type == TERMPAINT_EV_MISC) {
             const bool focused = e.misc.atom == termpaint_input_focus_in();
             if (focused || e.misc.atom == termpaint_input_focus_out())
@@ -258,6 +311,9 @@ struct Terminal::State : termpaint_integration {
             || ::tcgetpgrp(fd) != ::getpgrp() || ::tcgetattr(fd, &saved)) return false;
         extent = dimensions(fd);
         if (!extent.isValid()) return false;
+        std::fflush(stdout);
+        std::fflush(stderr);
+        if (!isolate(STDOUT_FILENO, savedOut) || !isolate(STDERR_FILENO, savedErr)) return false;
         auto mode = saved;
         ::cfmakeraw(&mode);
         if (::tcsetattr(fd, TCSANOW, &mode)) return false;
@@ -282,6 +338,8 @@ struct Terminal::State : termpaint_integration {
         termpaint_terminal_setup_fullscreen(terminal, extent.width(), extent.height(), "");
         termpaint_terminal_set_cursor_visible(terminal, false);
         termpaint_terminal_request_focus_change_reports(terminal, true);
+        if (!qEnvironmentVariableIsSet("MATTERLEAST_NO_MOUSE"))
+            termpaint_terminal_set_mouse_mode(terminal, TERMPAINT_MOUSE_MODE_CLICKS);
         termpaint_terminal_handle_paste(terminal, true);
         termpaint_terminal_request_tagged_paste(terminal, true);
         QObject::connect(&callback, &QTimer::timeout, &screen, [this] {
@@ -335,9 +393,18 @@ void Terminal::resize()
     if (!state) return;
     const auto next = dimensions(state->fd);
     if (!next.isValid() || next == state->extent) return;
+    state->fullPaint = true;
     state->extent = next;
     termpaint_surface_resize(termpaint_terminal_get_surface(state->terminal), next.width(), next.height());
     emit resized();
+}
+
+void Terminal::redraw()
+{
+    if (!state) return;
+    state->fullPaint = true;
+    resize();
+    emit repaintRequested();
 }
 
 QStringList Terminal::wrap(const QString& text, int columns) const

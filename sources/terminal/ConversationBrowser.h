@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ShortcutHelp.h"
 #include "TimelinePane.h"
 #include "Composer.h"
+#include "application/PostCollectionModel.h"
+#include "application/ThreadFollowModel.h"
+#include "application/ThreadSearch.h"
+#include "backend/UserDiscovery.h"
+#include "channel-tree/SidebarQueueSources.h"
 #include "channel-tree/ChannelProjection.h"
 #include <QPersistentModelIndex>
 #include "navigation/LinkHints.h"
 
+class QNetworkReply;
 namespace Mattermost {
 
 class ConversationBrowser final : public QObject
@@ -18,6 +25,7 @@ public:
     void cancelRead(bool pause = false);
     void frameWritten(quint64 ticket, bool current);
     void key(Terminal::Key input);
+    void wheel(Terminal::Key direction, int x, int y);
     void text(const QString& text, bool paste);
     bool back();
     bool flush() { return !editor || editor->flush(); }
@@ -35,6 +43,37 @@ private:
         QStringList path;
         int depth;
     };
+    enum class Panel { Chat, Activity, Attention, Collection, People, Views };
+    struct Choice { QString key, label; Location target; bool draft = false; };
+    void setupCommands();
+    void rebuildChoices();
+    void closePanel();
+    void panelKey(Key input);
+    void panelText(const QString& value, bool paste);
+    void paintPanel(Terminal::Frame& frame);
+    void runCommand(const QString& line);
+    void bindFollow();
+    void fetchFile(int index);
+    void confirm();
+    void selectChoice();
+    void focusMatch(const QString& id);
+    Account* commandAccount() const;
+    Panel panel = Panel::Chat;
+    SidebarTreeModel queueModel;
+    SidebarQueueSources queue;
+    UnreadViewFilters filters;
+    ThreadFollowModel follow;
+    PostCollectionModel collection;
+    QPointer<Account> panelOwner;
+    std::unique_ptr<UserDiscovery> people;
+    std::unique_ptr<ThreadSearch> matches;
+    QSet<QString> participants;
+    QVector<Choice> choices;
+    QString prompt, confirmation, confirmedKey;
+    quint64 confirmedRevision = 0, panelGeneration = 0;
+    int choice = 0;
+    bool entering = false, creating = false;
+    QPointer<QNetworkReply> download;
     void schedule();
     void reconcile();
     void flatten();
@@ -68,7 +107,9 @@ private:
     std::optional<LinkHints> hints;
     QVector<QStringList> hintTargets;
     bool prefixG = false, help = false;
-    int selected = 0;
+    ShortcutHelp shortcuts;
+    int selected = 0, sidebarOffset = 0;
+    int sidebarStart(int count);
     bool queued = false, searching = false, reading = false;
     std::unique_ptr<TimelinePane> channel, thread;
 };

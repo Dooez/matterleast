@@ -3,6 +3,7 @@
 #include "Terminal.h"
 #include "chat-area/TimelineReadBinding.h"
 #include <QDeadlineTimer>
+#include <QSet>
 #include "chat-area/TimelineModel.h"
 #include "navigation/ViewNavigationSession.h"
 
@@ -27,6 +28,10 @@ public:
     void frameWritten(quint64 ticket, bool current);
     Location bookmark() const;
     QString selectedKey() const { return cursor; }
+    const BackendPost* post(const QString& key) const { return model.actionablePost(key, address.channelId); }
+    QString typing() const;
+    quint64 rewind(const QString& id, bool failed = false);
+    void rewindFailed(const QString& id, quint64 request);
     QString selectedRoot() const;
     QVector<QPair<QString, int>> visibleRoots() const;
     bool selectRoot(const QString& key);
@@ -41,13 +46,25 @@ private:
         QString revision;
         QStringList lines;
         int width = 0;
+        int indent = 0, header = 0, body = 0, footer = 0;
+        QString time, author;
+        Terminal::Style color = Terminal::Style::Accent;
     };
+    static Layout formatPost(Terminal& tty, const QVariantMap& post, int width, const QString& revision);
     struct Visible {
         QString key;
         int top, bottom;
     };
+    QPointer<Account> account;
+    QSet<QString> visibleAuthors;
     TimelineModel model;
+    ScrollMomentum momentum;
+    QTimer animation;
+    QElapsedTimer elapsed;
+    void stopMotion();
+    void advanceMotion();
     TimelineReadBinding reads;
+    quint64 readGeneration = 0;
     QDeadlineTimer deadline;
     QTimer retryLayout;
     quint64 staged = 0;

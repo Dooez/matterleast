@@ -181,6 +181,16 @@ int TimelineModel::logicalCount() const
     return _source ? _source->itemCount() : 0;
 }
 
+std::optional<qint64> TimelineModel::offsetToReveal(const QString& key) const
+{
+    const int index = logicalIndex(key);
+    if (index < 0 || index >= _geometry.size() || _height <= 0) return {};
+    const auto top = _geometry.prefixHeight(index);
+    // Always expose the header of a post taller than the viewport.
+    const auto minimum = top + qMin(_height, _geometry.value(index)) - _height;
+    return qBound<qint64>(0, qBound(minimum, _offset, top), _geometry.maximumOffset(_height));
+}
+
 int TimelineModel::logicalIndex(const QString& key) const
 {
     return _source ? _source->indexOfPost(key) : -1;
@@ -658,6 +668,25 @@ void TimelineModel::bindReadReceipts(ReadReceiptService* service)
     scheduleRefresh();
 }
 
+const BackendPost* TimelineModel::actionablePost(const QString& key, const QString& channelId) const
+{
+    const auto* source = this->source();
+    if (!source || key.isEmpty())
+        return nullptr;
+    const int index = source->indexOfPost(key);
+    if (index < 0 || !source->isAuthoritativeRow(index) || !source->isAvailable(index))
+        return nullptr;
+    const auto* post = source->postAt(index);
+    // hidden is a main-channel topology flag, not an action restriction.
+    // Replies are actionable in their own thread and never in another one.
+    if (!post || post->id != key || post->channel_id != channelId || post->isDeleted)
+        return nullptr;
+    if (_threadRootId.isEmpty() ? !post->root_id.isEmpty()
+                         : (post->id != _threadRootId && post->root_id != _threadRootId))
+        return nullptr;
+    return post;
+}
+
 void TimelineModel::contentChanged()
 {
     scheduleRefresh();
@@ -673,12 +702,14 @@ QVariantMap TimelineModel::postPayload(const BackendPost& body, const QString& l
     QVariantList media;
     QVariantList attachments;
     if (!post->isDeleted) {
+        int fileNumber = 0;
         for (const auto& file : post->files) {
             const auto kind = file.mediaKind();
             const bool video = kind == BackendFile::MediaKind::Video;
             const bool image = !video && file.mimeType.startsWith(QLatin1String("image/"), Qt::CaseInsensitive);
             const bool audio = kind == BackendFile::MediaKind::Audio;
-            QVariantMap item{{QStringLiteral("id"), file.id}, {QStringLiteral("name"), file.name},
+            QVariantMap item{{QStringLiteral("fileNumber"), ++fileNumber},
+                             {QStringLiteral("id"), file.id}, {QStringLiteral("name"), file.name},
                              {QStringLiteral("size"), qulonglong(file.size)},
                              {QStringLiteral("mimeType"), file.mimeType},
                              {QStringLiteral("audio"), audio}};
@@ -790,7 +821,8 @@ QVariantMap TimelineModel::postPayload(const BackendPost& body, const QString& l
                 ? pollCard(*post->poll) : QVariantMap{}},
             {QStringLiteral("threadAvailable"), !post->isDeleted && post->root_id.isEmpty()},
             {QStringLiteral("replyCount"), int(std::clamp<int64_t>(post->reply_count, 0, 2147483647))},
-            {QStringLiteral("author"), post->getDisplayAuthorName()},
+            {QStringLiteral("author"), !post->author && postAuthor && post->getDisplayAuthorName() == post->user_id
+                 ? postAuthor->getDisplayName() : post->getDisplayAuthorName()},
             {QStringLiteral("authorId"), post->user_id},
             {QStringLiteral("authorStatusName"), postAuthor ? UserCustomStatus::name(*postAuthor) : QString()},
             {QStringLiteral("authorStatusText"), postAuthor ? UserCustomStatus::text(*postAuthor) : QString()},

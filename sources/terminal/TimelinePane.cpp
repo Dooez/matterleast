@@ -5,6 +5,7 @@
 #include "backend/Backend.h"
 #include "backend/PostRepository.h"
 #include "backend/Storage.h"
+#include "backend/UserProfileService.h"
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendPost.h"
 #include "backend/types/BackendUser.h"
@@ -14,22 +15,50 @@
 #include <utility>
 
 namespace Mattermost {
-namespace {
-QStringList formatPost(Terminal& tty, const QVariantMap& post, int width)
+TimelinePane::Layout TimelinePane::formatPost(Terminal& tty, const QVariantMap& post,
+                                              int width, const QString& revision)
 {
-    if (post.isEmpty()) return {QStringLiteral("...")};
-    QString header = post.value("timestamp").toString() + "  " + post.value("author").toString();
-    if (post.value("edited").toBool()) header += QObject::tr(" (edited)");
-    if (post.value("unreadBoundary").toBool()) header.prepend(QObject::tr("Unread | "));
-    QStringList lines{header};
+    using Style = Terminal::Style;
+    Layout result;
+    result.width = width;
+    result.revision = revision;
+    result.time = post.value("timestamp").toString();
+    result.author = post.value("author").toString();
+    if (post.value("edited").toBool()) result.author += QObject::tr(" (edited)");
+    if (!post.value("outgoing").toBool()) {
+        static constexpr Style colors[] = {Style::AuthorOne, Style::AuthorTwo, Style::AuthorThree, Style::AuthorFour};
+        unsigned hash = 0;
+        for (const auto ch : post.value("authorId").toString()) hash = hash * 31 + ch.unicode();
+        result.color = colors[hash % 4];
+    }
+    auto& lines = result.lines;
+    if (post.value("unreadBoundary").toBool()) {
+        lines.append(QStringLiteral("── ") + tr("Unread") + " " + QString(width, QChar(0x2500)));
+        result.header = 1;
+    }
+    // Use the same terminal cell measurements for both painting and read receipts.
+    if (width >= 65 && tty.wrap(result.author, 16).size() == 1 && tty.wrap(result.time, 9).size() == 1)
+        result.indent = 27;
+    else
+        lines.append(QString());
+    width -= result.indent;
+    result.body = lines.size();
     auto quote = post.value("quote").toMap();
-    if (!quote.isEmpty()) lines.append("> " + quote.value("text").toString());
+    if (!quote.isEmpty()) {
+        const auto quoted = tty.wrap(quote.value("text").toString(), width - 2);
+        for (const auto& line : quoted) lines.append("│ " + line);
+    }
     const auto message = post.value("message").toString();
     if (!message.isEmpty()) lines += tty.wrap(message, width);
     for (const auto* group : {"media", "attachments"}) {
         const auto files = post.value(group).toList();
-        for (const auto& file : files) lines.append("+ " + file.toMap().value("name").toString());
+        for (const auto& file : files) {
+            const auto data = file.toMap();
+            lines.append("+ " + data.value("fileNumber").toString() + " " + data.value("name").toString());
+        }
     }
+    if (lines.size() == result.body) lines.append(post.isEmpty() ? QStringLiteral("...") : QString());
+    result.footer = lines.size();
     QStringList footer;
     const auto reactions = post.value("reactions").toList();
     for (const auto& value : reactions) {
@@ -37,16 +66,19 @@ QStringList formatPost(Terminal& tty, const QVariantMap& post, int width)
         footer.append(":" + item.value("name").toString() + ": " + item.value("count").toString());
     }
     if (post.value("replyCount").toInt() > 0)
-        footer.append(QObject::tr("Replies %1").arg(post.value("replyCount").toInt()));
+        footer.append("↳ " + QObject::tr("Replies %1").arg(post.value("replyCount").toInt()));
     if (!post.value("delivery").toString().isEmpty()) footer.append(post.value("delivery").toString());
     if (!footer.isEmpty()) lines += tty.wrap(footer.join("  "), width);
-    lines.append(QString());
-    return lines;
-}
+    if (!result.indent) lines.append(QString());
+    return result;
 }
 
 bool TimelinePane::bind(AccountManager& manager, Account& owner, BackendChannel& channel, const Location& target, QSize size)
 {
+    account = &owner;
+    animation.setTimerType(Qt::PreciseTimer);
+    animation.setInterval(16);
+    connect(&animation, &QTimer::timeout, this, &TimelinePane::advanceMotion);
     address = target;
     viewport = size;
     model.setEstimatedItemHeight(3);
@@ -61,7 +93,17 @@ bool TimelinePane::bind(AccountManager& manager, Account& owner, BackendChannel&
             && owner.storage()->getChannelById(address.channelId) == &channel
             && !owner.storage()->channelMembershipUnconfirmed(address.channelId);
     });
-    if (auto* backend = owner.backend()) model.bindReadReceipts(&backend->readReceipts());
+    if (auto* backend = owner.backend()) {
+        model.bindReadReceipts(&backend->readReceipts());
+        connect(&UserProfileService::instance(*backend), &UserProfileService::profileResolved,
+                this, [this, backend](const QString& id) {
+            if (account && account->backend() == backend && visibleAuthors.contains(id))
+                model.contentChanged();
+        }, Qt::QueuedConnection);
+    }
+    auto* live = source->authoritativeSource();
+    connect(live, &AbstractPostSource::typingChanged, this, &TimelinePane::changed);
+    live->setTypingRequested(true);
     retryLayout.setSingleShot(true);
     connect(&retryLayout, &QTimer::timeout, this, &TimelinePane::changed);
     connect(this, &TimelinePane::changed, this, [this] { if (staged) cancelRead(); });
@@ -101,7 +143,29 @@ void TimelinePane::setActive(bool active)
 {
     presented = active;
     if (!active) cancelRead(true);
-    if (model.source()) model.source()->authoritativeSource()->setRecoveryDemand(active);
+    if (model.source()) {
+        model.source()->authoritativeSource()->setRecoveryDemand(active);
+        model.source()->authoritativeSource()->setTypingRequested(active);
+    }
+}
+
+QString TimelinePane::typing() const
+{
+    return model.source() ? model.source()->authoritativeSource()->typingUsers().join(", ") : QString();
+}
+
+quint64 TimelinePane::rewind(const QString& id, bool failed)
+{
+    cancelRead(true);
+    reads.reset();
+    model.resetReadObservation(failed ? QString() : id, false, failed);
+    reads.refresh();
+    return ++readGeneration;
+}
+
+void TimelinePane::rewindFailed(const QString& id, quint64 request)
+{
+    if (request == readGeneration) rewind(id, true);
 }
 
 void TimelinePane::cancelRead(bool pause)
@@ -110,13 +174,17 @@ void TimelinePane::cancelRead(bool pause)
     staged = 0;
     knownTail.clear();
     retryLayout.stop();
-    if (pause) reads.pause();
+    if (pause) {
+        stopMotion();
+        reads.pause();
+    }
 }
 
 void TimelinePane::requestRead()
 {
     cancelRead();
     if (!reads.enabled()) return;
+    ++readGeneration;
     deadline = QDeadlineTimer(2000);
     auto* source = model.source();
     const int last = source->authoritativeItemCount() - 1;
@@ -132,6 +200,7 @@ void TimelinePane::stageRead(quint64 ticket)
     auto* source = model.source();
     const int last = source->authoritativeItemCount() - 1;
     if (!knownTail.isEmpty() && (last < 0 || source->postIdAt(last) != knownTail)) return cancelRead();
+    if (animation.isActive()) return;
     if (visible.isEmpty() || initialUnread || !model.visibleLayoutReady()) {
         if (!retryLayout.isActive()) retryLayout.start(40);
         return;
@@ -195,6 +264,7 @@ QString TimelinePane::selectedRoot() const
 void TimelinePane::paint(Terminal& tty, Terminal::Frame& frame, int x, int width, int height)
 {
     if (viewport != QSize(width, height)) {
+        stopMotion();
         viewport = QSize(width, height);
         model.setViewport(model.viewportOffset(), height, width);
     }
@@ -204,6 +274,7 @@ void TimelinePane::paint(Terminal& tty, Terminal::Frame& frame, int x, int width
     }
     if (initialUnread && model.rowCount()) jumpToUnread();
     visible.clear();
+    QSet<QString> authors;
     QSet<QString> keep;
     for (int i = 0; i < model.rowCount(); ++i) {
         const auto row = model.index(i);
@@ -213,11 +284,21 @@ void TimelinePane::paint(Terminal& tty, Terminal::Frame& frame, int x, int width
         keep.insert(key);
         auto& layout = cache[key];
         if (layout.revision != rev || layout.width != width) {
-            layout = {rev, formatPost(tty, row.data(TimelineModel::PayloadRole).toMap(), width), width};
+            layout = formatPost(tty, row.data(TimelineModel::PayloadRole).toMap(), width, rev);
             model.queueMeasurement(key, rev, layout.lines.size(), width);
         }
         const int bottom = y + int(layout.lines.size());
-        if (bottom > 0 && y < height) visible.append(Visible{key, y, bottom});
+        if (bottom > 0 && y < height) {
+            visible.append(Visible{key, y, bottom});
+            const auto id = row.data(TimelineModel::PayloadRole).toMap().value("authorId").toString();
+            if (!id.isEmpty()) authors.insert(id);
+        }
+    }
+    if (presented && account && account->backend()) {
+        auto& profiles = UserProfileService::instance(*account->backend());
+        for (const auto& id : std::as_const(authors))
+            if (!visibleAuthors.contains(id)) profiles.ensureUser(id);
+        visibleAuthors = authors;
     }
     for (auto it = cache.begin(); it != cache.end();)
         if (!keep.contains(it.key())) it = cache.erase(it); else ++it;
@@ -225,21 +306,56 @@ void TimelinePane::paint(Terminal& tty, Terminal::Frame& frame, int x, int width
         frame.append({x, 2, width, tr("No messages in view"), Terminal::Style::Accent});
         return;
     }
-    if (std::none_of(visible.cbegin(), visible.cend(), [this](const Visible& v) { return v.key == cursor; }))
+    if (!animation.isActive() && std::none_of(visible.cbegin(), visible.cend(), [this](const Visible& v) { return v.key == cursor; }))
         cursor = model.atTail() ? visible.last().key : visible.first().key;
     for (const auto& v : std::as_const(visible)) {
-        const auto& lines = cache[v.key].lines;
+        using Style = Terminal::Style;
+        const auto& layout = cache[v.key];
+        const auto& lines = layout.lines;
         for (int i = qMax(0, -v.top); i < lines.size() && v.top + i < height; ++i) {
             const int y = 2 + v.top + i;
-            if (v.key == cursor) frame.append({x - 1, y, 1, QStringLiteral("▌"), Terminal::Style::Accent});
-            frame.append({x, y, width, lines[i], i ? Terminal::Style::Normal :
-                          v.key == cursor ? Terminal::Style::Selected : Terminal::Style::Accent});
+            if (v.key == cursor) frame.append({x - 1, y, 1, QStringLiteral("▌"), Style::Accent});
+            if (i < layout.header) {
+                frame.append({x, y, width, lines[i], Style::Warning});
+                continue;
+            }
+            if (i == layout.header) {
+                frame.append({x, y, 9, layout.time, Style::Muted});
+                frame.append({x + 10, y, layout.indent ? 16 : width - 10, layout.author,
+                              v.key == cursor ? Style::Active : layout.color});
+            }
+            if (i < layout.body) continue;
+            const auto style = i >= layout.footer ? Style::Section :
+                lines[i].startsWith("│ ") || lines[i].startsWith("> ") ? Style::Muted : Style::Normal;
+            frame.append({x + layout.indent, y, width - layout.indent, lines[i], style});
         }
+    }
+}
+
+void TimelinePane::stopMotion()
+{
+    animation.stop();
+    momentum.stop();
+    model.updateMotion(0, 0);
+}
+
+void TimelinePane::advanceMotion()
+{
+    const auto progress = double(elapsed.elapsed()) / ScrollMomentum::DurationMs;
+    const auto step = momentum.advance(progress);
+    if (step) {
+        model.updateMotion(step * 1000.0 / animation.interval(), 0);
+        model.setViewport(model.viewportOffset() + step, viewport.height(), viewport.width());
+    }
+    if (progress >= 1) {
+        stopMotion();
+        emit changed();
     }
 }
 
 void TimelinePane::jumpToUnread()
 {
+    stopMotion();
     initialUnread = false;
     cursor.clear();
     model.jumpToUnreadOrEnd();
@@ -250,6 +366,7 @@ void TimelinePane::scroll(Terminal::Key key)
     using Key = Terminal::Key;
     initialUnread = false;
     model.cancelViewportRestore();
+    if (key == Key::Home || key == Key::End) stopMotion();
     if (key == Key::Home) {
         cursor.clear();
         model.setViewport(0, viewport.height(), viewport.width());
@@ -260,28 +377,42 @@ void TimelinePane::scroll(Terminal::Key key)
         cursor.clear();
         return model.jumpToEnd();
     }
-    const bool up = key == Key::Up || key == Key::Earlier;
+    const bool wheel = key == Key::WheelUp || key == Key::WheelDown;
+    const bool up = key == Key::Up || key == Key::Earlier || key == Key::WheelUp;
     const bool page = key == Key::Earlier || key == Key::Later;
     const int height = viewport.height();
-    int delta = page ? height - 1 : 1;
+    int delta = page ? height - 1 : wheel ? 3 : 1;
     if (up) delta = -delta;
-    if (!page) {
-        for (int i = 0; i < visible.size(); ++i) {
-            const auto& row = visible[i];
-            if (row.key != cursor) continue;
-            if ((up && row.top < 0) || (!up && row.bottom > height)) break;
-            const int next = i + (up ? -1 : 1);
-            if (next >= 0 && next < visible.size()) {
-                const auto& target = visible[next];
-                cursor = target.key;
-                delta = up ? qMin(0, qMax(target.top, target.bottom - height))
-                           : qMax(0, qMin(target.top, target.bottom - height));
-            } else cursor.clear();
-            break;
+    if (!page && !wheel) {
+        // The painted rows are only a window. Navigate by stable source key,
+        // including when the next header is several screens away.
+        auto* source = model.source();
+        const int current = source ? source->indexOfPost(cursor) : -1;
+        const int next = current + (up ? -1 : 1);
+        if (current >= 0 && next >= 0 && next < source->itemCount()) {
+            const auto key = source->postIdAt(next);
+            if (!key.isEmpty()) {
+                if (const auto destination = model.offsetToReveal(key)) {
+                    stopMotion();
+                    cursor = key;
+                    const auto distance = *destination - qRound64(model.viewportOffset());
+                    if (qAbs(distance) > height * 3) {
+                        // Skip the middle of a very long post, animate the last screen.
+                        const int tail = distance < 0 ? -height : height;
+                        model.setViewport(*destination - tail, height, viewport.width());
+                        delta = tail;
+                    } else delta = int(distance);
+                }
+            }
         }
     } else cursor.clear();
     if (up && model.viewportOffset() <= 0 && model.canLoadEarlier()) model.loadEarlier();
-    if (delta) model.setViewport(model.viewportOffset() + delta, height, viewport.width());
+    if (!delta) return;
+    const int low = -int(qMin<qreal>(height * 3, model.viewportOffset()));
+    const int high = int(qBound<qreal>(0, model.extent() - height - model.viewportOffset(), height * 3));
+    if (!momentum.impulse(delta, low, high)) return stopMotion();
+    elapsed.restart();
+    animation.start();
 }
 
 } // namespace Mattermost

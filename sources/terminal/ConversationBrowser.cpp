@@ -17,8 +17,11 @@ namespace S = SidebarItem;
 using Sources = SidebarChannelSources;
 
 ConversationBrowser::ConversationBrowser(AccountManager& registry, Terminal& tty)
-    : manager(registry), terminal(tty), viewId(registry.activeViewId())
+    : queue(nullptr, queueModel, [this] { schedule(); }, [this](const QString&, const BackendUser&) { schedule(); })
+    , filters(SidebarQueueSources::loadUnreadFilters())
+    , manager(registry), terminal(tty), viewId(registry.activeViewId())
 {
+    setupCommands();
     sources.bindActivity(model);
     connect(&manager, &AccountManager::layoutChanged, this, &ConversationBrowser::schedule);
     connect(&manager, &AccountManager::activeViewChanged, this, [this] {
@@ -71,7 +74,9 @@ void ConversationBrowser::schedule()
 void ConversationBrowser::reconcile()
 {
     ChannelProjection projection{manager, model, sources, accounts, shared, search};
-    projection.sync(true, tr("Direct Messages"));
+    const auto owners = projection.sync(true, tr("Direct Messages"));
+    if (queue.accounts() != owners) queue.setAccounts(owners);
+    rebuildChoices();
     BackendChannel* current = nullptr;
     if (active()) {
         const auto address = active()->location();
@@ -153,6 +158,9 @@ void ConversationBrowser::save()
 
 void ConversationBrowser::clear()
 {
+    closePanel();
+    matches.reset();
+    follow.clear();
     flush();
     editor.reset();
     hints.reset();
@@ -168,6 +176,10 @@ void ConversationBrowser::retire(Account* owner)
         save();
         clear();
     }
+    if (panelOwner == owner) closePanel();
+    auto owners = queue.accounts();
+    owners.remove(owner->id());
+    queue.setAccounts(owners);
     sources.detach(owner->id(), true);
     schedule();
 }
@@ -223,6 +235,8 @@ bool ConversationBrowser::open(Location target, bool replay)
     thread = std::move(replies);
     if (next) channel = std::move(next);
     channel->setActive(!thread);
+    matches.reset();
+    bindFollow();
     if (auto* session = manager.viewSession(viewId); session && !replay) session->recordVisit(target);
     reading = true;
     active()->requestRead();
@@ -250,6 +264,8 @@ void ConversationBrowser::parent()
 {
     save();
     thread.reset();
+    matches.reset();
+    follow.clear();
     channel->setActive(true);
     channel->requestRead();
     if (auto* session = manager.viewSession(viewId)) session->returnTo(channel->bookmark());
@@ -260,7 +276,10 @@ bool ConversationBrowser::back()
     status.clear();
     cancelId.clear();
     prefixG = false;
-    if (editor) {
+    if (!confirmation.isEmpty()) confirmation.clear();
+    else if (entering) { entering = false; prompt.clear(); }
+    else if (panel != Panel::Chat) closePanel();
+    else if (editor) {
         if (flush()) editor.reset();
     } else if (help) help = false;
     else if (hints) hints.reset();
@@ -331,7 +350,7 @@ void ConversationBrowser::showHints()
         for (const auto& root : active()->visibleRoots()) hintTargets.append(QStringList{root.first});
     } else {
         const int count = terminal.size().height() - 4;
-        const int start = qMax(0, selected - count + 1);
+        const int start = sidebarStart(count);
         for (int i = start; i < rows.size() && i < start + count; ++i)
             if (rows[i].index.data(S::KindRole).toInt() == S::Channel) hintTargets.append(rows[i].path);
     }
@@ -350,7 +369,7 @@ void ConversationBrowser::typeHint(QChar key)
     } else {
         flatten();
         const int count = terminal.size().height() - 4;
-        const int start = qMax(0, selected - count + 1);
+        const int start = sidebarStart(count);
         for (int i = start; i < rows.size() && i < start + count; ++i)
             if (rows[i].path == target) {
                 selected = i;
@@ -368,6 +387,11 @@ void ConversationBrowser::compose(bool recovered)
     status.clear();
     editor = std::make_unique<Composer>(manager, *owner, address.channelId, address.rootId, recovered);
     connect(editor.get(), &Composer::changed, this, &ConversationBrowser::changed);
+    connect(editor.get(), &Composer::editApplied, this, [this] {
+        editor.release()->deleteLater();
+        status = tr("Message edited");
+        emit changed();
+    });
     connect(editor.get(), &Composer::queued, this, [this] {
         editor.release()->deleteLater();
         if (active()) active()->scroll(Key::End);
@@ -406,22 +430,34 @@ void ConversationBrowser::pendingAction(bool retry)
 
 void ConversationBrowser::text(const QString& value, bool paste)
 {
+    if (entering || !confirmation.isEmpty() || panel != Panel::Chat) return panelText(value, paste);
     if (paste || value != "x") cancelId.clear();
     if (editor) {
         status.clear();
-        editor->insert(value);
+        editor->insert(value, paste);
         emit changed();
         return;
     }
     if (help) {
         if (!paste && value == "?") key(Key::Help);
+        if (!paste && value == "j") key(Key::Down);
+        if (!paste && value == "k") key(Key::Up);
         return;
     }
     if (hints) {
         if (!paste && value.size() == 1) typeHint(value.front());
     } else if (searching) {
         if (!value.contains('\n') && search.size() + value.size() <= 128) filter(search + value);
-    } else if (!paste && reading && (value == "i" || value == "D")) compose(value == "D");
+    } else if (!paste && value == ":") {
+        entering = true;
+        prompt.clear();
+        status.clear();
+    } else if (!paste && value == "a") runCommand("activity");
+    else if (!paste && value == "A") runCommand("attention");
+    else if (!paste && reading && value == "q") runCommand("quote");
+    else if (!paste && reading && value == "s") runCommand("save");
+    else if (!paste && reading && value == "F") runCommand("follow");
+    else if (!paste && reading && (value == "i" || value == "D")) compose(value == "D");
     else if (!paste && reading && (value == "r" || value == "x")) pendingAction(value == "r");
     else if (!paste && value == "g" && !prefixG) {
         prefixG = true;
@@ -447,8 +483,41 @@ void ConversationBrowser::text(const QString& value, bool paste)
     emit changed();
 }
 
+int ConversationBrowser::sidebarStart(int count)
+{
+    if (!reading) sidebarOffset = qBound(selected - count + 1, sidebarOffset, selected);
+    sidebarOffset = qBound(0, sidebarOffset, qMax(0, int(rows.size()) - count));
+    return sidebarOffset;
+}
+
+void ConversationBrowser::wheel(Key direction, int x, int y)
+{
+    if (entering || hints || !confirmation.isEmpty()) return;
+    const bool up = direction == Key::WheelUp;
+    if (help || panel != Panel::Chat) return key(up ? Key::Up : Key::Down);
+    const auto size = terminal.size();
+    if (x < 0 || x >= size.width() || y < 1 || y >= size.height() - 2) return;
+    const int side = sideWidth();
+    if (x < side || (!side && !reading)) {
+        const int count = size.height() - 4;
+        const int limit = qMax(0, int(rows.size()) - count);
+        sidebarOffset = qBound(0, sidebarStart(count) + (up ? -3 : 3), limit);
+        if (!reading && !rows.isEmpty())
+            selected = qBound(sidebarOffset, selected, sidebarOffset + count - 1);
+        emit changed();
+    } else if (reading && !editor && active()) {
+        cancelRead();
+        key(direction);
+    }
+}
+
 void ConversationBrowser::key(Key input)
 {
+    if (!reading || panel != Panel::Chat) {
+        if (input == Key::WheelUp) input = Key::Up;
+        if (input == Key::WheelDown) input = Key::Down;
+    }
+    if (entering || !confirmation.isEmpty() || panel != Panel::Chat) return panelKey(input);
     if (!editor && input == Key::Submit) return;
     status.clear();
     prefixG = false;
@@ -460,11 +529,16 @@ void ConversationBrowser::key(Key input)
     }
     if (input == Key::Help) {
         hints.reset();
+        shortcuts.reset();
         help = !help;
         emit changed();
         return;
     }
-    if (help) return;
+    if (help) {
+        shortcuts.move(input, terminal.size().height());
+        emit changed();
+        return;
+    }
     if (hints && input == Key::Backspace) {
         hints->backspace();
         emit changed();
@@ -480,7 +554,8 @@ void ConversationBrowser::key(Key input)
     } else if (input == Key::Back || input == Key::Forward) {
         navigate(input == Key::Forward);
     } else if (reading) {
-        if (input == Key::Enter && !thread) {
+        if (input == Key::Backspace && thread) parent();
+        else if (input == Key::Enter && !thread) {
             const auto id = channel->selectedRoot();
             auto target = channel->location();
             target.rootId = id;
@@ -489,7 +564,7 @@ void ConversationBrowser::key(Key input)
             if (id.isEmpty() || !open(target)) status = tr("Thread unavailable");
         } else if (input == Key::Tab) reading = false;
         else if (input == Key::Up || input == Key::Down || input == Key::Earlier
-                 || input == Key::Later || input == Key::End || input == Key::Home) {
+                 || input == Key::WheelUp || input == Key::WheelDown || input == Key::Later || input == Key::End || input == Key::Home) {
             active()->scroll(input);
             active()->requestRead();
         }
@@ -533,7 +608,8 @@ void ConversationBrowser::cancelRead(bool pause)
 
 void ConversationBrowser::frameWritten(quint64 ticket, bool current)
 {
-    if (active() && reading && !help && !editor && !searching && !hints)
+    if (panel == Panel::Chat && !entering && confirmation.isEmpty()
+        && active() && reading && !help && !editor && !searching && !hints)
         active()->frameWritten(ticket, current);
 }
 
@@ -543,58 +619,75 @@ void ConversationBrowser::paint(Terminal::Frame& frame, quint64 ticket)
     flatten();
     const int w = terminal.size().width(), h = terminal.size().height(), side = sideWidth();
     const int count = h - 4;
-    if (help) {
-        frame.append({0, 0, w, tr(" Navigation shortcuts"), Style::Title});
-        const QStringList lines{
-            tr("j/k  Down/up     h/l  Fold/open"),
-            tr("/  Ctrl+K  Ctrl+G   Find channel"),
-            tr("f  Alt+F   Pick by letter hint"),
-            tr("n  Alt+N  Alt+A   Next unread chat"),
-            tr("gg/G  Top/end    Ctrl+U/D  Page"),
-            tr("t Thread  u Unread  m Read visible"),
-            tr("i Write  D Recovered  r Retry  x Cancel")
-        };
-        for (int i = 0; i < lines.size(); ++i)
-            frame.append({1, 1 + i, w - 2, lines[i], i % 2 ? Style::Normal : Style::Accent});
-        frame.append({0, h - 1, w, tr(" Esc Back    F2 Servers    F10 Quit"), Style::Title});
-        return;
-    }
+    if (panel != Panel::Chat || entering || !confirmation.isEmpty()) return paintPanel(frame);
+    if (help) return shortcuts.paint(frame, terminal.size(), false);
     const QString heading = reading && thread ? tr("Thread") : reading ? tr("Channel") : tr("Channels");
-    frame.append({0, 0, w, " MatterLeast   /   " + heading, Style::Title});
+    const auto badge = queue.projectUnread(filters, {}, nullptr, false).count;
+    const int brand = side ? side : 14;
+    frame.append({0, 0, brand, " MatterLeast", Style::Brand});
+    frame.append({brand, 0, w - brand, "  " + heading, Style::Title});
+    if (w >= 54) frame.append({w - 21, 0, 21, tr("   Activity %1").arg(badge), badge ? Style::Active : Style::Title});
+    if (side) {
+        for (int y = 1; y < h - 1; ++y)
+            frame.append({side, y, 1, QStringLiteral("│"), Style::Divider});
+    }
     if (side || !reading) {
         const int width = side ? side : w;
-        frame.append({0, 1, width, searching || !search.isEmpty() ? "/ " + search : tr("Channels"), Style::Accent});
-        const int start = qMax(0, selected - count + 1);
+        frame.append({0, 1, width, searching || !search.isEmpty() ? " / " + search : " " + tr("/ Filter"),
+                      searching ? Style::Active : Style::Muted});
+        const int start = sidebarStart(count);
         for (int i = start; i < rows.size() && i < start + count; ++i) {
             const auto& row = rows[i];
             const auto& idx = row.index;
             const bool branch = idx.data(S::KindRole).toInt() != S::Channel;
-            QString label(row.depth * 2, ' ');
-            if (branch) label += idx.data(S::CategoryCollapsedRole).toBool() ? "+ " : "- ";
-            else if (idx.data(S::MentionedRole).toBool()) label += "@ ";
-            else if (idx.data(S::MutedRole).toBool()) label += "~ ";
-            else label += idx.data(S::UnreadRole).toBool() ? "* " : "# ";
+            const bool focused = i == selected && !reading;
+            const bool mentioned = idx.data(S::MentionedRole).toBool();
+            const bool unread = idx.data(S::UnreadRole).toBool();
+            const bool muted = idx.data(S::MutedRole).toBool();
+            const int type = idx.data(S::ChannelTypeRole).toInt();
+            const bool direct = type == BackendChannel::directChannel || type == BackendChannel::groupChannel;
             const bool current = !branch && active()
                 && active()->location().accountId == idx.data(S::AccountIdRole).toString()
                 && active()->location().channelId == idx.data(S::IdRole).toString();
-            label += idx.data().toString();
-            frame.append({0, 2 + i - start, width, label, i == selected && !reading ? Style::Selected : current ? Style::Accent : Style::Normal});
+            const int y = 2 + i - start;
+            const int pad = qMin(5, 1 + row.depth);
+            const auto style = focused ? Style::Selected : current ? Style::Active :
+                mentioned ? Style::Warning : unread ? Style::Accent :
+                branch ? Style::Section : muted ? Style::Muted : Style::Normal;
+            QString marker;
+            if (branch) marker = idx.data(S::CategoryCollapsedRole).toBool() ? "▸ " : "▾ ";
+            else if (mentioned) marker = "@ ";
+            else if (unread) marker = "● ";
+            else if (muted) marker = "~ ";
+            else marker = direct ? "· " : "# ";
+            QString label(pad, ' ');
+            if (focused || current) label[0] = focused ? QChar(0x203a) : QChar(0x2502);
+            frame.append({0, y, width, label + marker + idx.data().toString(), style});
         }
         if (rows.isEmpty()) frame.append({0, 2, width, search.isEmpty() ? tr("No channels") : tr("No matches")});
+    }
+    if (side && !active()) {
+        const int left = side + 2 + qMax(0, (w - side - 44) / 2);
+        const int center = h / 2 - 2;
+        frame.append({left, center, 40, tr("Open a conversation"), Style::Accent});
+        frame.append({left, center + 2, 40, tr("Enter   Open selected channel")});
+        frame.append({left, center + 3, 40, tr("/       Find channel")});
+        frame.append({left, center + 4, 40, tr("n       Next unread")});
+        frame.append({left, center + 5, 40, tr("?       Keyboard shortcuts"), Style::Muted});
     }
     if ((side || reading) && active()) {
         const auto& address = active()->location();
         const auto* owner = sources.account(address.accountId);
         const auto* room = owner ? owner->storage()->getChannelById(address.channelId) : nullptr;
         if (room && owner->record()) {
-            frame.append({side + 1, 1, w - side - 1, owner->record()->name + " / " + room->display_name, Style::Accent});
-            const int height = editor ? qBound(3, h / 3, 10) : 0;
+            frame.append({side + 1, 1, w - side - 1, " " + room->display_name + "  ·  " + owner->record()->name, Style::Section});
+            const int height = editor ? qBound(3, h / 4, 7) : 0;
             active()->paint(terminal, frame, side + 2, viewport().width(), count - height);
             if (reading && !editor && !hints && !searching && terminal.foreground())
                 active()->stageRead(ticket);
             if (editor) {
                 editor->paint(terminal, frame, side + 2, viewport().width(), height);
-                frame.append({0, h - 2, w, status, Style::Warning});
+                frame.append({side + 2, h - 2, w - side - 3, status, Style::Warning});
                 return;
             }
         }
@@ -609,14 +702,24 @@ void ConversationBrowser::paint(Terminal::Frame& frame, quint64 ticket)
         if (reading) {
             for (const auto& root : active()->visibleRoots()) mark({root.first}, side + 1, root.second);
         } else {
-            const int start = qMax(0, selected - count + 1);
+            const int start = sidebarStart(count);
             for (int i = start; i < rows.size() && i < start + count; ++i)
                 mark(rows[i].path, 0, 2 + i - start);
         }
     }
-    frame.append({0, h - 2, w, hints ? tr("Hints: type label or Esc") : status, Style::Warning});
-    frame.append({0, h - 1, w, reading ? tr(" i Write  j/k Move  f Hints  t Thread  Esc Back  ? Help  gg/G Edges  F7/F8 History")
-                                        : tr(" / Filter  f Hints  n Unread  ? Help  Enter Open  F2 Servers  F10 Quit"), Style::Title});
+    auto notice = status;
+    if (notice.isEmpty() && reading && active()) {
+        const auto names = active()->typing();
+        if (!names.isEmpty()) notice = tr("Typing %1").arg(names);
+        else if (thread && follow.known()) notice = follow.following() ? tr("Following   F Unfollow") : tr("F Follow");
+    }
+    if (hints) notice = tr("Hints: type label or Esc");
+    frame.append({1, h - 2, w - 2, notice, Style::Warning});
+    QString actions = !reading ? tr(" Enter Open   / Filter   ? Help")
+        : thread ? tr(" i Write   Backspace Back   ? Help") : tr(" i Write   t Thread   ? Help");
+    if (w >= 64) actions += tr("   a Activity   : Commands");
+    if (w >= 90) actions += reading ? tr("   q Quote   Esc Back") : tr("   n Unread   F2 Servers");
+    frame.append({0, h - 1, w, actions, Style::Title});
 }
 
 } // namespace Mattermost
