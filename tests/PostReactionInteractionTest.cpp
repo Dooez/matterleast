@@ -61,6 +61,13 @@ class PostReactionInteractionTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // Windows native QSettings needs an organization before MLOptions is created.
+        QCoreApplication::setOrganizationName(QStringLiteral("matterleast-tests"));
+        QCoreApplication::setApplicationName(QStringLiteral("post-reaction-interaction-test"));
+    }
+
     void threadAccentEditor()
     {
         ApplicationSettingsFeatures features;
@@ -102,11 +109,14 @@ private slots:
         QVERIFY(reply);
         account.setInlineThreads(channel->id, true);
         const auto restore = qScopeGuard([&] { account.setInlineThreads(channel->id, false); });
+        QVERIFY(account.inlineThreads(channel->id));
         ChatArea area(&account, *channel, QString(), false);
+        QVERIFY(area.inlineThreads());
         PostWidget widget(account, *reply, nullptr, &area);
         widget.resize(480, 100);
         auto* open = widget.findChild<QPushButton*>(QStringLiteral("inlineThreadButton"));
-        QVERIFY(open && open->isEnabled());
+        QVERIFY(open);
+        QVERIFY(open->isEnabled());
         QSignalSpy requested(&area, &ChatArea::threadToggleRequested);
         QTest::mouseClick(open, Qt::LeftButton);
         QCOMPARE(requested.size(), 1);
