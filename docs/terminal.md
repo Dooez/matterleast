@@ -7,6 +7,11 @@ using another screen. On Servers, Enter activates the selected workspace and
 opens Channels regardless of connection state. F3 opens Channels for the active workspace.
 Ctrl+L resynchronizes dimensions and repaints the screen.
 
+In the channel list, PgUp/PgDn or Ctrl+U/Ctrl+D move by one page with a
+single overlapping row. Use Home/End or gg/G for the first and last rows.
+Click the right-hand scroll track to jump without opening a channel.
+In split mode the track occupies the divider.
+
 Press F1 for grouped shortcuts. Use j/k, PgUp/PgDn or the wheel to scroll
 short windows. The channel list and conversation scroll independently under
 the pointer, without switching the open conversation.
@@ -131,6 +136,9 @@ write cannot prove that someone is watching an attached display.
   Server names default to HTTPS. HTTP requires a separate y confirmation.
 * F1 shows shortcuts. F2 or Escape returns to Servers. Up/Down selects a row.
   Enter activates the selection and opens Channels. The active view is marked with ●.
+* In Servers, press r to rename the selected account, view or profile. Type the
+  new title, then Enter to save or Esc to cancel. This changes only the display
+  name. Press d to suspend the selected connection without removing its token.
 * Use a to add, e to authenticate a disconnected account, c to retry a saved
   session, d to disconnect, l then y to log out. Closing the client preserves sessions.
 * Ctrl+Z suspends. Return with fg. F10 or Ctrl+C quits. Login secrets are
