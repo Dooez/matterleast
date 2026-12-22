@@ -138,7 +138,8 @@ ThreadAppearance& ThreadAppearance::instance()
 
 void ThreadAppearance::apply(const AppearancePalette::ThreadColors& colors)
 {
-    if (colors_.accents == colors.accents && colors_.opacity == colors.opacity) return;
+    if (colors_.randomHues == colors.randomHues && colors_.accents == colors.accents
+        && colors_.opacity == colors.opacity) return;
     colors_ = colors;
     emit changed();
 }

@@ -1,3 +1,4 @@
+#include <QSet>
 #include <QtTest>
 
 #include <QApplication>
@@ -127,6 +128,55 @@ private slots:
             QCOMPARE(AppearanceScheme::effectiveScheme(system, QStringLiteral("invalid"),
                      QStringLiteral("invalid"), systemDark), system);
         }
+    }
+
+    void threadModePreservesFixedColors()
+    {
+        auto scheme = AppearancePalette::builtinForScheme(QStringLiteral("light"));
+        const auto fixed = QColor("#123456");
+        scheme.threads.accents.fill(fixed);
+        const auto entry = scheme.toEntry(QStringLiteral("Scheme A"), false);
+        AppearanceCatalog catalog;
+        QVERIFY(catalog.setEntry(QStringLiteral("custom-test"), entry));
+        auto restored = AppearancePalette::fromEntry(catalog.entry(QStringLiteral("custom-test")));
+        QVERIFY(restored.threads.randomHues);
+        const auto id = QStringLiteral("starter-a");
+        const auto palette = scheme.widgetPalette();
+        QVERIFY(restored.threads.accentFor(id, palette) != fixed);
+        restored.threads.randomHues = false;
+        QCOMPARE(restored.threads.accentFor(id, palette), fixed);
+
+        auto legacy = entry;
+        auto chat = legacy.value("chat").toObject();
+        chat.remove("randomThreadColors");
+        legacy.insert("chat", chat);
+        QVERIFY(!AppearancePalette::fromEntry(legacy).threads.randomHues);
+    }
+
+    void threadHuesDisperseSimilarIds()
+    {
+        AppearancePalette::ThreadColors colors;
+        QPalette light, dark;
+        light.setColor(QPalette::Base, Qt::white);
+        dark.setColor(QPalette::Base, Qt::black);
+        QSet<int> hues;
+        int distinctNeighbors = 0;
+        int previous = -1;
+        for (int i = 0; i < 100; ++i) {
+            const auto id = QStringLiteral("starter-%1").arg(i);
+            const auto accent = colors.accentFor(id, light);
+            const auto night = colors.accentFor(id, dark);
+            QCOMPARE(accent, colors.accentFor(id, light));
+            QCOMPARE(accent.hue(), night.hue());
+            QVERIFY(accent.value() < night.value());
+            QVERIFY(accent.saturation() > night.saturation());
+            hues.insert(accent.hue());
+            const int distance = qAbs(previous - accent.hue());
+            if (i && qMin(distance, 360 - distance) >= 30) ++distinctNeighbors;
+            previous = accent.hue();
+        }
+        QVERIFY(hues.size() > 70);
+        QVERIFY(distinctNeighbors > 70);
     }
 
     void namedSchemesHaveReadableChatColors()

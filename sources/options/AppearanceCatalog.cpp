@@ -64,9 +64,11 @@ bool AppearanceCatalog::validEntry(const QJsonObject& entry)
         return true;
     };
     const auto chat = entry.value("chat").toObject();
+    const auto randomColors = chat.value("randomThreadColors");
+    if (!randomColors.isUndefined() && !randomColors.isBool()) return false;
     if (chat.contains("threadAccents")) {
         const auto accents = chat.value("threadAccents").toArray();
-        if (accents.size() != 12) return false;
+        if (accents.size() > 64) return false;
         for (const auto& accent : accents)
             if (!color.match(accent.toString()).hasMatch()) return false;
     }
@@ -162,7 +164,8 @@ bool AppearanceCatalog::setEntry(const QString& id, const QJsonObject& entry)
         chat.insert(role, entry.value("chat").toObject().value(role));
     chat.insert("patternOpacity", entry.value("chat").toObject().value("patternOpacity"));
     const auto source = entry.value("chat").toObject();
-    for (const auto& key : {QStringLiteral("threadAccents"), QStringLiteral("threadBackgroundOpacity")})
+    for (const auto& key : {QStringLiteral("threadAccents"), QStringLiteral("threadBackgroundOpacity"),
+                            QStringLiteral("randomThreadColors")})
         if (source.contains(key)) chat.insert(key, source.value(key));
     entries_.insert(id, QJsonObject{{"name", entry.value("name").toString().trimmed()},
         {"dark", entry.value("dark")}, {"colors", colors}, {"chat", chat}});

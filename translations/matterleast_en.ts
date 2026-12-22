@@ -2038,6 +2038,10 @@
         <translation>Thread %1</translation>
     </message>
     <message>
+        <source>Random thread colors</source>
+        <translation>Random thread colors</translation>
+    </message>
+    <message>
         <source>Thread accents</source>
         <translation>Thread accents</translation>
     </message>

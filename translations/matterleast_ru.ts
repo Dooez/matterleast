@@ -2147,6 +2147,10 @@
         <translation>Обсуждение %1</translation>
     </message>
     <message>
+        <source>Random thread colors</source>
+        <translation>Случайные цвета обсуждений</translation>
+    </message>
+    <message>
         <source>Thread accents</source>
         <translation>Цвета обсуждений</translation>
     </message>

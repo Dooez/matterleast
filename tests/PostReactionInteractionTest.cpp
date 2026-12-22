@@ -2,6 +2,7 @@
 #include "ui/ColorSchemeEditor.h"
 #include "options/ApplicationSettings.h"
 #include <QDialog>
+#include <QCheckBox>
 #include <QSpinBox>
 #include <QToolButton>
 #include <algorithm>
@@ -80,11 +81,16 @@ private slots:
             const auto close = qScopeGuard([dialog] { dialog->reject(); });
             auto* toggle = dialog->findChild<QToolButton*>("schemeThreadAccents");
             auto* opacity = dialog->findChild<QSpinBox*>("schemeThreadOpacity");
-            auto* last = dialog->findChild<QPushButton*>("schemeColor26");
-            QVERIFY(toggle && opacity && last);
+            auto* last = dialog->findChild<QPushButton*>("schemeThreadColor11");
+            auto* randomColors = dialog->findChild<QCheckBox*>("schemeRandomThreadColors");
+            QVERIFY(toggle && opacity && last && randomColors);
             QVERIFY(!opacity->isVisible() && !last->isVisible());
             toggle->click();
+            QVERIFY(randomColors->isChecked() && !last->isVisible());
+            randomColors->click();
             QVERIFY(opacity->isVisible() && last->isVisible());
+            randomColors->click();
+            QVERIFY(opacity->isVisible() && !last->isVisible());
             QCOMPARE(opacity->value(), 7);
             opacity->setValue(0);
             toggle->click();
@@ -162,6 +168,7 @@ private slots:
         auto colors = appearance.colors();
         const auto restoreColors = qScopeGuard([&appearance, colors] { appearance.apply(colors); });
         const QColor accent("#987654");
+        colors.randomHues = false;
         colors.accents.fill(accent);
         for (int opacity : {0, 1}) {
             colors.opacity = opacity;
@@ -183,6 +190,7 @@ private slots:
             QVERIFY(catalog.setEntry("custom-test", entry));
             const auto restored = AppearancePalette::fromEntry(
                 AppearanceCatalog::fromJson(catalog.toJson()).entry("custom-test"));
+            QVERIFY(!restored.threads.randomHues);
             QCOMPARE(restored.threads.opacity, colors.opacity);
             QVERIFY(restored.threads.accents == colors.accents);
         }
