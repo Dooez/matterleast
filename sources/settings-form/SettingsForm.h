@@ -15,6 +15,7 @@ class Form final : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList fields READ fields NOTIFY fieldsChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
+    Q_PROPERTY(QVariantMap pairedRows READ pairedRows NOTIFY pairedRowsChanged)
     Q_PROPERTY(QVariantList pages READ pages CONSTANT)
 public:
     using Read = std::function<QVariant(const QVariantMap&)>;
@@ -31,11 +32,14 @@ public:
     QVariantMap values() const { return values_; }
     Q_INVOKABLE int maximum(const QString& key) const;
     Q_INVOKABLE bool setValue(const QString& key, const QVariant& value);
+    QVariantMap pairedRows() const { return pairedRows_; }
+    Q_INVOKABLE void sortPairedRows();
     Q_INVOKABLE void reload();
     Q_INVOKABLE bool apply();
     Q_INVOKABLE bool discard();
 
 signals:
+    void pairedRowsChanged();
     void fieldsChanged();
     void valuesChanged();
 
@@ -49,6 +53,7 @@ private:
     Read read_;
     Commit commit_;
     bool immediate_;
+    QVariantMap pairedRows_;
     QVariantMap values_;
     QVariantMap initial_;
 };

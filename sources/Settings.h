@@ -159,8 +159,27 @@ static constexpr const char* UNREAD_MODE_IGNORE_WHILE_FILTERING =
     "sidebar/unreadMode/ignoreWhileFiltering";
 static constexpr bool UNREAD_MODE_IGNORE_WHILE_FILTERING_DEFAULT = true;
 
-static constexpr const char* SHOW_UNREAD_TOPICS_FIRST = "sidebar/showUnreadTopicsFirst";
-static constexpr bool SHOW_UNREAD_TOPICS_FIRST_DEFAULT = true;
+struct ActivitySetting {
+    const char* enabled;
+    const char* priority;
+    bool enabledDefault;
+    int priorityDefault;
+};
+
+inline constexpr ActivitySetting ActivitySettings[] = {
+    {"sidebar/activity/unreadDirectEnabled", "sidebar/activity/unreadDirectPriority", true, 4},
+    {"sidebar/activity/unreadGroupEnabled", "sidebar/activity/unreadGroupPriority", true, 4},
+    {"sidebar/activity/unreadThreadsEnabled", "sidebar/activity/unreadThreadsPriority", true, 4},
+    {"sidebar/activity/channelMentionsEnabled", "sidebar/activity/channelMentionsPriority", true, 4},
+    {"sidebar/activity/manualEnabled", "sidebar/activity/manualPriority", true, 4},
+    {"sidebar/activity/mutedChannelMentionsEnabled", "sidebar/activity/mutedChannelMentionsPriority", true, 3},
+    {"sidebar/activity/channelsEnabled", "sidebar/activity/channelsPriority", true, 2},
+    {"sidebar/activity/directEnabled", "sidebar/activity/directPriority", false, 1},
+    {"sidebar/activity/groupEnabled", "sidebar/activity/groupPriority", false, 1},
+    {"sidebar/activity/threadsEnabled", "sidebar/activity/threadsPriority", false, 1},
+    {"sidebar/activity/mentionsEnabled", "sidebar/activity/mentionsPriority", false, 1},
+    {"sidebar/activity/urgentEnabled", "sidebar/activity/urgentPriority", false, 1},
+};
 
 // Unread tab source filters. Keep Following's historical queue visible by
 // default, add unread channels, and exclude muted channels unless requested.

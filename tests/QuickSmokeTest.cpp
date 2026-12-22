@@ -2947,6 +2947,22 @@ ListModel {
                 return;
             }
             auto* settingsContent = settingsPopup->property("contentItem").value<QQuickItem*>();
+            settingsPopup->setProperty("currentPage", QStringLiteral("sidebar"));
+            const auto& setting = ActivitySettings[0];
+            if (!waitFor([&] {
+                    auto* spin = findVisual(settingsContent, QString::fromLatin1(setting.priority));
+                    auto* check = findVisual(settingsContent, QString::fromLatin1(setting.enabled));
+                    return spin && check && spin->isVisible() && check->isVisible()
+                        && spin->width() > 0 && check->isEnabled()
+                        && spin->isEnabled()
+                        && spin->mapToItem(settingsContent, QPointF(spin->width(), 0)).x()
+                            <= check->mapToItem(settingsContent, QPointF()).x();
+                })) {
+                qWarning("Activity priority controls are missing or overlap");
+                app.exit(1);
+                return;
+            }
+            settingsPopup->setProperty("currentPage", QString());
             QQuickItem* appearanceSection = nullptr;
             if (!waitFor([&] {
                     appearanceSection = findVisual(settingsContent, QStringLiteral("settingsSection_appearance"));

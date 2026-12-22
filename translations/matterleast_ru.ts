@@ -9,9 +9,64 @@
         <translation>Активность</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
-        <source>Show unread topics first</source>
-        <translation>Сначала показывать непрочитанные темы</translation>
+        <source>Unread direct messages</source>
+        <translation>Непрочитанные личные сообщения</translation>
+    </message>
+    <message>
+        <source>Unread group messages</source>
+        <translation>Непрочитанные групповые сообщения</translation>
+    </message>
+    <message>
+        <source>Unread threads</source>
+        <translation>Непрочитанные обсуждения</translation>
+    </message>
+    <message>
+        <source>Unread channel mentions</source>
+        <translation>Непрочитанные упоминания в каналах</translation>
+    </message>
+    <message>
+        <source>Manually marked unread</source>
+        <translation>Отмеченные вручную как непрочитанные</translation>
+    </message>
+    <message>
+        <source>Unread muted channel mentions</source>
+        <translation>Непрочитанные упоминания в каналах без уведомлений</translation>
+    </message>
+    <message>
+        <source>Unread channels</source>
+        <translation>Непрочитанные каналы</translation>
+    </message>
+    <message>
+        <source>Direct messages</source>
+        <translation>Личные сообщения</translation>
+    </message>
+    <message>
+        <source>Group messages</source>
+        <translation>Групповые сообщения</translation>
+    </message>
+    <message>
+        <source>Followed threads</source>
+        <translation>Отслеживаемые обсуждения</translation>
+    </message>
+    <message>
+        <source>Mentions</source>
+        <translation>Упоминания</translation>
+    </message>
+    <message>
+        <source>Urgent mentions</source>
+        <translation>Срочные упоминания</translation>
+    </message>
+    <message>
+        <source>Priority</source>
+        <translation>Приоритет</translation>
+    </message>
+    <message>
+        <source>Show first</source>
+        <translation>Сначала</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Категория</translation>
     </message>
     <message>
         <source>Compact mode</source>

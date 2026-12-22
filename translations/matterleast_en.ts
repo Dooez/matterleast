@@ -9,9 +9,64 @@
         <translation>Activity</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
-        <source>Show unread topics first</source>
-        <translation>Show unread topics first</translation>
+        <source>Unread direct messages</source>
+        <translation>Unread direct messages</translation>
+    </message>
+    <message>
+        <source>Unread group messages</source>
+        <translation>Unread group messages</translation>
+    </message>
+    <message>
+        <source>Unread threads</source>
+        <translation>Unread threads</translation>
+    </message>
+    <message>
+        <source>Unread channel mentions</source>
+        <translation>Unread channel mentions</translation>
+    </message>
+    <message>
+        <source>Manually marked unread</source>
+        <translation>Manually marked unread</translation>
+    </message>
+    <message>
+        <source>Unread muted channel mentions</source>
+        <translation>Unread muted channel mentions</translation>
+    </message>
+    <message>
+        <source>Unread channels</source>
+        <translation>Unread channels</translation>
+    </message>
+    <message>
+        <source>Direct messages</source>
+        <translation>Direct messages</translation>
+    </message>
+    <message>
+        <source>Group messages</source>
+        <translation>Group messages</translation>
+    </message>
+    <message>
+        <source>Followed threads</source>
+        <translation>Followed threads</translation>
+    </message>
+    <message>
+        <source>Mentions</source>
+        <translation>Mentions</translation>
+    </message>
+    <message>
+        <source>Urgent mentions</source>
+        <translation>Urgent mentions</translation>
+    </message>
+    <message>
+        <source>Priority</source>
+        <translation>Priority</translation>
+    </message>
+    <message>
+        <source>Show first</source>
+        <translation>Show first</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Category</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="75"/>

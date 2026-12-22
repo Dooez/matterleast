@@ -13,6 +13,7 @@
 #include <QtMath>
 #include <QComboBox>
 #include <QGridLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QVBoxLayout>
 #include <QEvent>
@@ -146,7 +147,8 @@ static QWidget* renderFields(Form& form, const QVariantList& fields, QWidget* pa
         const auto title = descriptor.value("title").toString();
         const auto type = descriptor.value("type").toString();
         const auto section = descriptor.value("group").toString();
-        const bool localColumns = !nonFontGroups.contains(section);
+        const bool localColumns = !nonFontGroups.contains(section)
+            || descriptor.value("presentation") == QLatin1String("pairedCheck");
         if (!rows || section != group) {
             group = section;
             // A section with a single option needs no enclosing frame.
@@ -166,6 +168,61 @@ static QWidget* renderFields(Form& form, const QVariantList& fields, QWidget* pa
         QCheckBox* choiceCheck = nullptr;
         QWidget* focusTarget = nullptr;
         const auto presentation = descriptor.value("presentation").toString();
+        if (presentation == QLatin1String("pairedCheck")) {
+            const auto checkKey = descriptor.value("checkKey").toString();
+            if (index == 0) {
+                rows->setColumnStretch(1, 0);
+                rows->setColumnStretch(2, 1);
+                const auto headings = descriptor.value("headings").toStringList();
+                for (int column = 0; column < 3; ++column)
+                    rows->addWidget(plainLabel(headings.value(column), panel), index, column);
+                ++index;
+            }
+            auto* spin = new QSpinBox(panel);
+            spin->setObjectName(key);
+            spin->setAccessibleName(title);
+            spin->setRange(descriptor.value("minimum").toInt(), form.maximum(key));
+            auto* check = new QCheckBox(panel);
+            check->setObjectName(checkKey);
+            check->setAccessibleName(title);
+            auto* label = plainLabel(title, panel);
+            label->setWordWrap(true);
+            label->setBuddy(check);
+            auto* separator = new QFrame(panel);
+            separator->setFrameShape(QFrame::HLine);
+            separator->setFrameShadow(QFrame::Sunken);
+            const auto place = [&form, rows, key, spin, check, label, separator] {
+                const auto layout = form.pairedRows().value(key).toMap();
+                const int line = 2 + 2 * layout.value("position").toInt();
+                for (QWidget* widget : QList<QWidget*> {spin, check, label, separator})
+                    rows->removeWidget(widget);
+                rows->addWidget(separator, line - 1, 0, 1, 3);
+                separator->setVisible(layout.value("separator").toBool());
+                rows->addWidget(spin, line, 0);
+                rows->addWidget(check, line, 1, Qt::AlignCenter);
+                rows->addWidget(label, line, 2);
+            };
+            QObject::connect(&form, &Form::pairedRowsChanged, spin, place);
+            place();
+            QObject::connect(spin, &QSpinBox::editingFinished, &form, &Form::sortPairedRows,
+                             Qt::QueuedConnection);
+            const auto sync = [&form, spin, check, key, checkKey] {
+                const QSignalBlocker blockSpin(spin), blockCheck(check);
+                spin->setEnabled(form.enabled(key));
+                spin->setValue(form.values().value(key).toInt());
+                check->setChecked(form.values().value(checkKey).toBool());
+            };
+            QObject::connect(&form, &Form::valuesChanged, spin, sync);
+            QObject::connect(spin, qOverload<int>(&QSpinBox::valueChanged), spin, [&form, key, sync](int value) {
+                if (!form.setValue(key, value)) sync();
+            });
+            QObject::connect(check, &QCheckBox::toggled, spin, [&form, checkKey, sync](bool value) {
+                if (!form.setValue(checkKey, value)) sync();
+                else form.sortPairedRows();
+            });
+            sync();
+            continue;
+        }
         if (type == QLatin1String("choice") && presentation == QLatin1String("dependentChecks")) {
             // Three ordered choice values (0/1/2): neither, first only,
             // both. A section of these fields shares two checkbox columns.

@@ -112,15 +112,22 @@ The loopback account test covers process-style restart, rejection of a foreign i
 
 ## Activity ordering
 
-The shared ApplicationSettings schema exposes [both ordering modes](../unread-mode.md)
-to Widgets and Quick. SidebarQueueSources observes the preference through the
-existing refresh callback. Its projection carries the ordering choice into
-reconciliation because the read divider only makes sense with grouped rows.
-The count-only path skips ordering. Account-qualified identity, source filters,
-Attention eligibility, read ownership and incremental selection survive mode changes.
+Widgets and Quick share the [Activity table](../unread-mode.md) through
+ApplicationSettings. The form computes category positions on checkbox changes
+and completed numeric edits. Quick moves existing rows within the grid to
+preserve editor focus. A single separator marks the first unchecked row
+when both groups exist. SidebarQueueSources reads all ranks and checkboxes
+once per row projection and skips sorting for counts. Any checked match
+places the row first. All matching ranks count, even for unchecked rows.
+Explicit unread categories distinguish individual mention posts in muted
+channels from unread threads and channel rows. The Attention tab remains
+independent of these settings. Reconciliation inserts one disabled
+divider at the transition to unprioritized rows. Changes reuse the existing
+refresh callback and preserve account-qualified selection and read ownership.
+ChannelActivityTracker keeps server urgent counts separate from live root
+and reply mentions. No additional history requests are needed.
 
-Qt 6 desktop and headless models built locally. FollowingPresentationTest,
-ThreadTabsIntegrationTest and MLOptionsTest passed offscreen, including live
-reordering, muted filtering, account collisions and both settings schemas.
-All 14 headless tests passed. Quick rendering and Android device behavior
-remain unverified.
+Qt 6 desktop checks cover sorting, live changes, muted membership, selection
+and table layout. All 14 headless model tests passed. An isolated offscreen
+Quick check covered narrow rows with long Russian labels. Android device
+appearance and interaction remain unverified.

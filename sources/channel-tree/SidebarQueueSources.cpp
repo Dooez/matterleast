@@ -52,8 +52,13 @@ SidebarQueueSources::SidebarQueueSources(QObject* parent, SidebarTreeModel& mode
     : QObject(parent), sources_(this), model_(model), changed_(std::move(changed))
 {
     sources_.bindUserData(model_);
-    connect(MLOptions::instance()->optionObject<bool>(SHOW_UNREAD_TOPICS_FIRST, SHOW_UNREAD_TOPICS_FIRST_DEFAULT),
-            &MLOptionObject::changed, this, [this] { changed_(); });
+    auto* options = MLOptions::instance();
+    for (const auto& setting : ActivitySettings) {
+        connect(options->optionObject<bool>(setting.enabled, setting.enabledDefault),
+                &MLOptionObject::changed, this, [this] { changed_(); });
+        connect(options->optionObject<int>(setting.priority, setting.priorityDefault),
+                &MLOptionObject::changed, this, [this] { changed_(); });
+    }
     const auto refresh = [this](const QString&) { changed_(); };
     connect(&sources_, &SidebarChannelSources::accountRemoved, this, refresh);
     connect(&sources_, &SidebarChannelSources::sessionChanged, this, refresh);
@@ -231,11 +236,43 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
         UnreadSortKey sort;
     };
 
-    const bool unreadFirst = includeRows && MLOptions::instance()->value<bool>(
-        SHOW_UNREAD_TOPICS_FIRST, SHOW_UNREAD_TOPICS_FIRST_DEFAULT);
+    ActivityOrder order {};
+    static_assert(std::size(ActivitySettings) == order.size());
+    if (includeRows) {
+        auto* options = MLOptions::instance();
+        for (size_t i = 0; i < order.size(); ++i) {
+            const auto& setting = ActivitySettings[i];
+            order[i] = {
+                qBound(1, options->value<int>(setting.priority, setting.priorityDefault), 99),
+                options->value<bool>(setting.enabled, setting.enabledDefault)
+            };
+        }
+    }
+    const auto sortKey = [&](Account& owner, const Candidate& candidate, bool following) {
+        const auto& entry = candidate.entry;
+        const auto* channel = entry.isThread() ? nullptr : owner.storage()->getChannelById(entry.channelId);
+        const bool unread = entry.requiresAttention();
+        const bool mentioned = entry.mentioned || entry.unreadMentions > 0;
+        const bool direct = channel && channel->type == BackendChannel::directChannel;
+        const bool group = channel && channel->type == BackendChannel::groupChannel;
+        const bool thread = entry.isThread() && !entry.synthetic;
+        const bool unreadFollowing = following && unread;
+        const bool postMention = unreadFollowing && entry.synthetic;
+        // Public/private conversation rows enter Following only through
+        // Mark as unread, including while the server acknowledgement is pending.
+        const bool manual = (unreadFollowing && channel && !direct && !group)
+            || owner.following().manuallyUnread(entry.channelId, entry.threadId);
+        const ActivityMatches matches {
+            unreadFollowing && direct, unreadFollowing && group, unreadFollowing && thread,
+            postMention && !entry.muted, manual, postMention && entry.muted, !following && unread,
+            direct, group, thread, mentioned,
+            (mentioned && entry.urgent) || (channel && owner.conversations().hasUrgentMention(entry.channelId))
+        };
+        return unreadSortKey(order, matches, entry.lastReplyAt, candidate.key,
+                             unreadFollowing && entry.isThread() ? entry.attentionSince : 0);
+    };
     QVector<Candidate> candidates;
     Projection result;
-    result.unreadFirst = unreadFirst;
     QSet<QString> projectedKeys;
     const auto accounts = this->accounts();
     for (auto accountIt = accounts.cbegin(); accountIt != accounts.cend(); ++accountIt) {
@@ -291,9 +328,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
                 const auto* channel = account->storage()->getChannelById(entry.channelId);
                 candidate.entry.lastReplyAt = sidebar.channelLastMessageTime(*channel);
             }
-            candidate.sort = unreadSortKey(unreadFirst,
-                attention ? UnreadSortGroup::Attention : unreadSortGroup(true, unread),
-                candidate.entry.lastReplyAt, key, entry.isThread() && unread ? entry.attentionSince : 0);
+            candidate.sort = sortKey(*account, candidate, true);
             candidates.push_back(std::move(candidate));
         }
 
@@ -341,7 +376,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
                 candidate.entry.muted = muted;
                 candidate.entry.lastReplyAt = sidebar.channelLastMessageTime(*channel);
                 candidate.key = key;
-                candidate.sort = unreadSortKey(unreadFirst, unreadSortGroup(false, true), candidate.entry.lastReplyAt, key);
+                candidate.sort = sortKey(*account, candidate, false);
                 candidates.push_back(std::move(candidate));
             }
         }
@@ -371,7 +406,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
                 candidate.entry.resumeState = FollowingModel::ResumeState::AtEnd;
                 candidate.entry.lastReplyAt = sidebar.channelLastMessageTime(*channel);
                 candidate.key = key;
-                candidate.sort = unreadSortKey(unreadFirst, UnreadSortGroup::ReadFollowing, candidate.entry.lastReplyAt, key);
+                candidate.sort = sortKey(*account, candidate, true);
                 candidates.push_back(std::move(candidate));
             }
         }
@@ -416,7 +451,7 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
             if (channel && !candidate.entry.isThread())
                 candidate.entry.lastReplyAt = retainedAccount->conversations().channelLastMessageTime(*channel);
             candidate.key = key;
-            candidate.sort = unreadSortKey(unreadFirst, unreadSortGroup(true, false), candidate.entry.lastReplyAt, key);
+            candidate.sort = sortKey(*retainedAccount, candidate, true);
             candidates.push_back(std::move(candidate));
         }
     }
@@ -433,7 +468,8 @@ SidebarQueueSources::Projection SidebarQueueSources::projectUnread(
             && !owner->storage()->getChannelById(candidate.entry.channelId)))
             continue;
         const bool unread = candidate.entry.requiresAttention();
-        result.rows.push_back({std::move(candidate.accountId), std::move(candidate.entry), unread});
+        result.rows.push_back({std::move(candidate.accountId), std::move(candidate.entry), unread,
+                               candidate.sort.showFirst});
     }
     return result;
 }
@@ -517,30 +553,24 @@ void SidebarQueueSources::markAllRead(const UnreadViewFilters& filters,
 void SidebarQueueSources::reconcile(const Projection& projection)
 {
     QSet<QString> desired;
+    const Row* previous = nullptr;
+    const Row* boundary = nullptr;
     for (const auto& row : projection.rows) {
         auto* owner = account(row.accountId);
-        if (owner && (row.entry.isThread() || owner->storage()->getChannelById(row.entry.channelId)))
-            desired.insert(row.key());
+        if (!owner || (!row.entry.isThread() && !owner->storage()->getChannelById(row.entry.channelId)))
+            continue;
+        desired.insert(row.key());
+        if (previous && !projection.attentionMode && previous->prioritized && !row.prioritized)
+            boundary = &row;
+        previous = &row;
     }
 
     const QString dividerKey = QStringLiteral("queue:read-divider");
-    bool hasUnread = false;
-    bool hasRead = false;
-    for (const auto& row : projection.rows) {
-        if (!desired.contains(row.key()))
-            continue;
-        if (row.attention)
-            hasUnread = true;
-        else
-            hasRead = true;
-    }
-    const bool divide = projection.unreadFirst && !projection.attentionMode && hasUnread && hasRead;
-    if (divide)
+    if (boundary)
         desired.insert(dividerKey);
 
     SidebarQueueRows rows(model_, desired);
     int position = 0;
-    bool dividerPlaced = false;
     for (const auto& row : projection.rows) {
         auto* owner = account(row.accountId);
         if (!owner || !desired.contains(row.key()))
@@ -552,12 +582,11 @@ void SidebarQueueSources::reconcile(const Projection& projection)
         if (channel)
             sources_.observeChannel(row.accountId, *channel);
 
-        if (divide && !row.attention && !dividerPlaced) {
+        if (&row == boundary) {
             rows.place(dividerKey, position++, [](SidebarTreeNode& item) {
                 item.setData(SidebarItem::QueueDividerRole, true);
                 item.setFlags(Qt::NoItemFlags);
             });
-            dividerPlaced = true;
         }
 
         rows.place(row.key(), position++, [&](SidebarTreeNode& item) {

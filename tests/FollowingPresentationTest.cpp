@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include "Settings.h"
 
 #include "backend/ChannelUnreadPostSelection.h"
 #include "channel-tree/AttentionActivationPolicy.h"
@@ -235,97 +236,56 @@ private slots:
         QVERIFY(!includeFollowingInUnread(true, true, filters));
     }
 
-    void unreadViewSortsFollowingBeforeChannelsAndReadThreadsLast()
+    void activityPriorityAndChronology()
     {
-        // The newest unread channel must not jump over an unread Following
-        // thread. Muted and ordinary channels must interleave by timestamp.
-        QVector<UnreadSortKey> keys {
-            {unreadSortGroup(true, false), 9000, QStringLiteral("read-following")},
-            {unreadSortGroup(false, true), 6000, QStringLiteral("channel-new")},
-            {unreadSortGroup(false, true), 8000, QStringLiteral("muted-new")},
-            {unreadSortGroup(true, true), 2000, QStringLiteral("following-old")},
-            {unreadSortGroup(false, true), 4000, QStringLiteral("muted-old")},
-            {unreadSortGroup(true, true), 3000, QStringLiteral("following-new")},
-            {unreadSortGroup(true, false), 10000, QStringLiteral("read-following-new")}
-        };
-        std::sort(keys.begin(), keys.end(), unreadSortBefore);
-
-        QStringList ordered;
-        for (const UnreadSortKey& key : keys) {
-            ordered << key.identity;
+        ActivityOrder order {};
+        ActivityMatches matches {};
+        for (size_t i = 0; i < order.size(); ++i) {
+            order.fill({});
+            matches.fill(false);
+            order[i] = {17, false};
+            QCOMPARE(unreadSortKey(order, matches, 10, "a").priority, 1);
+            matches[i] = true;
+            const auto unchecked = unreadSortKey(order, matches, 10, "a");
+            QCOMPARE(unchecked.priority, 17);
+            QVERIFY(!unchecked.showFirst);
+            order[i].showFirst = true;
+            QVERIFY(unreadSortKey(order, matches, 10, "a").showFirst);
         }
-        QCOMPARE(ordered, (QStringList {
-            QStringLiteral("following-new"),
-            QStringLiteral("following-old"),
-            QStringLiteral("muted-new"),
-            QStringLiteral("channel-new"),
-            QStringLiteral("muted-old"),
-            QStringLiteral("read-following-new"),
-            QStringLiteral("read-following")
-        }));
-    }
 
-    void chronologicalActivityIgnoresPriorityAndAttentionTime()
-    {
-        using Group = UnreadSortGroup;
-        const auto older = unreadSortKey(false, Group::Attention, 100, "a", 500);
-        const auto newer = unreadSortKey(false, Group::ReadFollowing, 200, "b");
-        const auto muted = unreadSortKey(false, Group::UnreadChannel, 200, "c");
-        const auto unknown = unreadSortKey(false, Group::UnreadFollowing, 0, "d", 600);
-        QVERIFY(unreadSortBefore(newer, muted));
-        QVERIFY(unreadSortBefore(muted, older));
-        QVERIFY(unreadSortBefore(older, unknown));
-        const auto afterRead = unreadSortKey(false, Group::ReadFollowing, 100, "a");
-        QVERIFY(!unreadSortBefore(afterRead, older));
-        QVERIFY(!unreadSortBefore(older, afterRead));
-        QVERIFY(unreadSortBefore(muted, afterRead));
-        QCOMPARE(unreadSortKey(true, Group::Attention, 100, "a", 500).activityAt, 500u);
-    }
-
-    void unreadViewSortTiesAreStableAndSourceDriven()
-    {
-        const auto followedUnread = unreadSortGroup(true, true);
-        const auto channelUnread = unreadSortGroup(false, true);
-        const auto followedRead = unreadSortGroup(true, false);
-        QCOMPARE(static_cast<int>(followedUnread),
-                 static_cast<int>(UnreadSortGroup::UnreadFollowing));
-        QCOMPARE(static_cast<int>(channelUnread),
-                 static_cast<int>(UnreadSortGroup::UnreadChannel));
-        QCOMPARE(static_cast<int>(followedRead),
-                 static_cast<int>(UnreadSortGroup::ReadFollowing));
-
-        const UnreadSortKey a {channelUnread, 4000, QStringLiteral("c:a")};
-        const UnreadSortKey b {channelUnread, 4000, QStringLiteral("c:b")};
-        QVERIFY(unreadSortBefore(a, b));
-        QVERIFY(!unreadSortBefore(b, a));
-        QVERIFY(!unreadSortBefore(a, a));
-
-        // The group is authoritative even if a read followed thread has a
-        // more recent timestamp than every currently unread channel.
-        QVERIFY(unreadSortBefore(
-            {channelUnread, 1, QStringLiteral("channel")},
-            {followedRead, 999999, QStringLiteral("thread")}));
-        QVERIFY(unreadSortBefore(
-            {followedUnread, 1, QStringLiteral("thread")},
-            {channelUnread, 999999, QStringLiteral("muted")}));
-    }
-
-    void unreadViewUnknownActivitySortsLastWithinItsGroup()
-    {
-        // No local activity timestamp must not be treated as "just now":
-        // an unknown-timestamp channel belongs below every dated channel
-        // but still ahead of all already-read Following entries.
-        const UnreadSortKey channelKnown {
-            UnreadSortGroup::UnreadChannel, 42, QStringLiteral("channel")
+        for (size_t i = 0; i < order.size(); ++i)
+            order[i] = {ActivitySettings[i].priorityDefault, ActivitySettings[i].enabledDefault};
+        const auto category = [&](size_t index, uint64_t time) {
+            ActivityMatches row {};
+            row[index] = true;
+            return unreadSortKey(order, row, time, "a");
         };
-        const UnreadSortKey mutedUnknown {
-            UnreadSortGroup::UnreadChannel, 0, QStringLiteral("muted")
-        };
-        const UnreadSortKey readFollowing {
-            UnreadSortGroup::ReadFollowing, 100000, QStringLiteral("read")
-        };
-        QVERIFY(unreadSortBefore(channelKnown, mutedUnknown));
-        QVERIFY(unreadSortBefore(mutedUnknown, readFollowing));
+        for (size_t i = 0; i < order.size(); ++i) {
+            const auto key = category(i, 10);
+            QCOMPARE(key.priority, i < 5 ? 4 : i == 5 ? 3 : i == 6 ? 2 : 1);
+            QCOMPARE(key.showFirst, i < 7);
+        }
+        const auto thread = unreadSortKey(order, {false, false, true}, 50, "a", 42);
+        const auto mutedMention = category(5, 100);
+        const auto channel = category(6, 200);
+        const auto read = category(7, 300);
+        QCOMPARE(thread.activityAt, 42u);
+        QVERIFY(unreadSortBefore(thread, mutedMention));
+        QVERIFY(unreadSortBefore(mutedMention, channel));
+        QVERIFY(unreadSortBefore(channel, read));
+        QVERIFY(unreadSortBefore(channel, {99, 400, "e"}));
+        QVERIFY(unreadSortBefore(thread, {4, 42, "b", true}));
+        QVERIFY(unreadSortBefore(thread, {4, 0, "b", true}));
+        QVERIFY(unreadSortBefore({4, 43, "z", true}, thread));
+        order[7] = {90, false};
+        matches.fill(false);
+        matches[0] = matches[7] = true;
+        const auto direct = unreadSortKey(order, matches, 10, "a");
+        QVERIFY(direct.showFirst);
+        QCOMPARE(direct.priority, 90);
+        const auto chronological = unreadSortKey({}, {true, true}, 50, "a", 42);
+        QCOMPARE(chronological.priority, 1);
+        QCOMPARE(chronological.activityAt, 50u);
     }
 
     void mutedAttentionKeepsExplicitlyFollowedThreads()

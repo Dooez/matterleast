@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 #include <QString>
@@ -37,43 +38,43 @@ inline bool includeChannelInUnread(bool isPublicOrPrivate, bool tracked,
     return filters.channels && isPublicOrPrivate;
 }
 
-// Display priority is determined by the source, not by whether a channel is
-// muted: unread Following entries always precede all other unread channels.
-// Muted and ordinary unread channels share the same chronological group.
-enum class UnreadSortGroup {
-    Attention,
-    UnreadFollowing,
-    UnreadChannel,
-    ReadFollowing,
+// Same order as ActivitySettings. Group membership and rank are independent.
+struct ActivityRule {
+    int priority = 1;
+    bool showFirst = false;
 };
-
-inline UnreadSortGroup unreadSortGroup(bool fromFollowing, bool unread)
-{
-    if (!fromFollowing) return UnreadSortGroup::UnreadChannel;
-    return unread ? UnreadSortGroup::UnreadFollowing
-                  : UnreadSortGroup::ReadFollowing;
-}
+using ActivityOrder = std::array<ActivityRule, 12>;
+using ActivityMatches = std::array<bool, std::tuple_size<ActivityOrder>::value>;
 
 struct UnreadSortKey {
-    UnreadSortGroup group = UnreadSortGroup::UnreadChannel;
+    int priority = 0;
     std::uint64_t activityAt = 0;
     QString identity;
+    bool showFirst = false;
 };
 
-inline UnreadSortKey unreadSortKey(bool unreadFirst, UnreadSortGroup group,
+inline UnreadSortKey unreadSortKey(const ActivityOrder& order, const ActivityMatches& matches,
                                    std::uint64_t activityAt, const QString& identity,
                                    std::uint64_t attentionSince = 0)
 {
-    if (!unreadFirst)
-        return {UnreadSortGroup::UnreadChannel, activityAt, identity};
-    return {group, attentionSince ? attentionSince : activityAt, identity};
+    UnreadSortKey key {1, activityAt, identity};
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (!matches[i])
+            continue;
+        key.priority = qMax(key.priority, order[i].priority);
+        key.showFirst |= order[i].showFirst;
+    }
+    if (key.showFirst && attentionSince)
+        key.activityAt = attentionSince;
+    return key;
 }
 
 inline bool unreadSortBefore(const UnreadSortKey& lhs, const UnreadSortKey& rhs)
 {
-    if (lhs.group != rhs.group) {
-        return lhs.group < rhs.group;
-    }
+    if (lhs.showFirst != rhs.showFirst)
+        return lhs.showFirst;
+    if (lhs.priority != rhs.priority)
+        return lhs.priority > rhs.priority;
     if (lhs.activityAt != rhs.activityAt) {
         return lhs.activityAt > rhs.activityAt;
     }

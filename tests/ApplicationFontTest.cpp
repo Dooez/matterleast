@@ -43,6 +43,61 @@ class ApplicationFontTest final : public QObject
     QFont systemFont;
 
 private slots:
+    void activityTable()
+    {
+        ApplicationSettingsFeatures features;
+        features.desktop = true;
+        std::unique_ptr<SettingsForm::Form> form(createApplicationSettings(nullptr, features));
+        std::unique_ptr<QWidget> page(SettingsForm::renderWidgets(*form, QStringLiteral("sidebar")));
+        page->resize(460, 800);
+        page->show();
+        QCoreApplication::processEvents();
+        QVector<QSpinBox*> spins;
+        QVector<QCheckBox*> checks;
+        for (const auto& setting : ActivitySettings) {
+            auto* spin = page->findChild<QSpinBox*>(setting.priority);
+            auto* check = page->findChild<QCheckBox*>(setting.enabled);
+            QVERIFY(spin && check && spin->isVisible() && check->isVisible());
+            QVERIFY(spin->geometry().right() < check->x());
+            QVERIFY(spin->geometry().contains(spin->x(), check->geometry().center().y()));
+            spins.append(spin);
+            checks.append(check);
+            check->setChecked(false);
+            QVERIFY(spin->isEnabled());
+            spin->setValue(2);
+        }
+        const auto separators = [&] {
+            int count = 0;
+            for (auto* line : spins.first()->parentWidget()->findChildren<QFrame*>())
+                if (line->frameShape() == QFrame::HLine && line->isVisible())
+                    ++count;
+            return count;
+        };
+        form->sortPairedRows();
+        QCOMPARE(separators(), 0);
+        checks.last()->click();
+        QTRY_VERIFY(spins.last()->y() < spins.first()->y());
+        QCOMPARE(separators(), 1);
+        auto* editor = spins.at(2);
+        editor->setFocus();
+        QTRY_VERIFY(editor->hasFocus());
+        QTest::keyClick(editor, Qt::Key_Up);
+        QTest::keyClick(editor, Qt::Key_Up);
+        QCoreApplication::processEvents();
+        QVERIFY(editor->y() > spins.at(1)->y());
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(editor->y() < spins.first()->y());
+        QVERIFY(editor->hasFocus());
+        QVERIFY(spins.last()->y() < editor->y());
+        editor->setValue(2);
+        checks.first()->setFocus();
+        QTRY_VERIFY(editor->y() > spins.at(1)->y());
+        for (auto* check : checks)
+            check->setChecked(true);
+        QCOMPARE(separators(), 0);
+        QTRY_VERIFY(spins.first()->y() < spins.last()->y());
+    }
+
     void serverThemeUsesOnlyGlobalBackground()
     {
         QJsonObject preference{{"category", "theme"}, {"name", ""},
