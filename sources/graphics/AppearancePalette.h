@@ -27,13 +27,13 @@ struct AppearancePalette {
 
         QColor composerBackground(const QString& root, const QPalette& palette) const
         {
-            const auto accent = accentFor(root, palette);
+            const auto threadAccent = accentFor(root, palette);
             const auto base = palette.color(QPalette::Window);
             const auto blend = [](int background, int foreground) {
                 return (background * 237 + foreground * 18 + 127) / 255;
             };
-            return QColor(blend(base.red(), accent.red()), blend(base.green(), accent.green()),
-                          blend(base.blue(), accent.blue()));
+            return QColor(blend(base.red(), threadAccent.red()), blend(base.green(), threadAccent.green()),
+                          blend(base.blue(), threadAccent.blue()));
         }
 
         QColor color(int index, const QColor& base) const
