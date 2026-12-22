@@ -63,7 +63,7 @@ class PostReactionInteractionTest : public QObject
 private slots:
     void initTestCase()
     {
-        // Windows native QSettings needs an organization before MLOptions is created.
+        // Set the Windows settings scope before MLOptions is created.
         QCoreApplication::setOrganizationName(QStringLiteral("matterleast-tests"));
         QCoreApplication::setApplicationName(QStringLiteral("post-reaction-interaction-test"));
     }
