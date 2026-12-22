@@ -474,3 +474,11 @@ B3 thread reading uses independent lower-edge evidence for the root. The shared 
 The A6 source and A7 submission paths accept optional inline replies.
 The opt-in menu and rendering remain in Widgets. Quick and terminal
 continue requesting collapsed channel sources. See the A6 and A7 notes.
+
+The A6 cache now retains independent inline and collapsed newest windows.
+The desktop cache and live-sync suites passed with the shared storage changes.
+
+A6 and A7 keep history mode and identity indexing in the shared source stack.
+Desktop Widgets owns inline reply presentation and action guards. All ten targeted
+Qt 6 desktop suites passed, including navigation, composer and large-index cases.
+Qt 5 and Android were not exercised.

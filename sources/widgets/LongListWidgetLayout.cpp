@@ -121,7 +121,7 @@ void LongListWidget::reconcileItemLayout(int first, int last, int count)
         }
         core.setAvailable(index, isModelItemAvailable(index), false);
         if (core.forgetMeasurement(index)) {
-            core.setValue(index, estimatedItemHeight(index));
+            core.setValue(index, defaultHeight);
         }
     }
 

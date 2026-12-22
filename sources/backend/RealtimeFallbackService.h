@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -19,7 +21,7 @@ class RealtimeFallbackService final : public QObject
 private:
     friend class PostRepository;
     RealtimeFallbackService(Backend& backend, PostRepository& repository);
-    void watch(QObject& consumer, BackendChannel& channel, bool includeReplies);
+    void watch(QObject& consumer, BackendChannel& channel, ChannelHistoryMode mode);
     void unwatch(QObject* consumer);
     bool hasDemand(const QString& channelId) const;
     void startPolling();
@@ -31,7 +33,7 @@ private:
 
     struct Watch {
         QPointer<BackendChannel> channel;
-        bool includeReplies = false;
+        ChannelHistoryMode mode = ChannelHistoryMode::Collapsed;
         QMetaObject::Connection destroyed;
     };
     Backend& backend;

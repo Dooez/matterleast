@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QSqlQuery>
 
 #include "backend/PostCacheStore.h"
 
@@ -41,6 +42,7 @@ private slots:
     void roundTripAndAccountIsolation();
     void selectsChannelRootsAndThreadReplies();
     void tailWindowRequiresProvenanceAndKeepsCompleteSuffix();
+    void migratesAndReopensTailWindows();
     void enforcesThreadAndGlobalLimits();
     void admitsOnlyRecentlyOpenedChannels();
 };
@@ -160,6 +162,11 @@ void PostCacheStoreTest::tailWindowRequiresProvenanceAndKeepsCompleteSuffix()
     QJsonObject roots = cache.loadTailWindow(QStringLiteral("c1"), QString(), 10);
     QCOMPARE(roots.size(), 3);
 
+    QVERIFY(cache.storeTailWindow(QStringLiteral("c1"), QString(),
+                                  { QStringLiteral("r2"), QStringLiteral("t1"),
+                                    QStringLiteral("t2"), QStringLiteral("t3") }, ChannelHistoryMode::Inline));
+    QCOMPARE(cache.loadTailWindow(QStringLiteral("c1"), QString(), 10, ChannelHistoryMode::Inline).size(), 4);
+
     // Invalidating a middle row leaves only the newer contiguous suffix usable.
     QVERIFY(cache.removePost(QStringLiteral("r2")));
     roots = cache.loadTailWindow(QStringLiteral("c1"), QString(), 10);
@@ -175,10 +182,66 @@ void PostCacheStoreTest::tailWindowRequiresProvenanceAndKeepsCompleteSuffix()
     QVERIFY(replies.contains(QStringLiteral("t2")));
     QVERIFY(replies.contains(QStringLiteral("t3")));
 
+    QVERIFY(cache.removePost(QStringLiteral("t2")));
+    const auto mixed = cache.loadTailWindow(QStringLiteral("c1"), QString(), 10, ChannelHistoryMode::Inline);
+    QCOMPARE(mixed.size(), 1);
+    QVERIFY(mixed.contains(QStringLiteral("t3")));
+
     // Losing the newest row means the stored window can no longer seed a tail.
     QVERIFY(cache.removePost(QStringLiteral("t3")));
     QVERIFY(cache.loadTailWindow(QStringLiteral("c1"),
                                  QStringLiteral("r2"), 10).isEmpty());
+}
+
+void PostCacheStoreTest::migratesAndReopensTailWindows()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("posts.sqlite3"));
+    const auto channel = QStringLiteral("channel-a");
+    const auto root = QStringLiteral("root-a");
+    const auto reply = QStringLiteral("reply-a");
+    const auto open = [](PostCacheStore& cache) {
+        cache.setEncryptionKey(QByteArray(32, 'k'));
+        return cache.open() && cache.setAccount(QStringLiteral("https://example.invalid"),
+                                                QStringLiteral("user-a"));
+    };
+    {
+        PostCacheStore cache(path);
+        QVERIFY(open(cache));
+        QVERIFY(cache.recordChannelOpened(channel, QDateTime::currentMSecsSinceEpoch()));
+        QJsonObject posts;
+        insertPost(posts, makePost(root, channel, {}, 10));
+        insertPost(posts, makePost(reply, channel, root, 20));
+        QCOMPARE(cache.storePosts(posts), 2);
+        QVERIFY(cache.storeTailWindow(channel, {}, {root}));
+        QVERIFY(cache.storeTailWindow(channel, root, {reply}));
+    }
+    // Reconstruct the previous schema while retaining the encrypted bodies.
+    const auto connection = QStringLiteral("legacy-cache");
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE legacy AS SELECT account_id, channel_id, "
+                                          "root_id, observed_at, post_ids FROM tail_windows")));
+        QVERIFY(query.exec(QStringLiteral("DROP TABLE tail_windows")));
+        QVERIFY(query.exec(QStringLiteral("ALTER TABLE legacy RENAME TO tail_windows")));
+        QVERIFY(query.exec(QStringLiteral("PRAGMA user_version=5")));
+    }
+    QSqlDatabase::removeDatabase(connection);
+    {
+        PostCacheStore cache(path);
+        QVERIFY(open(cache));
+        QVERIFY(cache.loadTailWindow(channel, {}, 10, ChannelHistoryMode::Inline).isEmpty());
+        QVERIFY(cache.storeTailWindow(channel, {}, {root, reply}, ChannelHistoryMode::Inline));
+    }
+    PostCacheStore reopened(path);
+    QVERIFY(open(reopened));
+    QCOMPARE(reopened.loadTailWindow(channel, {}, 10).keys(), QStringList{root});
+    QCOMPARE(reopened.loadTailWindow(channel, root, 10).keys(), QStringList{reply});
+    QCOMPARE(reopened.loadTailWindow(channel, {}, 10, ChannelHistoryMode::Inline).size(), 2);
 }
 
 void PostCacheStoreTest::enforcesThreadAndGlobalLimits()

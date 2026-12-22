@@ -317,12 +317,12 @@ void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
     }
 
     reconnectSource();
-    for (int first = 0; postSource && first < postSource->itemCount();) {
-        const auto run = postSource->nextAvailableRun(first, postSource->itemCount() - 1);
-        if (run.first < 0)
-            break;
-        setRangeAvailable(run.first, run.second, true);
-        first = run.second + 1;
+    const auto available = postSource->availableIndices();
+    for (int i = 0; i < available.size();) {
+        const int first = available.at(i++);
+        while (i < available.size() && available.at(i) == available.at(i - 1) + 1)
+            ++i;
+        setRangeAvailable(first, available.at(i - 1), true);
     }
     scheduleAuthorRunRefresh();
     scheduleReadCursorUpdate();

@@ -81,6 +81,7 @@ public:
 	          QPushButton& sendButton);
 	void setRootId(QString id);
     const QString& inlineReplyRoot() const { return inlineRoot; }
+    bool canReplyInline() { return !isReadOnly() && !isEditingPost() && !outgoingPostData; }
     void setInlineRoot(const QString& id) { inlineRoot = id; }
 	const QString& rootId() const { return root_id; }
     void restorePersistentDraft(const QString& draftKey = QString());

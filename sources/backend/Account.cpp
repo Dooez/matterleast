@@ -303,7 +303,7 @@ void Account::setInlineThreads(const QString& channelId, bool enabled)
 }
 
 AbstractPostSource* Account::createPostSource(BackendChannel& channel, const QString& rootId,
-                                            QObject& owner, bool includeReplies)
+                                            QObject& owner, ChannelHistoryMode mode)
 {
     if (storage() != &channel.storage)
         return nullptr;
@@ -321,7 +321,7 @@ AbstractPostSource* Account::createPostSource(BackendChannel& channel, const QSt
             }
         }
     }
-    auto* source = OutboxPostSource::create(posts(), outbox(), channel, rootId, owner, includeReplies);
+    auto* source = OutboxPostSource::create(posts(), outbox(), channel, rootId, owner, mode);
     source->authoritativeSource()->setRecoveryDemand(false);
     connect(this, &Account::typingReset, source->authoritativeSource(),
             &AbstractPostSource::clearTyping);

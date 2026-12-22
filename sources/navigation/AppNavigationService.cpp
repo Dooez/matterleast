@@ -889,6 +889,8 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
         });
         return;
     }
+    const bool mixed = inlineThreadsEnabled && inlineThreadsEnabled(channel.id);
+    const bool inlineTarget = mixed && destination == PostTarget::Automatic;
     if (BackendPost* cached = channel.postIdToPost.value(postId, nullptr)) {
         if (unreadContextRequired && cached->root_id.isEmpty()
             && (destination == PostTarget::UnreadAutomatic || destination == PostTarget::ReplyThreadOnly)) {
@@ -901,12 +903,13 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                 return;
             }
         }
-        if (destination == PostTarget::Automatic
+        if (inlineTarget) targetAlreadyFetched = true;
+        if (!mixed && destination == PostTarget::Automatic
             && cached->root_id.isEmpty() && cached->reply_count > 0) {
             presentPost(channel.id, postId, postId, {}, false, false, inTab);
             return;
         }
-        if (!cached->root_id.isEmpty()) {
+        if (!inlineTarget && !cached->root_id.isEmpty()) {
             const QString channelId = channel.id;
             const QString rootId = cached->root_id;
             const auto presentReply = [this, channelId, postId, rootId,
@@ -959,7 +962,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
         // A cached body can be opened without claiming authoritative context
         // or forcing a network operation while the account is disconnected.
         if (const auto* cached = channel.postIdToPost.value(postId, nullptr))
-            presentPost(channel.id, postId, cached->root_id, QStringList(), false, false, inTab);
+            presentPost(channel.id, postId, inlineTarget ? QString() : cached->root_id, QStringList(), false, false, inTab);
         else
             emit navigationFailed(tr("Reconnect to open this message."));
         return;
@@ -967,7 +970,6 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
 
     QPointer<AppNavigationService> guard(this);
     const QString channelId = channel.id;
-    const bool mixed = inlineThreadsEnabled && inlineThreadsEnabled(channelId);
     repository.loadChannelAround(
         channel, postId,
         [guard, channelId, postId, navigationGeneration, inTab, destination, mixed](
@@ -979,6 +981,8 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                 return;
             }
 
+            if (mixed != (guard->inlineThreadsEnabled && guard->inlineThreadsEnabled(channelId)))
+                return;
             if (destination == PostTarget::ParentChannel || (mixed && destination == PostTarget::Automatic)) {
                 guard->presentPost(channelId, postId, {}, context.postIds,
                                    context.reachedOldest, context.reachedNewest, inTab);
@@ -1004,7 +1008,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                                channelTarget && context.reachedNewest,
                                inTab);
         },
-        true, contextFetchPerSide, targetAlreadyFetched, mixed);
+        true, contextFetchPerSide, targetAlreadyFetched, channelHistoryMode(mixed));
 }
 
 } // namespace Mattermost

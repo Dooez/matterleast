@@ -159,7 +159,8 @@ BackendChannel& channel;         // resident identity -> BackendPost resolution
 - `isAvailable()`;
 - `postAt()`;
 - `indexOfPost()`;
-- rebuilding the reverse identity map;
+- maintaining the reverse identity map incrementally for exact windows and tail changes;
+- rebuilding the map when a structural edit shifts existing coordinates;
 - exact-window identity assignment;
 - duplicate relocation when an authoritative window moves a previously provisional identity;
 - no-op suppression when an already-known window is fetched again;
@@ -182,7 +183,7 @@ assignExactWindow(17, [A,B,C])
         |
         +-- clear old occurrences of A/B/C elsewhere
         +-- write A/B/C into [17..19]
-        +-- rebuild postIndexes
+        +-- update postIndexes for moved, displaced and newly assigned IDs
         +-- report concrete identities that were replaced/cleared
         |
         v
@@ -220,3 +221,11 @@ eraseLogicalSlots(first, count)
 ```
 
 The base does not choose which primitive a count correction requires. That is topology-specific.
+
+### Initial availability
+
+`availableIndices()` returns a sorted snapshot for source attachment and predicate resets.
+Indexed sources enumerate mapped identities and check their current availability. Filters translate
+the indices into projected coordinates and the outbox adds its available pending rows. Normal page
+notifications still use bounded ranges. The snapshot is temporary and cannot establish authority.
+Logical slots and list geometry still scale with the full estimated history length.

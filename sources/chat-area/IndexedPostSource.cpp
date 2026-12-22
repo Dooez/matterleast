@@ -94,6 +94,15 @@ void IndexedPostSource::scheduleTypingExpiration()
     typingTimer_.start(static_cast<int>(std::min<qint64>(remaining, 600000)));
 }
 
+QVector<int> IndexedPostSource::availableIndices() const
+{
+    QVector<int> result;
+    for (int i : postIndexes)
+        if (isAvailable(i)) result.append(i);
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
 bool IndexedPostSource::isAvailable(int index) const
 {
     return channelGuard
@@ -152,6 +161,7 @@ IndexedPostSource::ExactWindowMutation IndexedPostSource::assignExactWindow(
         const int target = first + offset;
         const int existing = postIndexes.value(id, -1);
         if (existing >= 0 && existing != target && !postIds.at(existing).isEmpty()) {
+            postIndexes.remove(id);
             postIds[existing].clear();
             mutation.concreteChanged.insert(existing);
             mutation.mappingChanged = true;
@@ -168,15 +178,14 @@ IndexedPostSource::ExactWindowMutation IndexedPostSource::assignExactWindow(
             continue;
         }
         if (!postIds.at(target).isEmpty()) {
+            postIndexes.remove(postIds.at(target));
             mutation.concreteChanged.insert(target);
         }
         postIds[target] = id;
+        postIndexes.insert(id, target);
         mutation.mappingChanged = true;
     }
 
-    if (mutation.mappingChanged) {
-        rebuildIndex();
-    }
     return mutation;
 }
 
@@ -199,8 +208,10 @@ bool IndexedPostSource::resizeLogicalTail(int count)
         return false;
     }
 
+    for (int i = count; i < postIds.size(); ++i) {
+        if (!postIds.at(i).isEmpty()) postIndexes.remove(postIds.at(i));
+    }
     postIds.resize(count);
-    rebuildIndex();
     emit itemCountChanged(count);
     return true;
 }

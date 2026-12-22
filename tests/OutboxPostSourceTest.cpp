@@ -392,7 +392,7 @@ private slots:
         const auto root = QStringLiteral("thread");
         QVERIFY(session.submit(outbox, channel, session.snapshot(), {}, inlineId, metadata, root).accepted());
         QVERIFY(outbox.pendingIds(channel.id, {}).isEmpty());
-        QVERIFY(outbox.pendingIds(channel.id, {}, true).contains(inlineId));
+        QVERIFY(outbox.pendingIds(channel.id, {}, ChannelHistoryMode::Inline).contains(inlineId));
         QVERIFY(outbox.pendingIds(channel.id, root).contains(inlineId));
         QVERIFY(outbox.pendingPost(inlineId)->metadata.isEmpty());
         QVERIFY(session.snapshot().message.isEmpty());

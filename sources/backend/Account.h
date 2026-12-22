@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <memory>
 #include <functional>
 
@@ -69,7 +71,7 @@ public:
     // One source chain per live presentation. A retired thread can transfer
     // its confirmed logical history to the bounded account-local idle cache.
     AbstractPostSource* createPostSource(BackendChannel& channel, const QString& rootId,
-                                         QObject& owner, bool includeReplies = false);
+                                         QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
     void retainThreadPostSource(BackendChannel& channel, AbstractPostSource& source);
     bool loginInProgress() const { return _state == AccountConnectionState::Connecting; }
     const LoginFailure& lastLoginFailure() const { return _lastLoginFailure; }

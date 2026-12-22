@@ -91,6 +91,7 @@ void QuotedReplyController::begin(const BackendPost& post)
     ensureUi();
     if (!editor || !preview || post.isDeleted || post.id.isEmpty()
         || post.channel_id != area.channel.id || editor->isReadOnly()
+        || (area.inlineThreads() && !editor->canReplyInline())
         || editor->property(EditingPostProperty).toBool()) {
         return;
     }

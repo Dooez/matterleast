@@ -4277,6 +4277,21 @@ private slots:
         QCOMPARE(tabs.first().at(0).toString(), channel->id);
         QVERIFY(tabs.first().at(1).toString().isEmpty());
         QCOMPARE(tabs.first().at(2).toString(), id);
+
+        requests.clear();
+        auto reply = channelPost(13);
+        reply.insert("root_id", id);
+        auto* cachedReply = channel->addPost(reply);
+        QVERIFY(cachedReply && cachedReply->root_id == id);
+        account.setInlineThreads(channel->id, true);
+        navigation.openPost(channelPostId(13));
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.first().at(1).toString(), channelPostId(13));
+        QVERIFY(requests.takeFirst().at(2).toString().isEmpty());
+        navigation.openThread(channel->id, id);
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.takeFirst().at(2).toString(), id);
+        account.setInlineThreads(channel->id, false);
     }
 
     void unreadBoundaryResetsWhenThreadIsReentered()

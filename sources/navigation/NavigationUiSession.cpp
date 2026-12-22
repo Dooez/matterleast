@@ -643,7 +643,7 @@ void NavigationUiController::restoreSessionBookmark(
                 }
                 if (view) view->refreshReadState();
             },
-            true, 0, false, area->inlineThreads());
+            true, 0, false, channelHistoryMode(area->inlineThreads()));
         return;
     }
 

@@ -36,6 +36,7 @@ if(TARGET matterleast-widgets)
         "${CMAKE_CURRENT_SOURCE_DIR}/FormattingToolbarOverlay.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/PostListWidget.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/QuotedAttachmentSummary.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/InlineThreadExcerpt.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/QuotedPostPreview.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/QuotedReplyController.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/outgoing-post/MessageTextEditWidget.cpp"

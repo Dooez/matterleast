@@ -418,7 +418,7 @@ void OutgoingPostCreator::init(Account& account,
 	sendButton = &sendButtonInstance;
     sendButton->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(sendButton, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
-        if (!backend || !backend->postCreator().scheduledPostsAvailable() || outgoingPostData
+        if (!inlineRoot.isEmpty() || !backend || !backend->postCreator().scheduledPostsAvailable() || outgoingPostData
             || scheduledEditBusy_ || (isEditingPost() && !isScheduledEditing())
             || (toPlainText().trimmed().isEmpty() && !attachmentList
                 && scheduledEdit_.value(QStringLiteral("file_ids")).toArray().isEmpty())
@@ -638,7 +638,7 @@ void OutgoingPostCreator::onAttachButtonClick()
 
 bool OutgoingPostCreator::beginScheduledEdit(const QJsonObject& post)
 {
-    if (!backend || !channel || outgoingPostData || isEditingPost()
+    if (!inlineRoot.isEmpty() || !backend || !channel || outgoingPostData || isEditingPost()
         || !backend->postCreator().scheduledPostsAvailable()
         || post.value(QStringLiteral("id")).toString().isEmpty()
         || post.value(QStringLiteral("channel_id")).toString() != channel->id
@@ -717,7 +717,7 @@ void OutgoingPostCreator::submitScheduledEdit(qint64 time, bool sendNow)
 
 void OutgoingPostCreator::postEditInitiated(BackendPost& post)
 {
-	if (!repository_ || isCreatingPost() || isScheduledEditing()) {
+	if (!inlineRoot.isEmpty() || !repository_ || isCreatingPost() || isScheduledEditing()) {
 		qDebug() << "Post edit unavailable or already creating post";
 		emit postEditFinished();
 		return;

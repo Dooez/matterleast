@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <memory>
 
 #include <QHash>
@@ -30,17 +32,18 @@ class OutboxPostSource final : public AbstractPostSource
 public:
     // Compose the existing channel/thread, visibility and outbox layers.
     static OutboxPostSource* create(PostRepository& repository, PendingPostService& outbox,
-                                    BackendChannel& channel, const QString& rootId, QObject& owner, bool includeReplies = false);
+                                    BackendChannel& channel, const QString& rootId, QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     OutboxPostSource(AbstractPostSource& source,
                      PendingPostService& outbox,
                      QString channelId,
                      QString rootId,
-                     QObject* parent = nullptr, bool includeReplies = false);
+                     QObject* parent = nullptr, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     const QString& rootPostId() const { return rootId; }
     const QString& conversationChannelId() const { return channelId; }
     int itemCount() const override;
+    QVector<int> availableIndices() const override;
     bool isAvailable(int index) const override;
     BackendPost* postAt(int index) const override;
     QString postIdAt(int index) const override;
@@ -115,7 +118,7 @@ private:
     PendingPostService& outbox;
     const QString channelId;
     const QString rootId;
-    const bool mixed;
+    const ChannelHistoryMode historyMode;
     int sourceCount = 0;
     QVector<QString> pendingIds;
     QVector<PendingRequest> pendingRequests;

@@ -253,7 +253,11 @@ private slots:
         root->message = QStringLiteral("Long starter A ").repeated(80);
         emit channel->onPostEdited(*root);
         QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
-        QVERIFY(excerpt->accessibleName().endsWith(root->message.trimmed()));
+        QVERIFY(excerpt->accessibleName().endsWith(QChar(0x2026)));
+        QVERIFY(excerpt->accessibleName().size() <= 256 + link->text().size() + 1);
+        editor->postEditInitiated(*root);
+        QCOMPARE(editor->toPlainText(), text);
+        QCOMPARE(editor->inlineReplyRoot(), rootId);
         QVERIFY(link->geometry().right() < excerpt->width() - excerpt->fontMetrics().horizontalAdvance(QStringLiteral("...")));
         root->message = original;
         emit channel->onPostEdited(*root);

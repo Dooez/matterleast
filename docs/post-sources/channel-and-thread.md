@@ -190,8 +190,15 @@ replaces the channel source chain in each open desktop view. A visible reply
 falls back to its starter when switching back to collapsed history.
 
 A mixed ChannelPostSource uses total_msg_count as an estimate. Page, cursor,
-recovery and context requests include replies. The hidden flag on reply bodies
+recovery and context requests include replies. The source restores a provisional
+mixed suffix only from its own cached page-zero ordering and validates it against
+the server. Resident thread islands cannot establish channel adjacency. The hidden flag on reply bodies
 belongs to collapsed history and remains unchanged. OutboxPostSource includes
 all pending roots for the channel while preserving their individual delivery
 destinations. Thread windows retain their own sources and read cursors.
 Only visible roots advance desktop channel read progress in inline mode.
+
+Automatic post links in inline channels resolve to the channel even if the reply is already
+resident. An explicit thread action retains its thread destination. When switching back to
+collapsed history, restoration checks the replacement source and viewport navigation generation
+before applying an asynchronous starter lookup.

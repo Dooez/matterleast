@@ -236,24 +236,24 @@ public:
                          const QString& userId,
                          const QString& channelId,
                          const QString& rootId,
-                         const QStringList& chronologicalPostIds)
+                         const QStringList& chronologicalPostIds, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed)
     {
         if (channelId.isEmpty() || !selectAccount(server, userId)) {
             return;
         }
-        store->storeTailWindow(channelId, rootId, chronologicalPostIds);
+        store->storeTailWindow(channelId, rootId, chronologicalPostIds, mode);
     }
 
     QJsonObject loadTailWindow(const QString& server,
                                const QString& userId,
                                const QString& channelId,
                                const QString& rootId,
-                               int limit)
+                               int limit, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed)
     {
         if (channelId.isEmpty() || limit <= 0 || !selectAccount(server, userId)) {
             return {};
         }
-        return store->loadTailWindow(channelId, rootId, limit);
+        return store->loadTailWindow(channelId, rootId, limit, mode);
     }
 
     void setLimits(PostCacheStore::Limits newLimits)
@@ -615,7 +615,7 @@ void PostCacheService::storeChannelTailWindow(
     const QString& server,
     const QString& userId,
     const QString& channelId,
-    const QStringList& chronologicalPostIds)
+    const QStringList& chronologicalPostIds, ChannelHistoryMode mode)
 {
     if (!worker || server.trimmed().isEmpty() || userId.trimmed().isEmpty()
         || channelId.isEmpty()) {
@@ -624,9 +624,9 @@ void PostCacheService::storeChannelTailWindow(
     PostCacheWorker* const currentWorker = worker;
     QMetaObject::invokeMethod(
         currentWorker,
-        [currentWorker, server, userId, channelId, chronologicalPostIds] {
+        [currentWorker, server, userId, channelId, chronologicalPostIds, mode] {
             currentWorker->storeTailWindow(server, userId, channelId, QString(),
-                                           chronologicalPostIds);
+                                           chronologicalPostIds, mode);
         },
         Qt::QueuedConnection);
 }
@@ -657,7 +657,7 @@ void PostCacheService::loadChannelTailWindow(const QString& server,
                                              const QString& userId,
                                              const QString& channelId,
                                              int limit,
-                                             ReadCallback callback)
+                                             ReadCallback callback, ChannelHistoryMode mode)
 {
     QPointer<QObject> context(&callbackContext);
     if (!worker || server.trimmed().isEmpty() || userId.trimmed().isEmpty()
@@ -674,10 +674,10 @@ void PostCacheService::loadChannelTailWindow(const QString& server,
     PostCacheWorker* const currentWorker = worker;
     QMetaObject::invokeMethod(
         currentWorker,
-        [currentWorker, server, userId, channelId, limit, context,
+        [currentWorker, server, userId, channelId, limit, context, mode,
          callback = std::move(callback)]() mutable {
             QJsonObject result = currentWorker->loadTailWindow(
-                server, userId, channelId, QString(), limit);
+                server, userId, channelId, QString(), limit, mode);
             if (!context || !callback) {
                 return;
             }

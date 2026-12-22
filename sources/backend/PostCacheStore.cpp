@@ -14,6 +14,7 @@
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
 #include <QVariant>
 #include <QVector>
 
@@ -22,7 +23,7 @@ namespace {
 
 Q_LOGGING_CATEGORY(lcPostCache, "mattermost.cache.posts", QtWarningMsg)
 
-constexpr int SchemaVersion = 5;
+constexpr int SchemaVersion = 6;
 constexpr int InitialMaintenanceDelayMs = 15 * 1000;
 constexpr int LruTouchGranularityMs = 60 * 1000;
 constexpr int VacuumMinFreePages = 128;
@@ -186,16 +187,34 @@ bool PostCacheStore::initializeSchema(bool newDatabase)
     // of cached rows does not prove adjacency because direct lookups, LRU
     // eviction and reaction invalidation can create holes. The ordered ID list
     // records only a server response that actually proved a newest-edge window.
-    if (!execStatement(QStringLiteral(
+    const QString createWindows = QStringLiteral(
             "CREATE TABLE IF NOT EXISTS tail_windows ("
             " account_id INTEGER NOT NULL,"
             " channel_id TEXT NOT NULL,"
             " root_id TEXT NOT NULL DEFAULT '',"
+            " include_replies INTEGER NOT NULL DEFAULT 0,"
             " observed_at INTEGER NOT NULL,"
             " post_ids BLOB NOT NULL,"
-            " PRIMARY KEY(account_id, channel_id, root_id),"
+            " PRIMARY KEY(account_id, channel_id, root_id, include_replies),"
             " FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE"
-            ") WITHOUT ROWID"))) {
+            ") WITHOUT ROWID");
+    const auto columns = database.record(QStringLiteral("tail_windows"));
+    if (!columns.isEmpty() && !columns.contains(QStringLiteral("include_replies"))) {
+        // SQLite requires a table rebuild to extend a primary key. Existing
+        // channel and thread windows retain their original scope (default 0).
+        if (!database.transaction())
+            return false;
+        if (!execStatement(QStringLiteral("ALTER TABLE tail_windows RENAME TO old_tail_windows"))
+            || !execStatement(createWindows)
+            || !execStatement(QStringLiteral(
+                "INSERT INTO tail_windows(account_id,channel_id,root_id,observed_at,post_ids) "
+                "SELECT account_id,channel_id,root_id,observed_at,post_ids FROM old_tail_windows"))
+            || !execStatement(QStringLiteral("DROP TABLE old_tail_windows"))
+            || !database.commit()) {
+            database.rollback();
+            return false;
+        }
+    } else if (!execStatement(createWindows)) {
         return false;
     }
 
@@ -539,9 +558,9 @@ QJsonObject PostCacheStore::loadThread(const QString& channelId,
 
 bool PostCacheStore::storeTailWindow(const QString& channelId,
                                          const QString& rootId,
-                                         const QStringList& chronologicalPostIds)
+                                         const QStringList& chronologicalPostIds, ChannelHistoryMode mode)
 {
-    if (!hasAccount() || channelId.isEmpty()
+    if ((mode == ChannelHistoryMode::Inline && !rootId.isEmpty()) || !hasAccount() || channelId.isEmpty()
         || !isChannelEligible(channelId, nowMs())) {
         return false;
     }
@@ -562,13 +581,14 @@ bool PostCacheStore::storeTailWindow(const QString& channelId,
 
     QSqlQuery query(database);
     query.prepare(QStringLiteral(
-        "INSERT INTO tail_windows(account_id, channel_id, root_id, observed_at, post_ids) "
-        "VALUES(?, ?, ?, ?, ?) "
-        "ON CONFLICT(account_id, channel_id, root_id) DO UPDATE SET "
+        "INSERT INTO tail_windows(account_id, channel_id, root_id, include_replies, observed_at, post_ids) "
+        "VALUES(?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(account_id, channel_id, root_id, include_replies) DO UPDATE SET "
         "observed_at=excluded.observed_at, post_ids=excluded.post_ids"));
     query.addBindValue(accountId);
     query.addBindValue(channelId);
     query.addBindValue(storageRootId);
+    query.addBindValue(int(mode));
     query.addBindValue(nowMs());
     query.addBindValue(QJsonDocument(ids).toJson(QJsonDocument::Compact));
     if (!query.exec()) {
@@ -581,9 +601,9 @@ bool PostCacheStore::storeTailWindow(const QString& channelId,
 
 QJsonObject PostCacheStore::loadTailWindow(const QString& channelId,
                                            const QString& rootId,
-                                           int limit)
+                                           int limit, ChannelHistoryMode mode)
 {
-    if (!hasAccount() || channelId.isEmpty() || limit <= 0
+    if ((mode == ChannelHistoryMode::Inline && !rootId.isEmpty()) || !hasAccount() || channelId.isEmpty() || limit <= 0
         || !isChannelEligible(channelId, nowMs())) {
         return {};
     }
@@ -592,10 +612,11 @@ QJsonObject PostCacheStore::loadTailWindow(const QString& channelId,
     QSqlQuery window(database);
     window.prepare(QStringLiteral(
         "SELECT post_ids FROM tail_windows "
-        "WHERE account_id=? AND channel_id=? AND root_id=?"));
+        "WHERE account_id=? AND channel_id=? AND root_id=? AND include_replies=?"));
     window.addBindValue(accountId);
     window.addBindValue(channelId);
     window.addBindValue(storageRootId);
+    window.addBindValue(int(mode));
     if (!window.exec() || !window.next()) {
         return {};
     }
@@ -641,7 +662,7 @@ QJsonObject PostCacheStore::loadTailWindow(const QString& channelId,
         }
         const QJsonObject post = postIt->toObject();
         if (post.value(QStringLiteral("channel_id")).toString() != channelId
-            || post.value(QStringLiteral("root_id")).toString() != rootId) {
+            || (mode == ChannelHistoryMode::Collapsed && post.value(QStringLiteral("root_id")).toString() != rootId)) {
             break;
         }
         reversedSuffix.insert(postId, post);

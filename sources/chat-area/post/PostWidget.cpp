@@ -277,7 +277,7 @@ PostWidget::PostWidget(Account& account,
         connect(inlineThreadButton_, &QPushButton::clicked, this, &PostWidget::openThreadWindow);
         ui->horizontalLayout->insertWidget(index, inlineThreadButton_, 0, Qt::AlignVCenter);
         ui->horizontalLayout->insertWidget(index + 1,
-            new InlineThreadExcerpt(account, chatArea->getChannel(), post.root_id, false, this), 1);
+            createInlineThreadExcerpt(account, chatArea->getChannel(), post.root_id, false, this), 1);
     }
     ui->time->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     ui->time->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);

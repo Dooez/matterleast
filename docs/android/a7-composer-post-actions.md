@@ -109,3 +109,10 @@ passed with an existing thread draft and a separate inline submission.
 
 The Qt 6 offscreen composer regression passed for stacked previews, independent
 cancellation, attachment positioning, multiline input and live palette changes.
+
+The desktop editor rejects incompatible edits and scheduling before changing its draft.
+Selecting an inline target is allowed with unsent text or attachments and blocked during
+editing or submission. Inline excerpts retain up to 256 UTF-16 units and cache their
+elided label until the text, font or available width changes.
+ConversationActionsMenuTest and ThreadTabsIntegrationTest passed on desktop Qt 6,
+including draft preservation and explicit versus automatic thread destinations.

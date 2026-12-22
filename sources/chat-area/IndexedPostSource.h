@@ -30,6 +30,7 @@ public:
     explicit IndexedPostSource(BackendChannel& channel, QObject* parent = nullptr);
 
     int itemCount() const override { return static_cast<int>(postIds.size()); }
+    QVector<int> availableIndices() const override;
     bool isAvailable(int index) const override;
     BackendPost* postAt(int index) const override;
     QString postIdAt(int index) const override;

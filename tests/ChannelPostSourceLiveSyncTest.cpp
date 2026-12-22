@@ -17,6 +17,7 @@
 #include "backend/types/BackendLoginData.h"
 #include "backend/types/BackendPost.h"
 #include "chat-area/ChannelPostSource.h"
+#include "chat-area/FilteredPostSource.h"
 
 using namespace Mattermost;
 
@@ -148,6 +149,53 @@ private slots:
         QStandardPaths::setTestModeEnabled(true);
     }
 
+    void sparseHistoryIndex()
+    {
+        struct Probe final : IndexedPostSource {
+            using IndexedPostSource::IndexedPostSource;
+            using IndexedPostSource::assignExactWindow;
+            using IndexedPostSource::resizeLogicalTail;
+            mutable int lookups = 0;
+            bool isAvailable(int index) const override
+            {
+                ++lookups;
+                return IndexedPostSource::isAvailable(index);
+            }
+            void requestRange(int, int, RequestReason, quint64) override {}
+        };
+        SingleAccountTestSession fixture(QStringLiteral("sparse-history"));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(2, timestamp(2)));
+        QVERIFY(channel.addPost(rootPost(1)));
+        QVERIFY(channel.addPost(rootPost(2)));
+        const auto a = postId(1);
+        const auto b = postId(2);
+        for (int count : {10000, 100000, 1000000}) {
+            Probe source(channel);
+            QElapsedTimer timer;
+            timer.start();
+            source.resizeLogicalTail(count);
+            source.assignExactWindow(count - 2, {a, b});
+            FilteredPostSource filtered(source, [a](const BackendPost& post) { return post.id != a; });
+            QCOMPARE(filtered.availableIndices(), QVector<int>{count - 2});
+            QVERIFY(source.lookups < 20);
+            const auto startup = timer.nsecsElapsed();
+            timer.restart();
+            source.resizeLogicalTail(count + 1);
+            source.assignExactWindow(count, {postId(3)});
+            qInfo() << "rows" << count << "startup ns" << startup << "append ns" << timer.nsecsElapsed();
+            QCOMPARE(source.indexOfPost(postId(3)), count);
+            source.resizeLogicalTail(count);
+            QCOMPARE(source.indexOfPost(postId(3)), -1);
+            source.assignExactWindow(count - 2, {b, a});
+            QCOMPARE(source.indexOfPost(a), count - 1);
+            QCOMPARE(source.indexOfPost(b), count - 2);
+            source.assignExactWindow(0, {a});
+            QCOMPARE(source.indexOfPost(a), 0);
+            QVERIFY(source.postIdAt(count - 1).isEmpty());
+            QVERIFY(!source.assignExactWindow(0, {a}).mappingChanged);
+        }
+    }
+
     void inlineHistoryIncludesReplies()
     {
         ChannelServer server;
@@ -160,9 +208,18 @@ private slots:
         auto json = channelJson(2, timestamp(3));
         json.insert(QStringLiteral("total_msg_count"), 3);
         BackendChannel channel(backend.getStorage(), json);
-        ChannelPostSource mixed(account.posts(), channel, nullptr, true);
+        ChannelPostSource mixed(account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
         QCOMPARE(mixed.itemCount(), 3);
         mixed.requestRange(0, 2, AbstractPostSource::RequestReason::Initial, 0);
+        // A live reply can arrive before the queued startup read completes.
+        auto reply = rootPost(2);
+        reply.insert(QStringLiteral("root_id"), postId(1));
+        auto* live = channel.addPost(reply);
+        QVERIFY(live);
+        emit channel.onNewPost(*live);
+        QTRY_VERIFY(mixed.isAvailable(0));
+        QCOMPARE(mixed.itemCount(), 3);
+        QCOMPARE(server.requests.size(), 1);
         QTRY_VERIFY(mixed.isAvailable(1));
         QCOMPARE(mixed.postAt(1)->root_id, postId(1));
         for (int i = 0; i < 3; ++i) QCOMPARE(mixed.postIdAt(i), postId(i + 1));
@@ -381,7 +438,7 @@ private slots:
         BackendChannel channel(backend.getStorage(), channelJson(1, timestamp(1)));
         QVERIFY(channel.addPost(rootPost(1)));
         ChannelPostSource collapsed(account.posts(), channel);
-        ChannelPostSource mixed(account.posts(), channel, nullptr, true);
+        ChannelPostSource mixed(account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
         auto object = rootPost(2);
         object.insert(QStringLiteral("root_id"), postId(1));
         BackendPost* reply = channel.addPost(object);
