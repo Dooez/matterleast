@@ -30,6 +30,19 @@ Press : outside text entry for the command list, Enter to run, Esc to cancel.
 Commands use the open conversation or the server selected in the channel list.
 No command invokes a shell.
 
+The chat header reports the live event stream separately from HTTP requests.
+During **Retrying** the backend automatically backs off. Use `:reconnect` to
+retry immediately for this account. **Connecting** lasts until the stream
+is verified. A successful login alone does not imply **Live**. The editor
+remains usable during interruption. Sending still uses the normal outbox.
+A reconnect never submits the draft or grants a new read intent.
+The PTY suite tests a resumed stream, a new stream after a gap, and an HTTP
+503 on the first attempt to submit a reply. The shared outbox retries with
+the same pending post ID and destination. A server acknowledgement that changes
+only a draft timestamp updates the editor's baseline without replacing pending
+keystrokes. A change to text, quoted post, attachments or draft identity still
+requires reconciliation.
+
 | Input | Action |
 | --- | --- |
 | a or `:activity`, A or `:attention` | Open the active view's cross-server queue. In Activity, 1/2/3 toggle threads, channels and muted entries. X then y marks the filtered set read. |

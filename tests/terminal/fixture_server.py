@@ -82,6 +82,14 @@ class Identity(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(draft).encode())
         elif self.path == "/api/v4/posts":
             post = json.loads(content)
+            self.server.attempts.append(post)
+            if self.server.reject_next_post:
+                self.server.reject_next_post = False
+                self.send_response(503)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"message":"temporary outage"}')
+                return
             self.server.sent.append(post)
             n = len(self.server.sent)
             result = dict(post, id=str(n) * 26, user_id="synthetic-user",
@@ -116,7 +124,7 @@ class Identity(BaseHTTPRequestHandler):
             self.server.release.wait(8)
             body = b'{"id":"synthetic-user","username":"synthetic"}'
         elif "/config/client" in self.path:
-            body = b"{}"
+            body = json.dumps(self.server.client_config).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -129,13 +137,16 @@ class Identity(BaseHTTPRequestHandler):
 
 def start_server(mode):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Identity)
+    server.client_config = {}
     server.routes = set()
     server.unread = isinstance(mode, str) and mode.endswith("read")
     server.view_requests = []
     server.tall = mode if mode in ("tall", "long_read", "neighbors") else None
     server.drafts = {}
-    server.browse = mode in ("browse", "tall", "send", "read", "open_read", "split_read", "long_read", "neighbors", "files")
+    server.browse = mode in ("browse", "tall", "send", "reconnect", "read", "open_read", "split_read", "long_read", "neighbors", "files")
     server.sent = []
+    server.attempts = []
+    server.reject_next_post = False
     server.created = threading.Event()
     server.read_mark = threading.Event()
     server.identity = threading.Event()
