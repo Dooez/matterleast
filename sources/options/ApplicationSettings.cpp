@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "navigation/ThreadNavigationOptions.h"
 #include "ApplicationSettings.h"
 #include "MLOptions.h"
 #include "Settings.h"
@@ -314,17 +315,27 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
             UNREAD_MODE_IGNORE_WHILE_FILTERING_DEFAULT,
             {{"description", QCoreApplication::translate("ApplicationSettings", "While text is entered in the channel filter, show matching read channels too. Clearing the text restores Unread mode.")}});
     }
-    section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"),
-        features.desktop ? QT_TRANSLATE_NOOP("ApplicationSettings", "Thread sidebar")
-                         : QT_TRANSLATE_NOOP("ApplicationSettings", "Threads"));
+    if (features.desktop) {
+        section("navigation", QT_TRANSLATE_NOOP("ApplicationSettings", "Navigation"),
+                QT_TRANSLATE_NOOP("ApplicationSettings", "Threads"));
+        add(ThreadNavigation::currentTabKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Open threads in the current tab"),
+            "boolean", false, {{"objectName", "openThreadsInCurrentTab"}});
+        add(ThreadNavigation::middleClickKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Open threads in a new tab with middle-click"),
+            "boolean", true, {{"objectName", "middleClickThreadInNewTab"}});
+    } else {
+        section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"),
+                QT_TRANSLATE_NOOP("ApplicationSettings", "Threads"));
+    }
     add(OPEN_UNREAD_CONVERSATION_THREAD,
         QT_TRANSLATE_NOOP("ApplicationSettings", "Automatically open threads when entering unread conversations"),
         "boolean", OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT,
         {{"objectName", "openUnreadConversationThread"}});
     if (features.desktop) {
+        section("navigation", QT_TRANSLATE_NOOP("ApplicationSettings", "Navigation"),
+                QT_TRANSLATE_NOOP("ApplicationSettings", "Thread sidebar"));
         add(THREAD_SIDEBAR_FOLLOWS_CHANNEL, QT_TRANSLATE_NOOP("ApplicationSettings", "Keep the thread pane in the current conversation"), "boolean",
             THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT,
-            {{"objectName", "threadSidebarFollowsChannel"}, {"description", QCoreApplication::translate("ApplicationSettings", "Switching channels or direct/group messages closes an unrelated thread pane. Opening a thread also switches to its parent conversation unless the active tab is pinned. Middle-click opens only a separate tab.")}});
+            {{"objectName", "threadSidebarFollowsChannel"}, {"description", QCoreApplication::translate("ApplicationSettings", "Switching channels or direct/group messages closes an unrelated thread pane. Opening a thread also switches to its parent conversation unless the active tab is pinned.")}});
         add(THREAD_SIDEBAR_RESIZE_WINDOW, QT_TRANSLATE_NOOP("ApplicationSettings", "Resize window when opening and closing threads"), "boolean",
             THREAD_SIDEBAR_RESIZE_WINDOW_DEFAULT,
             {{"objectName", "threadSidebarResizeWindow"}, {"description", QCoreApplication::translate("ApplicationSettings", "Keep the channel width when opening or closing a docked thread, as far as the screen allows. Turn off to split the available space without resizing the main window.")}});

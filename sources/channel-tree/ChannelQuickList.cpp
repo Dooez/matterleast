@@ -3,6 +3,7 @@
  * @brief Followed conversation queue used by the Following sidebar tab.
  */
 
+#include "navigation/ThreadNavigationOptions.h"
 #include "ChannelQuickList.h"
 #include "SidebarUnreadPreview.h"
 #include "graphics/AvatarImage.h"
@@ -176,6 +177,10 @@ void ChannelQuickList::mousePressEvent(QMouseEvent* event)
         if (entry || (threadId.isEmpty() && !channelId.isEmpty())) {
             auto& navigation = account->navigation();
             if (entry && entry->isThread()) {
+                if (!ThreadNavigation::middleClick()) {
+                    event->accept();
+                    return;
+                }
                 if (entry->synthetic) {
                     navigation.openPostInTab(entry->threadId);
                 } else {

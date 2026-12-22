@@ -23,6 +23,8 @@
 #include "options/MLOptions.h"
 #include <QScopeGuard>
 #include "AccountTestSession.h"
+#include "navigation/AppNavigationService.h"
+#include "navigation/ThreadNavigationOptions.h"
 #include "backend/Storage.h"
 #include "backend/types/BackendTeam.h"
 #include "chat-area/ChatArea.h"
@@ -345,6 +347,22 @@ private slots:
         auto* body = channel.secondPost->threadHintAnchor();
         QVERIFY(body);
         QCOMPARE(body->objectName(), QStringLiteral("postBody"));
+
+        struct RestoreMiddleClick {
+            bool previous = ThreadNavigation::middleClick();
+            ~RestoreMiddleClick() { MLOptions::instance()->setValue(ThreadNavigation::middleClickKey, previous); }
+        } restore;
+        QSignalSpy tabs(&channel.account->navigation(), &AppNavigationService::tabRequested);
+        MLOptions::instance()->setValue(ThreadNavigation::middleClickKey, false);
+        QTest::mouseClick(chip, Qt::MiddleButton);
+        QCOMPARE(tabs.count(), 0);
+        MLOptions::instance()->setValue(ThreadNavigation::middleClickKey, true);
+        QTest::mouseClick(chip, Qt::MiddleButton);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
+        QTest::mouseClick(body, Qt::MiddleButton);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(tabs.takeFirst().at(1).toString(), ImagePostId);
 
         QSignalSpy toggled(channel.area.get(), &ChatArea::threadToggleRequested);
         channel.area->openLinkHints();

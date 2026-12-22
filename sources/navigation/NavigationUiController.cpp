@@ -1,3 +1,4 @@
+#include "navigation/ThreadNavigationOptions.h"
 #include "ui/ShortcutBindings.h"
 #include "NavigationUiController.h"
 
@@ -1019,6 +1020,50 @@ int NavigationUiController::releaseThreadFromTabSurface(ChatArea* area)
     return tabIndex;
 }
 
+void NavigationUiController::retireTabbedThread(int index)
+{
+    // A hidden thread must not retain its timeline or issue new requests.
+    const auto* outgoing = tabModel.at(index);
+    ChatArea* old = outgoing && !outgoing->rootId.isEmpty()
+        ? findThreadForEntry(*outgoing) : nullptr;
+    if (old && old->property("threadTabbed").toBool()) {
+        old->onDeactivate();
+        old->hide();
+        if (navigationSurfaceStack && navigationSurfaceStack->indexOf(old) >= 0)
+            navigationSurfaceStack->removeWidget(old);
+        old->setProperty("threadTabbed", false);
+        // Tab state owns only the destination/bookmark. The QWidget is no
+        // longer presented by either stack, so retire the active view
+        // reference before closing it. Qt's WA_DeleteOnClose handles
+        // destruction safely even when this transition originates in
+        // a signal emitted by the thread's own child widget.
+        if (activeArea == old) {
+            activeArea = nullptr;
+        }
+        old->close();
+    }
+}
+
+bool NavigationUiController::openCurrentThread(const Location& target)
+{
+    if (!navigationTabs || !ThreadNavigation::currentTab()) return false;
+    int index = tabModel.findDestination(target.channelId, target.rootId, target.accountId);
+    if (index < 0) {
+        const auto* active = tabModel.at(activeTabIndex);
+        if (active && !active->pinned) {
+            saveActiveTabLocation();
+            retireTabbedThread(activeTabIndex);
+            index = activeTabIndex;
+            updateTab(index, target);
+        } else {
+            index = appendNavigationTab(target, true);
+        }
+    }
+    if (index < 0) return false;
+    activateTab(index);
+    return true;
+}
+
 void NavigationUiController::activateTab(int index, bool restoreBookmark)
 {
     const auto* entry = tabModel.at(index);
@@ -1031,27 +1076,7 @@ void NavigationUiController::activateTab(int index, bool restoreBookmark)
     if (activeTabIndex != index) {
         saveActiveTabLocation();
 
-        // The previous tab now exists only as an in-memory semantic entry.
-        // A hidden thread must not retain its timeline or issue new requests.
-        const auto* outgoing = tabModel.at(activeTabIndex);
-        ChatArea* old = outgoing && !outgoing->rootId.isEmpty()
-            ? findThreadForEntry(*outgoing) : nullptr;
-        if (old && old->property("threadTabbed").toBool()) {
-            old->onDeactivate();
-            old->hide();
-            if (navigationSurfaceStack && navigationSurfaceStack->indexOf(old) >= 0)
-                navigationSurfaceStack->removeWidget(old);
-            old->setProperty("threadTabbed", false);
-            // Tab state owns only the destination/bookmark. The QWidget is no
-            // longer presented by either stack, so retire the active view
-            // reference before closing it. Qt's WA_DeleteOnClose handles
-            // destruction safely even when this transition originates in
-            // a signal emitted by the thread's own child widget.
-            if (activeArea == old) {
-                activeArea = nullptr;
-            }
-            old->close();
-        }
+        retireTabbedThread(activeTabIndex);
     }
 
     // The tab and Back/Forward history carry the same runtime bookmark.
@@ -1156,8 +1181,21 @@ void NavigationUiController::removeTab(int index, bool closeThread)
 
         if (tabModel.isEmpty()) {
             Location fallback;
-            if (ChatArea* channelArea =
-                    currentChannelPage()) {
+            if (!removedEntry.rootId.isEmpty() && ThreadNavigation::currentTab()) {
+                const bool openParent = closeThread && MLOptions::instance()->value<bool>(
+                    THREAD_SIDEBAR_FOLLOWS_CHANNEL, THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT);
+                if (!openParent) {
+                    const auto history = historySession()->snapshot().back;
+                    for (auto it = history.crbegin(); it != history.crend(); ++it) {
+                        auto* owner = window.navigationAccount(it->accountId);
+                        if (it->isChat() && it->rootId.isEmpty() && owner && canPresentAccount(*owner)
+                            && owner->storage()->getChannelById(it->channelId)) {
+                            fallback = *it;
+                            break;
+                        }
+                    }
+                }
+            } else if (ChatArea* channelArea = currentChannelPage()) {
                 fallback = captureLocation(channelArea);
             }
             if (!fallback.valid()) {
@@ -1362,7 +1400,7 @@ void NavigationUiController::recordArea(ChatArea* area)
             const auto channelId = area->getChannel().id;
             auto* docked = threadStack && !threadStack->isHidden()
                 ? qobject_cast<ChatArea*>(threadStack->currentWidget()) : nullptr;
-            if (docked && docked->account() == &owner
+            if (!ThreadNavigation::currentTab() && docked && docked->account() == &owner
                 && docked->getChannel().id == channelId && docked->root_id == rootId) {
                 owner.navigation().beginNavigation();
                 closeThreadDockIfDifferent({}, {}, true);
@@ -1411,11 +1449,15 @@ void NavigationUiController::recordArea(ChatArea* area)
             } else if (tabModel.isEmpty()) {
                 index = appendNavigationTab(next);
             } else {
-                // Ordinary channel/DM/GM navigation reuses the active channel
-                // tab when it is unpinned. If the active tab is pinned (or is a
-                // thread), fall back to another unpinned channel slot. Only
-                // create a new tab when every existing channel tab is pinned.
-                index = tabModel.findReusableChannelTab(activeTabIndex);
+                const auto* active = tabModel.at(activeTabIndex);
+                if (active && !active->pinned && !active->rootId.isEmpty()
+                    && ThreadNavigation::currentTab()) {
+                    saveActiveTabLocation();
+                    retireTabbedThread(activeTabIndex);
+                    index = activeTabIndex;
+                } else {
+                    index = tabModel.findReusableChannelTab(activeTabIndex);
+                }
                 if (index >= 0) {
                     updateTab(index, next);
                 } else {
@@ -1691,6 +1733,7 @@ void NavigationUiController::navigateTo(const Location& location)
         const bool contextualMode = MLOptions::instance()->value<bool>(
             THREAD_SIDEBAR_FOLLOWS_CHANNEL,
             THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT);
+        if (!independentThread && openCurrentThread(location)) return;
         const bool needsParentTab = chooseThreadParentTab(
             contextualMode, tabModel, activeTabIndex,
             location.channelId, location.rootId, location.accountId).route != ThreadParentTabRoute::KeepCurrent;
@@ -2339,18 +2382,15 @@ void NavigationUiController::selectContextualThreadTab(
     Account& account, const QString& channelId, const QString& rootId, bool explicitParentPost)
 {
     if (!canPresentAccount(account)
-        || !navigationTabs || hasIndependentThreadPresentation(account, channelId, rootId)
-        || !MLOptions::instance()->value<bool>(
-            THREAD_SIDEBAR_FOLLOWS_CHANNEL,
-            THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT)) {
-        return;
-    }
-
-    ensureInitialTab();
+        || !navigationTabs || hasIndependentThreadPresentation(account, channelId, rootId)) return;
     Location target;
     target.accountId = account.id();
     target.channelId = channelId;
     target.rootId = rootId;
+    if (openCurrentThread(target)) return;
+    if (!MLOptions::instance()->value<bool>(THREAD_SIDEBAR_FOLLOWS_CHANNEL,
+                                           THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT)) return;
+    ensureInitialTab();
     const auto decision = chooseThreadParentTab(
         true, tabModel, activeTabIndex, target.channelId, target.rootId, target.accountId);
     if (decision.route != ThreadParentTabRoute::KeepCurrent
@@ -2390,20 +2430,7 @@ void NavigationUiController::selectContextualThreadTab(
         if (decision.index == activeTabIndex) {
             saveActiveTabLocation();
         }
-        if (ChatArea* old = findThreadForEntry(*entry);
-            old && old->property("threadTabbed").toBool()) {
-            old->onDeactivate();
-            old->hide();
-            if (navigationSurfaceStack
-                && navigationSurfaceStack->indexOf(old) >= 0) {
-                navigationSurfaceStack->removeWidget(old);
-            }
-            old->setProperty("threadTabbed", false);
-            if (activeArea == old) {
-                activeArea = nullptr;
-            }
-            old->close();
-        }
+        retireTabbedThread(decision.index);
 
         Location parent;
         parent.accountId = target.accountId;
@@ -2541,7 +2568,8 @@ bool NavigationUiController::needsUnreadChannelContext(
     const auto& pages = ChannelPageHost::instance(*mainStack);
     auto* page = pages.pageFor(channel);
     if (!rootId.isEmpty()) {
-        if (hasIndependentThreadPresentation(account, channel.id, rootId)
+        if (ThreadNavigation::currentTab()
+            || hasIndependentThreadPresentation(account, channel.id, rootId)
             || tabModel.findDestination(channel.id, rootId, account.id()) >= 0)
             return false;
         if (pages.currentPage() && pages.currentPage() != page

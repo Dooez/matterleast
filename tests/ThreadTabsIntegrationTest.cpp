@@ -91,6 +91,7 @@
 #include "navigation/ChannelPageHost.h"
 #include "navigation/NavigationUiController.h"
 #include "navigation/ThreadPaneLayout.h"
+#include "navigation/ThreadNavigationOptions.h"
 #include "ui/IconUtils.h"
 #include "ui/AccountTrayBadgeMonitor.h"
 #include "ui/OverlayScrollBarManager.h"
@@ -3489,8 +3490,24 @@ private slots:
         QVERIFY(!initialTabs->isHidden());
     }
 
+    void unpinnedContextualThreadReusesCurrentTab_data()
+    {
+        QTest::addColumn<bool>("currentTab");
+        QTest::addColumn<bool>("contextual");
+        QTest::newRow("dock") << false << true;
+        QTest::newRow("replace-close-parent") << true << true;
+        QTest::newRow("replace-close-previous") << true << false;
+    }
+
     void unpinnedContextualThreadReusesCurrentTab()
     {
+        QFETCH(bool, contextual);
+        QFETCH(bool, currentTab);
+        struct RestoreMode {
+            bool previous = ThreadNavigation::currentTab();
+            ~RestoreMode() { MLOptions::instance()->setValue(ThreadNavigation::currentTabKey, previous); }
+        } restoreMode;
+        MLOptions::instance()->setValue(ThreadNavigation::currentTabKey, currentTab);
         Server server;
         server.startupChannels = true;
         server.secondChannel = true;
@@ -3507,7 +3524,7 @@ private slots:
                     THREAD_SIDEBAR_FOLLOWS_CHANNEL, value);
             }
         } restore {original};
-        MLOptions::instance()->setValue(THREAD_SIDEBAR_FOLLOWS_CHANNEL, true);
+        MLOptions::instance()->setValue(THREAD_SIDEBAR_FOLLOWS_CHANNEL, contextual);
 
         SingleAccountTestSession fixture(QStringLiteral("fixture-account"));
         auto& [accountManager, account, backendSession, backend] = fixture;
@@ -3552,6 +3569,53 @@ private slots:
         auto* pin = window.findChild<QAction*>(QStringLiteral("tabPinAction"));
         QVERIFY(pin);
         QCOMPARE(pin->text(), QStringLiteral("Pin tab"));
+
+        if (currentTab) {
+            auto* back = window.findChild<QToolButton*>(QStringLiteral("navigationBackButton"));
+            auto* forward = window.findChild<QToolButton*>(QStringLiteral("navigationForwardButton"));
+            QVERIFY(back && forward);
+            auto visibleThread = [&](int id) {
+                auto* thread = ui.findThread(foreign->id, rootId(id));
+                return thread && thread->isVisible() && thread->property("threadTabbed").toBool();
+            };
+            navigation.openThread(foreign->id, rootId(721));
+            QTRY_VERIFY(visibleThread(721));
+            QVERIFY(dock->isHidden());
+            QVERIFY(tabs->isHidden());
+            QCOMPARE(tabs->count(), 1);
+            QCOMPARE(channels->getCurrentPage()->getChannel().id, QStringLiteral("channel"));
+            QTRY_VERIFY(back->isEnabled());
+            back->click();
+            QTRY_VERIFY(channels->getCurrentPage()->isVisible());
+            QCOMPARE(channels->getCurrentPage()->getChannel().id, QStringLiteral("channel"));
+            QTRY_VERIFY(forward->isEnabled());
+            forward->click();
+            QTRY_VERIFY(visibleThread(721));
+            navigation.openThread(foreign->id, rootId(723));
+            QTRY_VERIFY(visibleThread(723));
+            QVERIFY(!visibleThread(721));
+            navigation.openChannel(foreign->id);
+            QTRY_VERIFY(channels->getCurrentPage()->isVisible());
+            QCOMPARE(channels->getCurrentPage()->getChannel().id, foreign->id);
+            QCOMPARE(tabs->count(), 1);
+            navigation.openThread(QStringLiteral("channel"), rootId(722));
+            auto* thread = ui.findThread(QStringLiteral("channel"), rootId(722));
+            QVERIFY(thread && thread->isVisible());
+            QTest::keyClick(thread, Qt::Key_Escape);
+            QTRY_VERIFY(channels->getCurrentPage()->isVisible());
+            QTRY_COMPARE(channels->getCurrentPage()->getChannel().id,
+                         contextual ? QStringLiteral("channel") : foreign->id);
+            QCOMPARE(tabs->count(), 1);
+            auto* currentPin = channels->getCurrentPage()->findChild<QAction*>(QStringLiteral("tabPinAction"));
+            QVERIFY(currentPin);
+            currentPin->trigger();
+            navigation.openThread(foreign->id, rootId(721));
+            QTRY_VERIFY(visibleThread(721));
+            QCOMPARE(tabs->count(), 2);
+            navigation.openThreadInTab(foreign->id, rootId(721));
+            QCOMPARE(tabs->count(), 2);
+            return;
+        }
 
         // Normal contextual navigation must replace the unpinned current
         // channel tab, not append a tab just because the parent is absent.

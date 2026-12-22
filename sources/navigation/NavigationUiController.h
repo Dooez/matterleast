@@ -154,6 +154,8 @@ private:
     void refreshAllTabUnreadVisuals(const QString& accountId);
     void updateTab(int index, const Location& location);
     void saveActiveTabLocation();
+    void retireTabbedThread(int index);
+    bool openCurrentThread(const Location& target);
     void activateTab(int index, bool restoreBookmark = true);
     void closeTab(int index);
     void removeTab(int index, bool closeThread);

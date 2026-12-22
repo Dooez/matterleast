@@ -206,6 +206,7 @@ public:
 
 public slots:
     void openThreadWindow();
+    void openThreadInNewTab();
 
 private slots:
     void on_authorAvatar_clicked();

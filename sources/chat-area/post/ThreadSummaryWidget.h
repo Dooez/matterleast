@@ -48,6 +48,7 @@ public:
 
 signals:
     void clicked();
+    void middleClicked();
 
 public slots:
     void refresh();

@@ -7,6 +7,7 @@
  * This file is part of Mattermost-QT.
  */
 
+#include "navigation/ThreadNavigationOptions.h"
 #include "AttentionList.h"
 #include "SidebarUnreadPreview.h"
 #include "graphics/AvatarImage.h"
@@ -160,6 +161,10 @@ void AttentionList::mousePressEvent(QMouseEvent* event)
         if (entry) {
             auto& navigation = account->navigation();
             if (entry->isThread()) {
+                if (!ThreadNavigation::middleClick()) {
+                    event->accept();
+                    return;
+                }
                 if (entry->synthetic) {
                     navigation.openPostInTab(entry->threadId);
                 } else {

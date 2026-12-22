@@ -1,3 +1,4 @@
+#include "navigation/ThreadNavigationOptions.h"
 #include <algorithm>
 /**
  * Copyright 2021, 2022 Lyubomir Filipov
@@ -967,6 +968,10 @@ bool PostWidget::eventFilter(QObject* watched, QEvent* event)
     if (event && event->type() == QEvent::MouseButtonRelease) {
         auto* mouseEvent = static_cast<QMouseEvent*>(event);
         if (mouseEvent->button() == Qt::MiddleButton) {
+            if (watched == threadAffordance_) {
+                openThreadInNewTab();
+                return true;
+            }
             auto* viewport = qobject_cast<QWidget*>(watched);
             auto* browser = viewport
                 ? qobject_cast<QTextBrowser*>(viewport->parentWidget())
@@ -3250,6 +3255,8 @@ void PostWidget::addThreadButton()
         if (!chatFont_.family().isEmpty()) {
             threadSummary->setFont(chatFont_);
         }
+        connect(threadSummary, &ThreadSummaryWidget::middleClicked,
+                this, &PostWidget::openThreadInNewTab);
         connect(threadSummary, &ThreadSummaryWidget::clicked,
                 this, &PostWidget::openThreadWindow);
 
@@ -3309,6 +3316,13 @@ QWidget* PostWidget::threadHintAnchor() const
         if (chip->isVisible() && !chip->visibleRegion().isEmpty()) return chip;
     }
     return ui->postBody;
+}
+
+void PostWidget::openThreadInNewTab()
+{
+    if (!_account || !threadHintAnchor() || !ThreadNavigation::middleClick()) return;
+    _account->navigation().openThreadInTab(parentChatArea->getChannel().id,
+        post.root_id.isEmpty() ? post.id : post.root_id);
 }
 
 void PostWidget::openThreadWindow()
