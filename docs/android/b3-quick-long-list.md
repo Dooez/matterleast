@@ -171,3 +171,83 @@ MobileTimelineTest regression covers late measurement and reversal. Qt CI and
 physical-device verification are pending.
 
 A newer reply can mask a visible root in the monotonic cursor. Sample the exact thread root after the manual gate even when the newest row has not advanced. The controller validates active source identity before forwarding the observation. Keep the original channel span for navigation. MobileTimelineTest covers measurement and earlier unread positioning. Qt CI passed. Device checks are pending.
+
+### Touch delivery
+
+The timeline already uses synchronous drag. Qt Quick can still defer and
+merge moves before gesture recognition. The mobile executable sets
+`QML_NO_TOUCH_COMPRESSION` before startup for all Quick surfaces, including
+the host smoke test. This Qt implementation switch should be rechecked on
+Qt upgrades. More events may increase input work on high-rate devices.
+Flickable retains its native velocity sampling, bounds and deceleration.
+Viewport sampling for residency remains throttled independently.
+
+The mobile entry point caps the Qt drag distance at five logical pixels.
+Qt 6.12.1 normally uses ten, grabs on crossing and moves on the next
+sample. This also affects tap cancellation and other mobile drags. Check
+taps, text selection and diagonal swipes on hardware. Horizontal actions
+retain their separate minimum activation distance of 24 logical pixels.
+
+With Qt 6.12.1 and synchronous drag, a synthetic touch at 12, 24 and
+36 logical pixels produced content travel of 0, 24 and 36. Reducing the
+threshold still left one skipped sample. Disabling synchronous drag
+delayed movement further and left a permanent offset during the drag.
+
+Channel and thread timelines opt into a passive touchscreen PointHandler
+in QuickLongList. For a vertical start from rest it applies just the
+threshold-crossing displacement, clamped to the translated bounds.
+Flickable continues from the original press position on the next update.
+Keep synchronous drag enabled and recheck this handoff on Qt upgrades.
+The first displacement counts as scrolling for read suppression, anchor
+correction, history demand and swipe arbitration. Cancel seek and restore
+once per gesture. Leave text selection, thumb drags and other lists on
+their existing paths.
+
+Host Quick smoke passed with a MessageBubble inside QuickLongList. It
+checks tap jitter, immediate movement at six pixels, equal downward steps
+of twelve pixels, one start signal, horizontal gestures and release
+momentum. The signed arm64 Debug FCM build installed and launched.
+Check slow tracking, quick flicks, holding before release and history
+prepend on hardware. Host tests cannot establish input-to-display latency.
+
+### Short reversals in long histories
+
+A small change to the desired range used to rebuild every resident message
+map, including rows retained well outside the clip. This work grew with
+the populated delegate budget. TimelineModel now reuses resident maps by
+stable key during viewport-only refreshes. An unchanged projection keeps
+its leases, status watch and timestamp timer. Demand still runs so a
+direction reversal can prefetch a missing range. Full updates continue
+to rebuild presentation, including when coalesced with movement.
+
+MobileTimelineTest exercises short reversals in a synthetic long history,
+zero repeated body reads inside the warmed window, and content updates
+queued on either side of a scroll. The model and virtual list suites
+passed on Qt 6.12.1. The initial touch fix felt smooth on hardware.
+Short reversals deep in history still showed stalls with payload reuse alone.
+
+### Offscreen message creation and frame pacing
+
+Device traces showed a separate cost after payload reuse. Adding a new
+row to a full projection could still synchronously construct a bubble
+during reconciliation. Stalls on a warmed window need separate evidence
+because those gestures may not reconcile any rows.
+
+The channel and thread Repeaters keep lightweight Loader slots. During
+motion Qt Quick may incubate a new offscreen bubble across frames. The
+decision uses the shared model's measured or estimated height. A pending
+slot that intersects the viewport must finish synchronously. This does
+not move QML bindings to a worker. A single expensive binding or a fast
+fling that overtakes incubation can still stall a frame. Only a completed
+item can report height under its slot's current revision.
+
+Keep already loaded bubbles and their layout alive. Zero opacity outside
+a screen-aligned buffer excludes distant subtrees from painting without
+changing child visibility or invalidating heights. The buffer includes
+the viewport and at least one screen on either side. Only nearby rows
+track the precise preview window and drag state. Never quantize contentY
+or rowTop. Quick smoke flings away from a measured tail, checks that it
+reaches zero opacity and returns to the same bubble. Physical Android
+testing on the signed Debug build found substantially smoother scrolling
+deep in history. Occasional longer GUI frame intervals remain. Release
+performance and actual presentation timing have not been measured.

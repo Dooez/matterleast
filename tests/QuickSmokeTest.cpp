@@ -338,10 +338,26 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
         if (!body->isVisible()) return 1;
         selectionWindow.hide();
     }
+    class FlickFixture final : public Mattermost::VirtualListModel {
+    public:
+        FlickFixture() { resetGeometry(); }
+        void prepend() { ++count; insertGeometry(0, 1); }
+        void jump(int offset) {
+            _tail = false;
+            _offset = offset;
+            publishGeometry(_geometry.captureAnchor(_offset, false));
+        }
+    private:
+        int count = 1000;
+        int logicalCount() const override { return count; }
+        int logicalIndex(const QString&) const override { return -1; }
+        void refresh(Refresh) override {}
+    };
     // A real touch beginning on a message belongs to the vertical
     // Flickable once its direction is established; later sideways drift
     // must not acquire a message swipe or navigate to a thread.
     {
+        FlickFixture model;
         QQuickWindow swipeWindow;
         swipeWindow.resize(400, 440);
         QQmlComponent component(&engine);
@@ -352,23 +368,23 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
                 id: fixture
                 width: 400
                 height: 440
+                required property var timeline
                 property int threads: 0
                 property int rightActions: 0
+                property int starts: 0
                 property alias scrollY: flick.contentY
+                property alias coasting: flick.flickingVertically
                 function resetScroll() {
                     flick.cancelFlick()
                     flick.contentY = 300
                 }
-                Flickable {
+                QuickLongList {
                     id: flick
                     anchors.fill: parent
-                    contentWidth: width
-                    contentHeight: 1500
-                    contentY: 300
-                    clip: true
-                    synchronousDrag: true
-                    flickableDirection: Flickable.VerticalFlick
-                    boundsBehavior: Flickable.StopAtBounds
+                    onUserScrollStarted: ++fixture.starts
+                    earlyTouchDrag: true
+                    listModel: fixture.timeline
+                    rowDelegate: Item {}
                     MessageBubble {
                         objectName: "swipeTestBubble"
                         width: flick.width
@@ -380,20 +396,22 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
                         rightSwipeAction: "select"
                         rightSwipeScope: "test"
                         threadAvailable: true
-                        verticalScrollActive: flick.draggingVertically
+                        verticalScrollActive: flick.verticalDrag
                         onThreadRequested: ++fixture.threads
                         onRightSwipeRequested: ++fixture.rightActions
                     }
                 }
             }
         )QML", QUrl());
-        std::unique_ptr<QObject> object(component.create());
+        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {QStringLiteral("timeline"), QVariant::fromValue(static_cast<QObject*>(&model))}}));
         auto* fixture = qobject_cast<QQuickItem*>(object.get());
         if (!fixture) {
             qWarning() << component.errors();
             return 1;
         }
         fixture->setParentItem(swipeWindow.contentItem());
+        QMetaObject::invokeMethod(fixture, "resetScroll");
         swipeWindow.show();
         QCoreApplication::processEvents();
         auto* surface = fixture->findChild<QQuickItem*>(QStringLiteral("messageBubbleSurface"));
@@ -430,21 +448,62 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
         // commit threshold, then continue vertically without lifting.
         const QPoint origin = start();
         press(origin);
+        move(origin + QPoint(0, -2));
+        move(origin + QPoint(0, -3));
+        if (fixture->property("scrollY").toReal() != 300) {
+            qWarning("Message swipe smoke: small tap jitter started scrolling");
+            return 1;
+        }
+        move(origin + QPoint(0, -6));
+        if (qAbs(fixture->property("scrollY").toReal() - 306) > 1) {
+            qWarning("Message swipe smoke: threshold crossing deferred until the next move");
+            return 1;
+        }
+        move(origin + QPoint(0, -9));
+        if (qAbs(fixture->property("scrollY").toReal() - 309) > 1) {
+            qWarning("Message swipe smoke: short vertical drag remained in the dead zone");
+            return 1;
+        }
         move(origin + QPoint(-4, -30));
         move(origin + QPoint(-100, -48));
         if (swiping()) {
             qWarning("Message swipe smoke: scrolling was stolen by a sideways drift");
             return 1;
         }
+        // Once grabbed, each delivered move must translate the content
+        // immediately, even without waiting for another rendered frame.
         const auto intermediateY = fixture->property("scrollY").toReal();
-        move(origin + QPoint(-106, -96));
-        if (swiping() || fixture->property("scrollY").toReal() <= intermediateY + 10) {
-            qWarning("Message swipe smoke: vertical scrolling did not continue");
-            return 1;
+        for (int dy : {72, 96}) {
+            sequence.move(0, origin + QPoint(-106, -dy)).commit();
+            const auto travel = fixture->property("scrollY").toReal() - intermediateY;
+            if (swiping() || qAbs(travel - (dy - 48)) > 1) {
+                qWarning() << "Message swipe smoke: drag lagged behind touch" << dy << travel;
+                return 1;
+            }
         }
         release(origin + QPoint(-106, -96));
+        if (!fixture->property("coasting").toBool()) {
+            qWarning("Message swipe smoke: quick release lost vertical momentum");
+            return 1;
+        }
         if (fixture->property("threads").toInt() || fixture->property("rightActions").toInt())
             return 1;
+
+        if (fixture->property("starts").toInt() != 1) {
+            qWarning("Message swipe smoke: expected one scroll start across the handoff");
+            return 1;
+        }
+        reset();
+        const QPoint down = start();
+        press(down);
+        for (int dy : {12, 24, 36}) {
+            sequence.move(0, down + QPoint(0, dy)).commit();
+            if (qAbs(fixture->property("scrollY").toReal() - (300 - dy)) > 1) {
+                qWarning() << "Message swipe smoke: uneven downward drag" << dy;
+                return 1;
+            }
+        }
+        release(down + QPoint(0, 36));
 
         reset();
         const QPoint diagonal = start();
@@ -855,21 +914,7 @@ int runQuickSmokeTest(QGuiApplication& app, Mattermost::ApplicationRuntime& runt
     // Real Flickable integration: a geometry transaction must neither
     // reset the native flick nor displace the visible anchor.
     {
-        class FlickFixture final : public Mattermost::VirtualListModel {
-        public:
-            FlickFixture() { resetGeometry(); }
-            void prepend() { ++count; insertGeometry(0, 1); }
-            void jump(int offset) {
-                _tail = false;
-                _offset = offset;
-                publishGeometry(_geometry.captureAnchor(_offset, false));
-            }
-        private:
-            int count = 1000;
-            int logicalCount() const override { return count; }
-            int logicalIndex(const QString&) const override { return -1; }
-            void refresh() override {}
-        } model;
+        FlickFixture model;
         QQmlComponent component(&engine);
         component.setData(R"QML(
 import QtQuick
@@ -3335,6 +3380,38 @@ ListModel {
                     return;
                 }
                 QTest::qWait(80); // allow the initial height batch to commit
+                QString retainedRoot = QStringLiteral("retained-timeline-8");
+                const std::function<QQuickItem*(QQuickItem*)> findRoot =
+                    [&](QQuickItem* item) -> QQuickItem* {
+                        if (!item) return nullptr;
+                        if (item->property("rowKey").toString() == retainedRoot) return item;
+                        for (auto* child : item->childItems())
+                            if (auto* found = findRoot(child)) return found;
+                        return nullptr;
+                    };
+                // A fling into older history must keep the measured tail
+                // delegate alive but exclude its subtree from painting.
+                QPointer<QQuickItem> tail = findRoot(timelineViewport);
+                const auto bubble = [&]() { return tail ? tail->property("item").value<QQuickItem*>() : nullptr; };
+                QPointer<QQuickItem> tailBubble = bubble();
+                if (!tailBubble || tail->opacity() != 1 || tail->height() <= 0
+                    || !QMetaObject::invokeMethod(timelineViewport, "flick",
+                        Q_ARG(qreal, 0.0), Q_ARG(qreal, 4200.0))
+                    || !waitFor([&] { return tail && tail->opacity() == 0; })
+                    || bubble() != tailBubble || tail->height() <= 0) {
+                    qWarning("Timeline smoke: distant tail was not buffered with its measured bubble");
+                    app.exit(1);
+                    return;
+                }
+                parentModel->jumpToEnd();
+                if (!waitFor([&] { return tail && tail->opacity() == 1 && bubble() == tailBubble
+                        && !timelineViewport->property("moving").toBool(); })) {
+                    qWarning("Timeline smoke: returning to tail lost its bubble");
+                    app.exit(1);
+                    return;
+                }
+                QTest::qWait(80);
+                retainedRoot.clear();
                 const qreal targetOffset = qMax<qreal>(1, parentModel->extent() - timelineViewport->height() - 120);
                 const auto shift = timelineViewport->property("coordinateShift").toReal();
                 if (!timelineViewport->setProperty("contentY", targetOffset - shift)
@@ -3346,7 +3423,6 @@ ListModel {
                     app.exit(1);
                     return;
                 }
-                QString retainedRoot;
                 if (!waitFor([&] {
                     const auto keys = parentModel->residentPostKeysBetween(parentModel->viewportOffset(),
                         parentModel->viewportOffset() + timelineViewport->height());
@@ -3361,14 +3437,6 @@ ListModel {
                     app.exit(1);
                     return;
                 }
-                const std::function<QQuickItem*(QQuickItem*)> findRoot =
-                    [&](QQuickItem* item) -> QQuickItem* {
-                        if (!item) return nullptr;
-                        if (item->property("rowKey").toString() == retainedRoot) return item;
-                        for (auto* child : item->childItems())
-                            if (auto* found = findRoot(child)) return found;
-                        return nullptr;
-                    };
                 if (!waitFor([&] { return findRoot(timelineViewport) != nullptr; })) {
                     qWarning("Thread return smoke: root delegate unavailable");
                     app.exit(1);
