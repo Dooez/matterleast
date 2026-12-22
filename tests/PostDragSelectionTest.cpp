@@ -348,15 +348,17 @@ private slots:
         QVERIFY(body);
         QCOMPARE(body->objectName(), QStringLiteral("postBody"));
 
-        struct RestoreMiddleClick {
-            bool previous = ThreadNavigation::middleClick();
-            ~RestoreMiddleClick() { MLOptions::instance()->setValue(ThreadNavigation::middleClickKey, previous); }
-        } restore;
+        auto* middleClick = MLOptions::instance()->optionObject<bool>(
+            ThreadNavigation::middleClickKey, true);
+        const auto saved = middleClick->value();
+        const auto restore = qScopeGuard([&] { middleClick->setValue(saved); });
         QSignalSpy tabs(&channel.account->navigation(), &AppNavigationService::tabRequested);
-        MLOptions::instance()->setValue(ThreadNavigation::middleClickKey, false);
+        middleClick->setValue(false);
+        QCOMPARE(ThreadNavigation::middleClick(), false);
         QTest::mouseClick(chip, Qt::MiddleButton);
         QCOMPARE(tabs.count(), 0);
-        MLOptions::instance()->setValue(ThreadNavigation::middleClickKey, true);
+        middleClick->setValue(true);
+        QCOMPARE(ThreadNavigation::middleClick(), true);
         QTest::mouseClick(chip, Qt::MiddleButton);
         QCOMPARE(tabs.count(), 1);
         QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
