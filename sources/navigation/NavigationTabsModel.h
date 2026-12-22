@@ -29,6 +29,14 @@ public:
         bool isValid() const { return !postId.isEmpty(); }
     };
 
+    // A suspended contextual pane inherits its channel and account from the tab.
+    struct DockBookmark {
+        QString rootId;
+        QString postId;
+        std::optional<ViewportAnchor> viewportAnchor;
+        int width = 0;
+    };
+
     struct Entry {
         QString channelId;
         QString rootId;
@@ -39,6 +47,7 @@ public:
         QString accountId;
         // Runtime-only: excluded from the persisted session JSON.
         std::optional<ViewportAnchor> viewportAnchor;
+        DockBookmark dock;
 
         bool isValid() const { return !channelId.isEmpty(); }
         bool sameDestination(const Entry& other) const
@@ -152,6 +161,7 @@ public:
         if (previous.sameDestination(entry)) {
             entry.pinned = previous.pinned || entry.pinned;
             entry.viewportAnchor = previous.viewportAnchor;
+            entry.dock = previous.dock;
         }
         entries_[index] = std::move(entry);
         return true;
@@ -170,6 +180,12 @@ public:
         if (index >= 0 && index < entries_.size()) {
             entries_[index].viewportAnchor.reset();
         }
+    }
+
+    void setDock(int index, const DockBookmark& dock)
+    {
+        if (const auto* entry = at(index); entry && entry->rootId.isEmpty())
+            entries_[index].dock = dock;
     }
 
     bool setPinned(int index, bool pinned)
