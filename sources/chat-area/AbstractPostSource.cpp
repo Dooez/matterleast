@@ -111,14 +111,6 @@ const BackendPost* AbstractPostSource::previousAvailablePost(int index) const
     return postAt(index - 1);
 }
 
-QVector<int> AbstractPostSource::availableIndices() const
-{
-    QVector<int> result;
-    for (int i = 0, count = itemCount(); i < count; ++i)
-        if (isAvailable(i)) result.append(i);
-    return result;
-}
-
 QPair<int, int> AbstractPostSource::nextAvailableRun(int first, int last,
     const std::function<bool(int)>& eligible) const
 {
