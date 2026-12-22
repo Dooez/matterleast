@@ -32,23 +32,44 @@ For example, Following on + Channels off + Muted on shows the old Following
 queue together with unread muted conversations, without ordinary unmuted
 channels.
 
-The projection is a union with **three priority groups**, top to bottom:
+**Settings → Sidebar → Activity** assigns each category a saved priority from
+1 to 99 and an independent **Show first** checkbox. The default groups are
 
-1. **Unread Following** — unread DMs/GMs, followed threads and synthetic
-   mentions from the shared Following model. This group always comes before
-   ordinary unread channels, regardless of relative timestamps.
-2. **Unread Channels + Muted** — one mixed chronological stream of unread
-   channel-only rows (including the independent Muted source). A newer muted
-   channel sorts above an older unmuted channel, and vice versa.
-3. **Read Following** — already-read followed threads and other read items
-   still owned by Following, after every unread item.
+| Rank | Show first | Matching rows |
+| --- | --- | --- |
+| 4 | Yes | Unread Following DMs, group conversations, threads (even in muted channels), individual mentions in unmuted channels and manually marked unread rows |
+| 3 | Yes | Individual mention posts in muted channels |
+| 2 | Yes | Unread channel-only rows, including eligible muted conversations |
+| 1 | No | Direct messages, group messages, followed threads, mentions and urgent mentions |
 
-Within a group, sorting is descending by activity timestamp. Unread thread
-rows use `attentionSince` when available, otherwise `lastReplyAt`; read thread
-rows use `lastReplyAt`. All conversation rows use
-`ConversationsManager::channelLastMessageTime()` (including Following and muted
-channels), independent of channel views or when a conversation became unread. Equal timestamps break ties by the
-stable semantic key, and unknown timestamps sort last within their group.
+The settings table puts checked rows first with a separator before the
+unchecked rows. Both sections sort by descending priority, with ties in
+the order shown above. Checking a box moves its row immediately. Numeric
+edits reorder on Enter or focus loss. Save applies the staged settings
+to Activity and Cancel discards them.
+
+Each category is independently configurable. A channel mention post and its
+channel conversation are distinct rows. The separate Attention tab retains
+its own membership policy.
+
+Any checked match places the row above the divider. Within each group the
+highest matching priority wins, including unchecked matches. Rows without a
+match use priority 1. Source filters and unread counts remain independent.
+Direct and group messages match
+conversation rows regardless of read state. Followed threads exclude synthetic
+mentions. Mentions use the personal mention state. Urgent mentions use server
+membership counts, confirmed urgent mention posts or urgent thread metadata
+with unread mentions. Manual unread uses the active Following marker and includes
+public/private channel conversations promoted by Mark as unread while
+acknowledgement is pending.
+
+A single non-interactive divider separates prioritized rows from all others
+when both groups exist. Equal priorities share descending activity order.
+Clearing all checkboxes removes the divider and retains numeric sorting.
+Equal priorities with all boxes clear give a chronological list.
+Threads use `lastReplyAt`, except unread Following threads above the divider
+use `attentionSince` when available. Conversations use `channelLastMessageTime()`.
+Unknown times sort last within a priority and ties use account-qualified keys.
 
 Stable identity is `c:<channelId>` for conversations and `t:<threadId>`
 for threads. When an unread channel is already represented by Following
@@ -70,8 +91,8 @@ field applies that search when Channels becomes visible. A text-only Activity
 filter does not reconcile either model, and a row reorder rechecks only moved
 rows against the flat filter.
 A selected Following conversation may remain momentarily after being read
-for click stability, but it belongs to the **read** group, never to the
-unread Following or Channels groups. A read Channels/Muted-only row cannot
+for click stability. It can still match a conversation category after reading.
+A read Channels/Muted-only row cannot
 masquerade as read Following through selection retention.
 
 Clicking a Channels-only row asks the server for its unread post and navigates

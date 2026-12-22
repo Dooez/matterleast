@@ -175,6 +175,7 @@ public:
     QStringList channelContextRequests;
     int channelTailRequests = 0;
     int channelViewRequests = 0;
+    bool urgentMention = false;
     int channelRootCount = 0;
     int accountChannelResponses = 0;
     int sidebarCategoryRequests = 0;
@@ -380,7 +381,11 @@ public:
                         body = R"({"CollapsedThreads":"always_on"})";
                     } else if (crtMentionFixture
                                && url.path() == "/api/v4/users/user/channel_members") {
-                        body = R"([{"channel_id":"channel","msg_count":5,"msg_count_root":5,"mention_count":0,"mention_count_root":0,"last_viewed_at":1000}])";
+                        body = QJsonDocument(QJsonArray {QJsonObject {
+                            {"channel_id", "channel"}, {"msg_count", 5}, {"msg_count_root", 5},
+                            {"mention_count", int(urgentMention)}, {"mention_count_root", int(urgentMention)},
+                            {"urgent_mention_count", int(urgentMention)}, {"last_viewed_at", 1000}
+                        }}).toJson(QJsonDocument::Compact);
                     } else if (startupChannels && url.path() == "/api/v4/users/me/teams") {
                         body = R"([{"id":"team","name":"team","display_name":"Team"}])";
                     } else if (startupChannels && (accountChannels || teamChannels)) {
@@ -4985,6 +4990,93 @@ private slots:
         QVERIFY(rowFor(second->id));
     }
 
+    void activityOrderingPreservesMutedFilter()
+    {
+        Server server;
+        server.crtMentionFixture = true;
+        server.channelRootCount = 23;
+        server.unreadRootTarget = channelPostId(6);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        server.urgentMention = true;
+        SingleAccountTestSession fixture(QStringLiteral("activity-muted"));
+        seedUnreadChannel(server, fixture, false);
+        if (QTest::currentTestFailed()) return;
+        auto& account = fixture.account;
+        auto& sidebar = account.conversations();
+        auto state = *sidebar.teamState("team");
+        state.categories["channels"].muted = true;
+        sidebar.applyLocalTeamState("team", state);
+        QVERIFY(sidebar.isChannelMuted("channel"));
+        account.following().markPostUnread("channel", "thread", "post", 1000);
+        SidebarTreeModel model;
+        int changes = 0;
+        SidebarQueueSources projection(nullptr, model, [&] { ++changes; }, [](const QString&, const BackendUser&) {});
+        projection.setAccounts({{account.id(), &account}});
+        auto* option = MLOptions::instance()->optionObject<bool>(
+            ActivitySettings[2].enabled, true);
+        const auto previous = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(previous); });
+        QVERIFY(sidebar.hasUrgentMention("channel"));
+        auto* urgent = MLOptions::instance()->optionObject<bool>(ActivitySettings[11].enabled, false);
+        const auto savedUrgent = urgent->value();
+        const auto restoreUrgent = qScopeGuard([&] { urgent->setValue(savedUrgent); });
+        auto* channels = MLOptions::instance()->optionObject<bool>(ActivitySettings[6].enabled, true);
+        auto* manual = MLOptions::instance()->optionObject<bool>(ActivitySettings[4].enabled, true);
+        const auto saved = channels->value();
+        const auto savedManual = manual->value();
+        const auto restoreSettings = qScopeGuard([&] {
+            channels->setValue(saved);
+            manual->setValue(savedManual);
+        });
+        for (bool priority : {true, false}) {
+            manual->setValue(false);
+            option->setValue(priority);
+            channels->setValue(priority);
+            const auto mixed = projection.projectUnread({false, false, true}, {}, nullptr);
+            QCOMPARE(mixed.count, 2u);
+            QCOMPARE(mixed.rows.size(), 2);
+            QVERIFY(mixed.rows.first().entry.isThread());
+            QCOMPARE(mixed.rows.first().prioritized, priority);
+            QCOMPARE(mixed.rows.last().prioritized, priority);
+            const auto filtered = projection.projectUnread({false, true, false}, {}, nullptr);
+            QCOMPARE(filtered.count, 1u);
+            QCOMPARE(filtered.rows.size(), 1);
+            QVERIFY(filtered.rows.first().entry.isThread());
+            projection.reconcile(mixed);
+            QCOMPARE(model.rowCount(), 2);
+            {
+                auto* rank = MLOptions::instance()->optionObject<int>(ActivitySettings[6].priority, 2);
+                const auto savedRank = rank->value();
+                const auto resetRank = qScopeGuard([&] { rank->setValue(savedRank); });
+                const int before = changes;
+                rank->setValue(99);
+                QVERIFY(changes > before);
+                const auto reordered = projection.projectUnread({false, false, true}, {}, nullptr);
+                QVERIFY(!reordered.rows.first().entry.isThread());
+                QCOMPARE(reordered.count, mixed.count);
+                projection.reconcile(reordered);
+                QCOMPARE(model.rowCount(), 2);
+            }
+            channels->setValue(false);
+            manual->setValue(true);
+            const auto marked = projection.projectUnread({false, false, true}, {}, nullptr);
+            QVERIFY(marked.rows.first().entry.isThread());
+            projection.reconcile(marked);
+            QCOMPARE(model.rowCount(), 3);
+            QVERIFY(model.index(1, 0).data(SidebarItem::QueueDividerRole).toBool());
+            QCOMPARE(model.flags(model.index(1, 0)), Qt::ItemFlags(Qt::NoItemFlags));
+            manual->setValue(false);
+            option->setValue(false);
+            urgent->setValue(true);
+            const auto urgentRows = projection.projectUnread({false, false, true}, {}, nullptr);
+            QCOMPARE(urgentRows.count, mixed.count);
+            QVERIFY(urgentRows.rows.first().prioritized);
+            QVERIFY(!urgentRows.rows.first().entry.isThread());
+            QVERIFY(!urgentRows.rows.last().prioritized);
+            urgent->setValue(false);
+        }
+    }
+
     void activityConversationOrderIgnoresViews()
     {
         AccountManager manager;
@@ -5123,6 +5215,32 @@ private slots:
         const QPersistentModelIndex unreadA(list.indexFromItem(a));
         const QPersistentModelIndex attentionIndex(attention.indexFromItem(attentionA));
         list.setCurrentItem(a);
+        auto* ordering = MLOptions::instance()->optionObject<bool>(
+            ActivitySettings[2].enabled, true);
+        auto* manual = MLOptions::instance()->optionObject<bool>(ActivitySettings[4].enabled, true);
+        const auto previous = ordering->value();
+        const auto previousManual = manual->value();
+        const auto restore = qScopeGuard([&] {
+            ordering->setValue(previous);
+            manual->setValue(previousManual);
+        });
+        first.getStorage().getChannelById("channel")->last_post_at = 9000;
+        manual->setValue(true);
+        ordering->setValue(false);
+        QCOMPARE(list.topLevelItemCount(), 5); // Manual unread still matches.
+        manual->setValue(false);
+        QTRY_COMPARE(list.topLevelItemCount(), 4);
+        QCOMPARE(list.topLevelItem(0), b);
+        QCOMPARE(list.currentItem(), a);
+        QCOMPARE(list.itemFromIndex(unreadA), a);
+        const auto ungrouped = projection.projectUnread({true, false, false}, {}, nullptr);
+        QCOMPARE(ungrouped.count, unreadProjection.count);
+        QCOMPARE(ungrouped.attentionCount, unreadProjection.attentionCount);
+        QCOMPARE(ungrouped.rows.size(), unreadProjection.rows.size());
+        ordering->setValue(true);
+        QTRY_COMPARE(list.topLevelItemCount(), 5);
+        QCOMPARE(list.topLevelItem(0), b);
+        QCOMPARE(list.currentItem(), a);
         firstModel.markPostUnread("channel", "same-thread", "new-post", 3000);
         QCOMPARE(findRow(list, "a"), a);
         QCOMPARE(findRow(list, "b"), b);

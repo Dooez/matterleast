@@ -23,6 +23,7 @@ public:
         QString accountId;
         FollowingModel::Entry entry;
         bool attention = true;
+        bool prioritized = false;
         QString key() const { return SidebarQueueSources::key(accountId, entryKey(entry)); }
     };
     struct Projection {

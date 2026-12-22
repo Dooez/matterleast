@@ -90,6 +90,7 @@ public:
     void detachBackend(Backend& backend);
     void clear();
 
+    bool manuallyUnread(const QString& channelId, const QString& threadId) const;
     const QVector<Entry>& entries() const { return entries_; }
     const Entry* findEntry(const QString& channelId,
                            const QString& threadId = QString()) const;

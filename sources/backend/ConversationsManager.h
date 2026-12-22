@@ -90,6 +90,10 @@ public:
                           std::function<void(bool)> callback = {});
     void markChannelsRead(const QStringList& channelIds, std::function<void(bool)> callback = {});
     bool isChannelMuted(const QString& channelId) const;
+    bool hasUrgentMention(const QString& channelId) const
+    {
+        return activityTracker.hasUrgentMention(channelId);
+    }
     bool hasUnreadMention(const QString& channelId) const;
     void setChannelMentioned(const QString& channelId, bool mentioned);
 

@@ -43,6 +43,7 @@ QJsonObject ChannelActivityTracker::sidebarMembership(const QString& channelId) 
     if (it == entries.cend() || !it->membershipInitialized)
         return {};
     QJsonObject data{{"channel_id", channelId}, {"last_viewed_at", double(it->serverLastViewedAt)},
+        {"urgent_mention_count", double(it->urgentMentionCount)},
         {"msg_count", double(it->readMessageCount)}, {"mention_count", double(it->mentionCount)},
         {"notify_props", QJsonObject{{"mark_unread", it->muted ? QStringLiteral("mention") : QStringLiteral("all")}}}};
     if (it->hasReadRootMessageCount)
@@ -56,7 +57,7 @@ void ChannelActivityTracker::setMembership(const QString& channelId, uint64_t la
                                            uint64_t readMessageCount, uint64_t readRootMessageCount,
                                            bool hasReadRootMessageCount, uint64_t mentionCount,
                                            uint64_t rootMentionCount, bool hasRootMentionCount,
-                                           bool muted)
+                                           bool muted, uint64_t urgentMentionCount)
 {
     if (channelId.isEmpty()) {
         return;
@@ -115,6 +116,7 @@ void ChannelActivityTracker::setMembership(const QString& channelId, uint64_t la
     }
 
     if (!staleMembership) {
+        entry.urgentMentionCount = urgentMentionCount;
         entry.mentionCount = mentionCount;
         entry.rootMentionCount = rootMentionCount;
         entry.hasRootMentionCount = hasRootMentionCount;
@@ -132,9 +134,11 @@ void ChannelActivityTracker::reconcileObservedActivity(const QString& channelId)
     // A confirmed server read watermark covers the locally observed events.
     // For CRT, replies retain their separate runtime state until acknowledged.
     it->runtimeUnreadActivity = false;
+    it->runtimeUrgent = false;
     it->runtimeMentioned = false;
     if (!it->rootUnreadMode) {
         it->runtimeReplyUnreadActivity = false;
+        it->runtimeReplyUrgent = false;
         it->runtimeReplyMentioned = false;
     }
 }
@@ -194,7 +198,7 @@ void ChannelActivityTracker::synchronizeChannel(const QString& channelId, uint64
 }
 
 void ChannelActivityTracker::recordPost(const QString& channelId, uint64_t createdAt, bool ownPost,
-                                        bool threadReply, bool mentioned, const QString& postId)
+                                        bool threadReply, bool mentioned, const QString& postId, bool urgent)
 {
     if (channelId.isEmpty()) {
         return;
@@ -236,8 +240,10 @@ void ChannelActivityTracker::recordPost(const QString& channelId, uint64_t creat
     // selected domain without losing or inventing WS activity.
     if (mentioned) {
         if (threadReply) {
+            entry.runtimeReplyUrgent |= urgent;
             entry.runtimeReplyMentioned = true;
         } else {
+            entry.runtimeUrgent |= urgent;
             entry.runtimeMentioned = true;
         }
     }
@@ -280,10 +286,12 @@ void ChannelActivityTracker::recordViewed(const QString& channelId, uint64_t vie
             entry.rootMembershipInitialized = true;
             entry.pendingOwnRootMessageCount = 0;
         }
+        entry.urgentMentionCount = 0;
         entry.rootMentionCount = 0;
         entry.serverUnreadActivity = false;
         entry.runtimeUnreadActivity = false;
         entry.serverMentioned = false;
+        entry.runtimeUrgent = false;
         entry.runtimeMentioned = false;
         return;
     }
@@ -299,12 +307,15 @@ void ChannelActivityTracker::recordViewed(const QString& channelId, uint64_t vie
     }
 
     entry.mentionCount = 0;
+    entry.urgentMentionCount = 0;
     entry.rootMentionCount = 0;
     entry.serverUnreadActivity = false;
     entry.runtimeUnreadActivity = false;
     entry.runtimeReplyUnreadActivity = false;
     entry.serverMentioned = false;
+    entry.runtimeUrgent = false;
     entry.runtimeMentioned = false;
+    entry.runtimeReplyUrgent = false;
     entry.runtimeReplyMentioned = false;
 }
 
@@ -329,7 +340,7 @@ void ChannelActivityTracker::markUnread(const QString& channelId,
                                         bool hasReadRootMessageCount,
                                         uint64_t mentionCount,
                                         uint64_t rootMentionCount,
-                                        bool hasRootMentionCount, bool checkpoint)
+                                        bool hasRootMentionCount, bool checkpoint, uint64_t urgentMentionCount)
 {
     if (channelId.isEmpty()) {
         return;
@@ -358,6 +369,7 @@ void ChannelActivityTracker::markUnread(const QString& channelId,
     }
     entry.pendingOwnRootMessageCount = 0;
 
+    entry.urgentMentionCount = urgentMentionCount;
     entry.mentionCount = mentionCount;
     entry.rootMentionCount = rootMentionCount;
     entry.hasRootMentionCount = hasRootMentionCount;
@@ -367,7 +379,9 @@ void ChannelActivityTracker::markUnread(const QString& channelId,
     entry.serverMentioned = entry.rootUnreadMode && hasRootMentionCount
         ? rootMentionCount > 0
         : mentionCount > 0;
+    entry.runtimeUrgent = false;
     entry.runtimeMentioned = false;
+    entry.runtimeReplyUrgent = false;
     entry.runtimeReplyMentioned = false;
 }
 
@@ -402,10 +416,13 @@ void ChannelActivityTracker::setMentioned(const QString& channelId, bool mention
     if (mentioned) {
         it->runtimeMentioned = true;
     } else {
+        it->urgentMentionCount = 0;
         it->mentionCount = 0;
         it->rootMentionCount = 0;
         it->serverMentioned = false;
+        it->runtimeUrgent = false;
         it->runtimeMentioned = false;
+        it->runtimeReplyUrgent = false;
         it->runtimeReplyMentioned = false;
     }
 }

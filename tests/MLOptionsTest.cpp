@@ -82,27 +82,81 @@ private slots:
         }
     }
 
-    void unreadConversationThreadSettingIsShared()
+    void activitySettings()
     {
-        auto* options = MLOptions::instance();
-        auto* option = options->optionObject<bool>(OPEN_UNREAD_CONVERSATION_THREAD,
-                                                   OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
-        const auto previous = option->value();
-        const auto restore = qScopeGuard([&] { option->setValue(previous); });
         for (bool desktop : {false, true}) {
-            option->setValue(true);
             QObject owner;
             ApplicationSettingsFeatures features;
             features.desktop = desktop;
             auto* form = createApplicationSettings(&owner, features);
-            const QString key = QString::fromLatin1(OPEN_UNREAD_CONVERSATION_THREAD);
-            QVERIFY(form->values().contains(key));
-            QCOMPARE(form->values().value(key).toBool(), true);
-            QVERIFY(form->setValue(key, false));
-            QCOMPARE(option->value().toBool(), true);
-            QVERIFY(form->apply());
-            QCOMPARE(option->value().toBool(), false);
-            QCOMPARE(createApplicationSettings(&owner, features)->values().value(key).toBool(), false);
+            for (const auto& setting : ActivitySettings) {
+                QVERIFY(form->setValue(setting.enabled, true));
+                QVERIFY(form->enabled(setting.priority));
+                QCOMPARE(form->maximum(setting.priority), 99);
+                QVERIFY(form->setValue(setting.priority, 76));
+                QVERIFY(form->setValue(setting.enabled, false));
+                QVERIFY(form->enabled(setting.priority));
+                QCOMPARE(form->values().value(setting.priority).toInt(), 76);
+            }
+        }
+    }
+
+    void uncheckedPriorityPersists()
+    {
+        const auto& setting = ActivitySettings[8];
+        auto* options = MLOptions::instance();
+        auto* priority = options->optionObject<int>(setting.priority, setting.priorityDefault);
+        auto* enabled = options->optionObject<bool>(setting.enabled, setting.enabledDefault);
+        const auto oldPriority = priority->value();
+        const auto oldEnabled = enabled->value();
+        const auto restore = qScopeGuard([&] {
+            priority->setValue(oldPriority);
+            enabled->setValue(oldEnabled);
+        });
+        QObject owner;
+        auto* form = createApplicationSettings(&owner, {});
+        QVERIFY(form->setValue(setting.enabled, true));
+        QVERIFY(form->setValue(setting.priority, 99));
+        QVERIFY(form->setValue(setting.enabled, false));
+        QVERIFY(form->apply());
+        QCOMPARE(priority->value().toInt(), 99);
+        auto* reopened = createApplicationSettings(&owner, {});
+        QVERIFY(reopened->enabled(setting.priority));
+        QCOMPARE(reopened->values().value(setting.priority).toInt(), 99);
+        const auto savedOrder = reopened->pairedRows();
+        QCOMPARE(savedOrder, form->pairedRows());
+        QVERIFY(reopened->setValue(setting.enabled, true));
+        reopened->sortPairedRows();
+        QVERIFY(reopened->pairedRows() != savedOrder);
+        QVERIFY(reopened->discard());
+        QCOMPARE(reopened->pairedRows(), savedOrder);
+        QVERIFY(!reopened->values().value(setting.enabled).toBool());
+    }
+
+    void sharedBooleanSettings()
+    {
+        for (const char* setting : {OPEN_UNREAD_CONVERSATION_THREAD, ActivitySettings[1].enabled, ActivitySettings[2].enabled}) {
+            auto* options = MLOptions::instance();
+            auto* option = options->optionObject<bool>(setting, true);
+            const auto previous = option->value();
+            const auto restore = qScopeGuard([&] { option->setValue(previous); });
+            for (bool desktop : {false, true}) {
+                option->setValue(true);
+                QObject owner;
+                ApplicationSettingsFeatures features;
+                features.desktop = desktop;
+                auto* form = createApplicationSettings(&owner, features);
+                const QString key = QString::fromLatin1(setting);
+                QVERIFY(form->values().contains(key));
+                QCOMPARE(form->values().value(key).toBool(), true);
+                QVERIFY(form->setValue(key, false));
+                QCOMPARE(option->value().toBool(), true);
+                QSignalSpy changed(option, &MLOptionObject::changed);
+                QVERIFY(form->apply());
+                QCOMPARE(changed.size(), 1);
+                QCOMPARE(option->value().toBool(), false);
+                QCOMPARE(createApplicationSettings(&owner, features)->values().value(key).toBool(), false);
+            }
         }
     }
 

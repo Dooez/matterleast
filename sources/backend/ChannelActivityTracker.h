@@ -64,6 +64,9 @@ public:
         bool serverUnreadActivity = false;
         bool runtimeUnreadActivity = false;
         bool runtimeReplyUnreadActivity = false;
+        uint64_t urgentMentionCount = 0;
+        bool runtimeUrgent = false;
+        bool runtimeReplyUrgent = false;
         bool serverMentioned = false;
         bool runtimeMentioned = false;
         bool runtimeReplyMentioned = false;
@@ -81,14 +84,15 @@ public:
     void setMembership(const QString& channelId, uint64_t lastViewedAt,
                        uint64_t readMessageCount, uint64_t readRootMessageCount,
                        bool hasReadRootMessageCount, uint64_t mentionCount,
-                       uint64_t rootMentionCount, bool hasRootMentionCount, bool muted);
+                       uint64_t rootMentionCount, bool hasRootMentionCount, bool muted,
+                       uint64_t urgentMentionCount = 0);
     void reconcileObservedActivity(const QString& channelId);
     void synchronizeChannel(const QString& channelId, uint64_t lastPostAt,
                             uint64_t totalMessageCount, uint64_t totalRootMessageCount,
                             bool hasTotalRootMessageCount, bool collapsedThreadsEnabled,
                             uint64_t lastRootAt = 0);
     void recordPost(const QString& channelId, uint64_t createdAt, bool ownPost,
-                    bool threadReply, bool mentioned, const QString& postId = {});
+                    bool threadReply, bool mentioned, const QString& postId = {}, bool urgent = false);
     void recordViewed(const QString& channelId, uint64_t viewedAt,
                       uint64_t totalMessageCount, uint64_t totalRootMessageCount,
                       bool hasTotalRootMessageCount);
@@ -100,7 +104,8 @@ public:
     void markUnread(const QString& channelId, uint64_t lastViewedAt,
                     uint64_t readMessageCount, uint64_t readRootMessageCount,
                     bool hasReadRootMessageCount, uint64_t mentionCount,
-                    uint64_t rootMentionCount, bool hasRootMentionCount, bool checkpoint = false);
+                    uint64_t rootMentionCount, bool hasRootMentionCount, bool checkpoint = false,
+                    uint64_t urgentMentionCount = 0);
     void setRecencyTimes(const QString& channelId, uint64_t approximateViewAt,
                          uint64_t openTimeAt);
     void setOpenTime(const QString& channelId, uint64_t openTimeAt);
@@ -114,6 +119,12 @@ public:
                          uint64_t totalMessages,
                          uint64_t totalRootMessages,
                          bool rootsOnly = false) const;
+    bool hasUrgentMention(const QString& channelId) const
+    {
+        const auto it = entries.constFind(channelId);
+        return it != entries.cend() && (it->urgentMentionCount || it->runtimeUrgent
+            || (!it->rootUnreadMode && it->runtimeReplyUrgent));
+    }
     bool hasMention(const QString& channelId) const;
     /** Whether CRT root counters, rather than all-message counters, define parent unread state. */
     bool usesRootUnreadCounts(const QString& channelId) const;

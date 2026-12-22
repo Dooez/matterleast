@@ -5,7 +5,9 @@
 #include <QMetaType>
 #include <QSet>
 #include <QUrl>
+#include <QVector>
 #include <QtGlobal>
+#include <algorithm>
 #include <utility>
 
 namespace SettingsForm {
@@ -187,6 +189,54 @@ bool Form::updateChoices(const QVariantMap& choices, const QVariantMap& changes)
     return true;
 }
 
+// Keep descriptor order stable for equal ranks and leave active editors
+// attached to their keys. Only the visual positions change at edit boundaries.
+void Form::sortPairedRows()
+{
+    struct Row {
+        QString key;
+        bool checked;
+        int priority;
+        int original;
+    };
+    QVariantMap positions;
+    QVector<Row> rows;
+    const auto finishGroup = [&] {
+        std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+            return a.checked != b.checked ? a.checked : a.priority > b.priority;
+        });
+        for (int i = 0; i < rows.size(); ++i) {
+            const auto& row = rows.at(i);
+            positions.insert(row.key, QVariantMap {
+                {"position", i}, {"offset", i - row.original},
+                {"separator", i > 0 && rows.at(i - 1).checked && !row.checked}
+            });
+        }
+        rows.clear();
+    };
+    QVariantMap previous;
+    for (const auto& entry : fields_) {
+        const auto descriptor = entry.toMap();
+        if (descriptor.value("hidden").toBool())
+            continue;
+        const bool paired = descriptor.value("presentation") == QLatin1String("pairedCheck");
+        if (!rows.isEmpty() && (!paired || descriptor.value("page") != previous.value("page")
+            || descriptor.value("group") != previous.value("group") || descriptor.value("tab") != previous.value("tab")))
+            finishGroup();
+        if (paired) {
+            const auto key = descriptor.value("key").toString();
+            rows.append(Row {key, values_.value(descriptor.value("checkKey").toString()).toBool(),
+                             values_.value(key).toInt(), int(rows.size())});
+            previous = descriptor;
+        }
+    }
+    finishGroup();
+    if (pairedRows_ != positions) {
+        pairedRows_ = positions;
+        emit pairedRowsChanged();
+    }
+}
+
 void Form::reload()
 {
     values_.clear();
@@ -202,6 +252,7 @@ void Form::reload()
     initial_ = values_;
     initialFields_ = fields_;
     constrain(values_);
+    sortPairedRows();
     emit valuesChanged();
 }
 
@@ -253,6 +304,8 @@ bool Form::apply()
     initialFields_ = fields_;
     if (immediate_)
         emit valuesChanged();
+    else
+        sortPairedRows();
     return true;
 }
 
@@ -268,6 +321,7 @@ bool Form::discard()
         fields_ = previousFields;
         return false;
     }
+    sortPairedRows();
     if (fields_ != previousFields)
         emit fieldsChanged();
     emit valuesChanged();
