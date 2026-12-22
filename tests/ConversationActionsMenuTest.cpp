@@ -35,6 +35,7 @@
 #include "backend/Backend.h"
 #include "backend/ChannelNamePolicy.h"
 #include "AccountTestSession.h"
+#include "FakeMattermostServer.h"
 #include "backend/ConversationsManager.h"
 #include "backend/Storage.h"
 #include "backend/types/BackendChannel.h"
@@ -382,6 +383,83 @@ private slots:
         QVERIFY(!model.effectiveNotifications(id).silent());
         QVERIFY(model.effectiveNotifications(QStringLiteral("moved")).paused());
         model.setNotificationRule(category, true, {});
+    }
+
+    void disconnectedExceptionRefreshesOnLogin()
+    {
+        AccountManager manager;
+        auto& account = AccountTestSession::createAccount(manager, QStringLiteral("offline-exception"));
+        const auto id = QStringLiteral("channel-offline");
+        auto& service = account.conversations();
+        service.setNotificationRule(id, false, {0, NotificationExceptions::Mode::AlwaysPopup});
+        NotificationExceptions editor({&account}, nullptr);
+        editor.show();
+        auto* list = editor.findChild<QTreeWidget*>("notificationExceptions");
+        QVERIFY(list && list->currentItem());
+        QCOMPARE(list->currentItem()->text(0), NotificationExceptions::tr("Server offline — %1").arg(id));
+        QVERIFY(account.storage()->addUser({{"id", "self"}, {"username", "user-b"}}, true));
+        QVERIFY(account.storage()->addGroupChannel({{"id", id}, {"name", "group"},
+            {"type", "G"}, {"display_name", "Group A"}}));
+        auto session = AccountTestSession::create(account);
+        QVERIFY(session);
+        QCOMPARE(list->currentItem()->text(0), QStringLiteral("Group A"));
+        service.setNotificationRule(id, false, {});
+    }
+
+    void missingExceptionChannelLookupDoesNotJoinChannel()
+    {
+        Test::FakeMattermostServer server("self");
+        const auto id = QString(26, QLatin1Char('a'));
+        server.lookupChannel = {{"id", id}, {"type", "P"}, {"display_name", "Channel A"}};
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("exception-lookup"));
+        fixture.backend.networkSession().setHost(server.origin());
+        auto& storage = fixture.backend.getStorage();
+        QVERIFY(storage.addUser({{"id", "self"}, {"username", "user-b"}}, true));
+        auto& service = fixture.account.conversations();
+        service.setNotificationRule(id, false, {0, NotificationExceptions::Mode::AlwaysPopup});
+        NotificationExceptions editor({&fixture.account}, nullptr);
+        auto* list = editor.findChild<QTreeWidget*>("notificationExceptions");
+        QVERIFY(list && list->currentItem());
+        QCOMPARE(server.channelLookupRequests, 0);
+        editor.show();
+        QTRY_COMPARE(list->currentItem()->text(0), QStringLiteral("Channel A"));
+        QCOMPARE(server.channelLookupRequests, 1);
+        QVERIFY(!storage.getChannelById(id));
+        service.setNotificationRule(id, false, {});
+    }
+
+    void exceptionEditorResolvesColdDirectProfileAndKeepsStagedMode()
+    {
+        Test::FakeMattermostServer server("self");
+        server.typingProfileFixture = true;
+        server.typingProfiles.insert("peer", QJsonObject{{"id", "peer"}, {"username", "user-a"}});
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("exception-names"));
+        auto& [manager, account, session, backend] = fixture;
+        backend.networkSession().setHost(server.origin());
+        auto& storage = backend.getStorage();
+        QVERIFY(storage.addUser({{"id", "self"}, {"username", "user-b"}}, true));
+        const auto id = QStringLiteral("direct-a");
+        QVERIFY(storage.addDirectChannel({{"id", id}, {"type", "D"}, {"name", "self__peer"}}));
+        auto& service = account.conversations();
+        using Mode = NotificationExceptions::Mode;
+        service.setNotificationRule(id, false, {0, Mode::AlwaysSound});
+        NotificationExceptions editor({&account}, nullptr);
+        auto* list = editor.findChild<QTreeWidget*>("notificationExceptions");
+        auto* mode = editor.findChild<QComboBox*>("notificationExceptionMode");
+        QVERIFY(list && mode && list->currentItem());
+        QVERIFY(list->currentItem()->text(0).contains(id));
+        editor.show();
+        mode->setCurrentIndex(int(Mode::Off));
+        QTRY_COMPARE(list->currentItem()->text(0), QStringLiteral("user-a"));
+        QCOMPARE(mode->currentIndex(), int(Mode::Off));
+        QCOMPARE(service.notificationRule(id, false).mode, Mode::AlwaysSound);
+        SingleAccountTestSession offline(account.id());
+        QCOMPARE(offline.account.conversations().notificationChannelName(id), QStringLiteral("user-a"));
+        service.setNotificationRule(id, false, {});
+        offline.account.conversations().loadNotificationRules(account.id());
+        QVERIFY(offline.account.conversations().notificationChannelName(id).isEmpty());
     }
 
     void exceptionEditorStagesChangesAndPrunesDefaults()

@@ -20,6 +20,7 @@ public:
     void apply();
 
 protected:
+    void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
 private:
@@ -31,6 +32,8 @@ private:
     };
     QVector<Entry> entries_;
     QTreeWidget* list_ = nullptr;
+    void refreshNames(Account* only = nullptr);
+    void updateName(QTreeWidgetItem* item);
     void prune();
 };
 } // namespace Mattermost
