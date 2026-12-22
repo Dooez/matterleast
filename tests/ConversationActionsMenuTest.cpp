@@ -1,3 +1,4 @@
+#include "ui/ApplicationAppearance.h"
 #include <QtTest>
 
 #include <QAction>
@@ -295,9 +296,9 @@ private slots:
             palette.setColor(QPalette::Base, QColor(value, value, value));
             palette.setColor(QPalette::Window, QColor(value, value, value));
             chat.setPalette(palette);
-            QCOMPARE(bar->palette().color(QPalette::Window), AppearancePalette::threadAccent(rootId, palette));
+            QCOMPARE(bar->palette().color(QPalette::Window), ThreadAppearance::instance().colors().accentFor(rootId, palette));
             QCOMPARE(editor->viewport()->palette().color(QPalette::Window),
-                     AppearancePalette::threadBackground(rootId, palette));
+                     ThreadAppearance::instance().colors().composerBackground(rootId, palette));
             auto* card = quote->findChild<QuotedPostPreview*>();
             QVERIFY(card && card->width() > 10);
             const auto pixel = card->grab().toImage().pixelColor(5, 2);

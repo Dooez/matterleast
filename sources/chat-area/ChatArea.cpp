@@ -17,6 +17,7 @@
  * along with MatterLeast. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "ui/ApplicationAppearance.h"
 #include "ChatArea.h"
 #include "InlineThreadExcerpt.h"
 #include "graphics/AppearancePalette.h"
@@ -850,9 +851,9 @@ void ChatArea::refreshThreadColors()
     const bool active = !inlineTarget.isEmpty();
     QPalette background;
     if (active) {
-        background.setColor(QPalette::Window, AppearancePalette::threadBackground(inlineTarget, palette()));
+        background.setColor(QPalette::Window, ThreadAppearance::instance().colors().composerBackground(inlineTarget, palette()));
         QPalette bar;
-        bar.setColor(QPalette::Window, AppearancePalette::threadAccent(inlineTarget, palette()));
+        bar.setColor(QPalette::Window, ThreadAppearance::instance().colors().accentFor(inlineTarget, palette()));
         threadBar->setPalette(bar);
     }
     ui->composerInputContainer->setPalette(background);
@@ -872,6 +873,7 @@ void ChatArea::replyInline(const QString& root)
     editor->setInlineRoot(root);
     if (!threadBar && !root.isEmpty()) {
         threadBar = new QWidget(this);
+        connect(&ThreadAppearance::instance(), &ThreadAppearance::changed, this, &ChatArea::refreshThreadColors);
         threadBar->setObjectName(QStringLiteral("inlineThreadBar"));
         threadBar->setFixedWidth(3);
         threadBar->setAutoFillBackground(true);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "ui/ApplicationAppearance.h"
 #include "InlineThreadExcerpt.h"
 #include <QEvent>
 #include <utility>
@@ -30,6 +31,7 @@ public:
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover);
+        connect(&ThreadAppearance::instance(), &ThreadAppearance::changed, this, [this] { update(); });
     }
 
     QSize sizeHint() const override
@@ -51,7 +53,7 @@ private:
         painter.drawText(QRect(0, 0, space, height()), Qt::AlignVCenter,
                          fontMetrics().elidedText(text(), Qt::ElideRight, space));
         IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
-                                      AppearancePalette::threadAccent(root_, palette()))
+                                      ThreadAppearance::instance().colors().accentFor(root_, palette()))
             .paint(&painter, width() - side, (height() - side) / 2, side, side);
     }
 

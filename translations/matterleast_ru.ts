@@ -2139,6 +2139,18 @@
 <context>
     <name>ColorSchemeEditor</name>
     <message>
+        <source>Reply background opacity</source>
+        <translation>Непрозрачность фона ответов</translation>
+    </message>
+    <message>
+        <source>Thread %1</source>
+        <translation>Обсуждение %1</translation>
+    </message>
+    <message>
+        <source>Thread accents</source>
+        <translation>Цвета обсуждений</translation>
+    </message>
+    <message>
         <location filename="../sources/ui/ColorSchemeEditor.cpp" line="242"/>
         <source>Color scheme editor</source>
         <translation>Редактор цветовых схем</translation>

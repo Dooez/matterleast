@@ -14,6 +14,7 @@
 #include <QPixmap>
 #include <QBrush>
 #include <QColorDialog>
+#include <QToolButton>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -91,8 +92,9 @@ public:
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     }
 
-    void setAppearance(const AppearancePalette& appearance, const QColor& fill)
+    void setAppearance(const AppearancePalette& appearance, const QColor& fill, QColor bar = {})
     {
+        bar_ = bar;
         fill_ = fill;
         auto colors = appearance.widgetPalette();
         colors.setColor(QPalette::WindowText, appearance.text);
@@ -106,6 +108,11 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        if (bar_.isValid()) {
+            painter.fillRect(0, 0, 3, height(), bar_);
+            painter.fillRect(rect().adjusted(3, 0, 0, 0), fill_);
+            return;
+        }
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill_);
@@ -113,7 +120,7 @@ protected:
     }
 
 private:
-    QColor fill_;
+    QColor fill_, bar_;
     QLabel *sender_, *message_, *time_;
 };
 
@@ -181,7 +188,7 @@ public:
         setMinimumWidth(300);
     }
 
-    void setAppearance(const AppearancePalette& appearance)
+    void setAppearance(const AppearancePalette& appearance, QColor accent)
     {
         const auto palette = appearance.widgetPalette();
         setPalette(palette);
@@ -218,8 +225,8 @@ public:
             chatPalette.setBrush(QPalette::Window, QBrush(pattern));
         }
         chat_->setPalette(chatPalette);
-        incoming_->setAppearance(appearance, appearance.chat.incoming);
-        outgoing_->setAppearance(appearance, appearance.chat.outgoing);
+        incoming_->setAppearance(appearance, accent.isValid() ? QColor(Qt::transparent) : appearance.chat.incoming, accent);
+        outgoing_->setAppearance(appearance, accent.isValid() ? appearance.threads.tint(accent) : appearance.chat.outgoing, accent);
         composer_->setPalette(palette);
         link_->setPalette(palette);
         update();
@@ -287,7 +294,7 @@ public:
         scroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
         columns->addWidget(scroll, 1);
 
-        const std::array<QString, 15> names{
+        std::array<QString, 27> names{
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Window")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Surface")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Header")),
@@ -306,9 +313,31 @@ public:
         };
         grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Interface")), controls), 0, 0, 1, 4);
         grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Chat")), controls), 7, 0, 1, 4);
+        disclosure_ = new QToolButton(controls);
+        disclosure_->setObjectName(QStringLiteral("schemeThreadAccents"));
+        disclosure_->setText(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Thread accents")));
+        disclosure_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        disclosure_->setCheckable(true);
+        disclosure_->setArrowType(Qt::RightArrow);
+        grid->addWidget(disclosure_, 11, 0, 1, 4);
+        auto* section = new QWidget(controls);
+        auto* threads = new QGridLayout(section);
+        threads->setContentsMargins(0, 0, 0, 0);
+        grid->addWidget(section, 12, 0, 1, 4);
+        section->hide();
+        connect(disclosure_, &QToolButton::toggled, this, [this, section](bool expanded) {
+            disclosure_->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+            section->setVisible(expanded);
+            updatePreview();
+        });
         for (size_t i = 0; i < names.size(); ++i) {
-            const int row = int(i / 2) + (i < 12 ? 1 : 2);
-            const int col = int(i % 2) * 2;
+            const bool thread = i >= roleCount;
+            const int index = int(thread ? i - roleCount : i);
+            if (thread)
+                names[i] = editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Thread %1")).arg(index + 1);
+            auto* target = thread ? threads : grid;
+            const int row = index / 2 + (thread ? 0 : (i < 12 ? 1 : 2));
+            const int col = index % 2 * 2;
             auto* button = new QPushButton(controls);
             button->setObjectName(QStringLiteral("schemeColor%1").arg(int(i)));
             button->setAccessibleName(names[i]);
@@ -316,23 +345,25 @@ public:
             button->setFixedWidth(qMax(44, button->fontMetrics().height() * 2));
             auto* title = label(names[i], controls);
             title->setBuddy(button);
-            grid->addWidget(title, row, col);
-            grid->addWidget(button, row, col + 1);
+            target->addWidget(title, row, col);
+            target->addWidget(button, row, col + 1);
             swatches_[i] = button;
             connect(button, &QPushButton::clicked, this, [this, i, name = names[i]] {
-                QColorDialog dialog(*palette_.colorRoles()[i], this);
+                const auto original = palette_;
+                if (i >= roleCount) previewAccent_ = i - roleCount;
+                QColorDialog dialog(swatchColor(i), this);
                 dialog.setWindowTitle(name);
-                const auto original = *palette_.colorRoles()[i];
                 connect(&dialog, &QColorDialog::currentColorChanged, this, [this, i](const QColor& color) {
-                    if (!color.isValid()) return;
-                    *palette_.colorRoles()[i] = color;
-                    updatePreview();
+                    if (color.isValid()) {
+                        setSwatchColor(i, color);
+                        updatePreview();
+                    }
                 });
                 if (dialog.exec() == QDialog::Accepted) {
-                    *palette_.colorRoles()[i] = dialog.selectedColor();
+                    setSwatchColor(i, dialog.selectedColor());
                     store();
                 } else {
-                    *palette_.colorRoles()[i] = original;
+                    palette_ = original;
                 }
                 updatePreview();
             });
@@ -346,7 +377,20 @@ public:
         dark_ = new QCheckBox(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Dark scheme")), controls);
         dark_->setObjectName(QStringLiteral("schemeDark"));
         grid->addWidget(dark_, 10, 0, 1, 4);
-        grid->setRowStretch(11, 1);
+        threadOpacity_ = new QSpinBox(section);
+        threadOpacity_->setObjectName(QStringLiteral("schemeThreadOpacity"));
+        threadOpacity_->setRange(0, 100);
+        threadOpacity_->setSuffix(QStringLiteral("%"));
+        auto* tintLabel = label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Reply background opacity")), section);
+        tintLabel->setBuddy(threadOpacity_);
+        threads->addWidget(tintLabel, 6, 0, 1, 3);
+        threads->addWidget(threadOpacity_, 6, 3);
+        connect(threadOpacity_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value) {
+            palette_.threads.opacity = value / 100.0;
+            store();
+            updatePreview();
+        });
+        grid->setRowStretch(13, 1);
         connect(opacity_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value) {
             palette_.chat.patternOpacity = value / 100.0;
             store();
@@ -407,6 +451,8 @@ private:
         if (AppearanceScheme::desktopChatUsesBase(id, catalog_))
             palette_.chat.background = palette_.surface;
         const QSignalBlocker opacityBlock(opacity_), darkBlock(dark_);
+        const QSignalBlocker threadBlock(threadOpacity_);
+        threadOpacity_->setValue(qRound(palette_.threads.opacity * 100));
         opacity_->setValue(qRound(palette_.chat.patternOpacity * 100));
         dark_->setChecked(catalog_.dark(id));
         updatePreview();
@@ -421,24 +467,42 @@ private:
         }
     }
 
+    QColor swatchColor(size_t i)
+    {
+        return i < roleCount ? *palette_.colorRoles()[i] : palette_.threads.color(i - roleCount, palette_.surface);
+    }
+
+    void setSwatchColor(size_t i, const QColor& color)
+    {
+        if (i < roleCount) {
+            *palette_.colorRoles()[i] = color;
+            return;
+        }
+        auto& accents = palette_.threads.accents;
+        if (!accents.front().isValid())
+            for (size_t j = 0; j < accents.size(); ++j)
+                accents[j] = palette_.threads.color(j, palette_.surface);
+        accents[i - roleCount] = color;
+    }
+
     void updatePreview()
     {
-        const auto colors = palette_.colorRoles();
-        for (size_t i = 0; i < colors.size(); ++i) {
+        for (size_t i = 0; i < swatches_.size(); ++i) {
+            const auto color = swatchColor(i);
             QPixmap swatch(24, 14);
-            swatch.fill(*colors[i]);
+            swatch.fill(color);
             QPainter painter(&swatch);
             painter.setPen(QColor(Qt::gray));
             painter.drawRect(swatch.rect().adjusted(0, 0, -1, -1));
             painter.end();
             swatches_[i]->setIcon(QIcon(swatch));
             swatches_[i]->setIconSize(swatch.size());
-            swatches_[i]->setToolTip(colors[i]->name());
+            swatches_[i]->setToolTip(color.name());
         }
         const bool builtin = AppearanceCatalog::builtinIds().contains(id_);
         reset_->setEnabled(builtin && !catalog_.entry(id_).isEmpty());
         remove_->setEnabled(!builtin);
-        preview_->setAppearance(palette_);
+        preview_->setAppearance(palette_, disclosure_->isChecked() ? swatchColor(roleCount + previewAccent_) : QColor());
     }
 
     void saveAs()
@@ -512,7 +576,11 @@ private:
     QSpinBox* opacity_;
     QCheckBox* dark_;
     SchemePreview* preview_;
-    std::array<QPushButton*, 15> swatches_{};
+    static constexpr size_t roleCount = 15;
+    size_t previewAccent_ = 0;
+    QToolButton* disclosure_;
+    QSpinBox* threadOpacity_;
+    std::array<QPushButton*, 27> swatches_{};
 };
 
 } // namespace

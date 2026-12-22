@@ -15,7 +15,8 @@ or server setting owns UI appearance.
 The example omits the required role values. `colors` contains window,
 surface, header, headerText, text, muted, placeholder, link, accent,
 accentText, divider and avatar; `chat` contains background, incoming,
-outgoing and patternOpacity. Every color is an opaque six-digit HEX value,
+outgoing and patternOpacity. Optional chat fields threadAccents (12 colors) and
+threadBackgroundOpacity (0 to 1) customize inline threads. Every color is an opaque six-digit HEX value,
 opacity is a number from 0 to 1. Invalid entries are ignored; malformed or
 unknown document versions fall back to built-ins. Names are bounded to 100
 characters, the catalog to 128 entries and input to 1 MiB. Native/System
@@ -41,7 +42,9 @@ other mapping and Android's existing global selector remain unchanged.
 
 Appearance → Edit schemes opens a modal, local editing session. Fifteen
 swatches in a two-column grid open QColorDialog; a separate opacity control
-and Dark scheme checkbox complete the editor. The compact preview uses
+and Dark scheme checkbox follow the grid. The collapsed Thread accents
+section adds twelve swatches and a shared reply background opacity.
+Expanding it previews the selected accent on a starter and a reply. The compact preview uses
 ordinary widgets, the real palette conversion and the same desktop
 wallpaper tile renderer as the timeline. It intentionally does not create
 a live Account, ChatArea or network-backed post widget. Preview colors
@@ -103,12 +106,12 @@ The desktop chat header uses a one-pixel divider with the live palette's
 `Mid` role. Splitters respect the configured divider except for dark
 palettes where it is nearly indistinguishable from the window background.
 
-Inline thread accents use a fixed set of twelve light/dark pairs in
-AppearancePalette. A stable FNV-1a hash over the starter ID's UTF-16 code
-units selects the pair. The row bar, symbolic icon, background tint and
-composer preview share that selection. Collisions are expected. Custom
-schemes use the variant matching the Base role without new persisted roles.
-Thread rows and the active input share the same accent blended over Window.
-The full-height composer bar uses the unblended accent. Quote cards paint
+Inline thread accents default to twelve light/dark pairs in AppearancePalette.
+A stable FNV-1a hash over the starter ID's UTF-16 code units selects the
+slot. Collisions are expected. Until customized, the colors follow Base
+lightness. The starter and replies share a solid bar. Only replies tint
+the underlying chat background, at 18/255 opacity by default. The symbolic
+icon and composer bar use the solid accent. The composer retains its fixed
+blend over Window independently of reply opacity. Quote cards paint
 an opaque gray derived from Base and Text so the surrounding tint cannot bleed
 through. Their own gray bar remains visible inside the thread bar.

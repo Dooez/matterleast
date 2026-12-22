@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QRegularExpression>
 
 namespace Mattermost {
@@ -63,6 +64,14 @@ bool AppearanceCatalog::validEntry(const QJsonObject& entry)
         return true;
     };
     const auto chat = entry.value("chat").toObject();
+    if (chat.contains("threadAccents")) {
+        const auto accents = chat.value("threadAccents").toArray();
+        if (accents.size() != 12) return false;
+        for (const auto& accent : accents)
+            if (!color.match(accent.toString()).hasMatch()) return false;
+    }
+    const auto tint = chat.value("threadBackgroundOpacity");
+    if (!tint.isUndefined() && (tint.toDouble(-1) < 0 || tint.toDouble() > 1)) return false;
     const auto opacity = chat.value("patternOpacity");
     return check(entry.value("colors").toObject(), interfaceRoles())
         && check(chat, chatRoles()) && opacity.isDouble()
@@ -152,6 +161,9 @@ bool AppearanceCatalog::setEntry(const QString& id, const QJsonObject& entry)
     for (const auto& role : chatRoles())
         chat.insert(role, entry.value("chat").toObject().value(role));
     chat.insert("patternOpacity", entry.value("chat").toObject().value("patternOpacity"));
+    const auto source = entry.value("chat").toObject();
+    for (const auto& key : {QStringLiteral("threadAccents"), QStringLiteral("threadBackgroundOpacity")})
+        if (source.contains(key)) chat.insert(key, source.value(key));
     entries_.insert(id, QJsonObject{{"name", entry.value("name").toString().trimmed()},
         {"dark", entry.value("dark")}, {"colors", colors}, {"chat", chat}});
     return true;

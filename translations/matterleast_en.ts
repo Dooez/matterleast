@@ -2030,6 +2030,18 @@
 <context>
     <name>ColorSchemeEditor</name>
     <message>
+        <source>Reply background opacity</source>
+        <translation>Reply background opacity</translation>
+    </message>
+    <message>
+        <source>Thread %1</source>
+        <translation>Thread %1</translation>
+    </message>
+    <message>
+        <source>Thread accents</source>
+        <translation>Thread accents</translation>
+    </message>
+    <message>
         <location filename="../sources/ui/ColorSchemeEditor.cpp" line="149"/>
         <source>Channels</source>
         <translation type="unfinished"></translation>

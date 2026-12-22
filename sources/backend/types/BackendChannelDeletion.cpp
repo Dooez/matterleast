@@ -42,6 +42,19 @@ void BackendChannel::deletePost(QString postId)
             if (BackendPost* rootPost = findPostById(existingPost->root_id)) {
                 if (rootPost->reply_count > 0) {
                     --rootPost->reply_count;
+                    rootPost->has_thread = rootPost->reply_count > 0;
+                } else if (rootPost->has_thread) {
+                    // Only a partial starter can have known replies without a count.
+                    // Resolve that ambiguity on deletion, never during row painting.
+                    rootPost->has_thread = false;
+                    for (auto it = rootIdAndPostList.crbegin(); it != rootIdAndPostList.crend(); ++it) {
+                        if (it->first != rootPost->id) continue;
+                        const auto* reply = postIdToPost.value(it->second);
+                        if (reply && !reply->isDeleted) {
+                            rootPost->has_thread = true;
+                            break;
+                        }
+                    }
                 }
                 emit onPostEdited(*rootPost);
             }

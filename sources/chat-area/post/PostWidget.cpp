@@ -261,6 +261,12 @@ PostWidget::PostWidget(Account& account,
         ui->horizontalLayout->indexOf(ui->authorName) + 1,
         statusEmojiLabel_, 0, Qt::AlignVCenter);
     statusEmojiLabel_->hide();
+    if (chatArea && chatArea->inlineThreads()) {
+        connect(&ThreadAppearance::instance(), &ThreadAppearance::changed, this, [this] {
+            refreshInlineThreadButton();
+            update();
+        });
+    }
     if (chatArea && chatArea->inlineThreads() && !post.root_id.isEmpty()) {
         ui->postRootLayout->setContentsMargins(12, 0, 0, 0);
         const int index = ui->horizontalLayout->indexOf(ui->time) + 1;
@@ -925,7 +931,7 @@ void PostWidget::refreshInlineThreadButton()
 {
     if (!inlineThreadButton_) return;
     QPalette colors;
-    colors.setColor(QPalette::ButtonText, AppearancePalette::threadAccent(post.root_id, palette()));
+    colors.setColor(QPalette::ButtonText, ThreadAppearance::instance().colors().accentFor(post.root_id, palette()));
     inlineThreadButton_->setPalette(colors);
     inlineThreadButton_->setEnabled(!post.isDeleted && !wholeMessageSelectionMode_
                                     && presentationMode_ == PresentationMode::Interactive);
@@ -1043,13 +1049,21 @@ void PostWidget::contextMenuEvent(QContextMenuEvent* event)
 void PostWidget::paintEvent(QPaintEvent* event)
 {
     QWidget::paintEvent(event);
-    const bool inlineReply = parentChatArea && parentChatArea->inlineThreads() && !post.root_id.isEmpty();
-    if (inlineReply) {
+    const bool inlineMode = parentChatArea && parentChatArea->inlineThreads();
+    const bool inlineReply = inlineMode && !post.root_id.isEmpty();
+    // Restored replies can establish the thread before its summary arrives.
+    const bool starter = inlineMode && !inlineReply && !post.isDeleted && post.has_thread;
+    // Align the whole thread to the starter avatar, independent of reply indentation.
+    constexpr int barWidth = 3;
+    const int avatarLeft = normalRowMargins_.left();
+    const QRect threadBar(avatarLeft - barWidth, 0, barWidth, height());
+    if (inlineReply || starter) {
         QPainter painter(this);
-        QColor color = AppearancePalette::threadAccent(post.root_id, palette());
-        painter.fillRect(6, 0, 3, height(), color);
-        painter.fillRect(rect().adjusted(9, 0, 0, 0),
-                         AppearancePalette::threadBackground(post.root_id, palette()));
+        const auto& colors = ThreadAppearance::instance().colors();
+        const auto accent = colors.accentFor(inlineReply ? post.root_id : post.id, palette());
+        painter.fillRect(threadBar, accent);
+        if (inlineReply)
+            painter.fillRect(rect().adjusted(avatarLeft, 0, 0, 0), colors.tint(accent));
     }
     if (bubbleTheme_) {
         QPainter painter(this);
@@ -1107,10 +1121,15 @@ void PostWidget::paintEvent(QPaintEvent* event)
             drawSurface(path, bubbleIncomingColor_);
         }
     }
-    // The opaque thread surface covers the viewport's ordinary hover highlight.
-    if (inlineReply && hovered_) {
+    if (hovered_ && (inlineReply || starter)) {
         QPainter painter(this);
-        painter.fillRect(rect().adjusted(6, 0, 0, 0), PostListWidget::postHoverOverlay(palette()));
+        const auto overlay = PostListWidget::postHoverOverlay(palette());
+        painter.fillRect(threadBar, overlay);
+        if (inlineReply) {
+            // Only compensate for the portion of viewport hover obscured by the tint.
+            if (!bubbleTheme_) painter.setOpacity(ThreadAppearance::instance().colors().opacity);
+            painter.fillRect(rect().adjusted(avatarLeft, 0, 0, 0), overlay);
+        }
     }
     if (!wholeMessageSelected_
         && !property("_mmqt_contextMenuActive").toBool()) {
@@ -1193,7 +1212,7 @@ void PostWidget::setHovered(bool hovered, bool immediate)
         return;
     }
 
-    if (hovered_ != hovered && parentChatArea && parentChatArea->inlineThreads() && !post.root_id.isEmpty())
+    if (hovered_ != hovered && parentChatArea && parentChatArea->inlineThreads())
         update();
     hovered_ = hovered;
     if (hovered_) {
@@ -3279,6 +3298,7 @@ void PostWidget::connectReactionActions()
 void PostWidget::addThreadButton()
 {
     if (!presentationActive()) return;
+    if (parentChatArea && parentChatArea->inlineThreads()) update();
     // The floating toolbar is the action entry point even before the first
     // reply. The persistent summary represents existing thread state only.
     if (!parentChatArea || parentChatArea->isThread
