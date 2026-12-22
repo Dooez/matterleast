@@ -179,18 +179,15 @@ private slots:
         const auto b = postId(2);
         for (int count : {10000, 100000, 1000000}) {
             Probe source(channel);
-            QElapsedTimer timer;
-            timer.start();
             source.resizeLogicalTail(count);
             source.assignExactWindow(count - 2, {a, b});
             FilteredPostSource filtered(source, [a](const BackendPost& post) { return post.id != a; });
             QCOMPARE(filtered.availableIndices(), QVector<int>{count - 2});
             QVERIFY(source.lookups < 20);
-            const auto startup = timer.nsecsElapsed();
-            timer.restart();
+            source.lookups = 0;
             source.resizeLogicalTail(count + 1);
             source.assignExactWindow(count, {postId(3)});
-            qInfo() << "rows" << count << "startup ns" << startup << "append ns" << timer.nsecsElapsed();
+            QVERIFY(source.lookups < 20);
             QCOMPARE(source.indexOfPost(postId(3)), count);
             source.resizeLogicalTail(count);
             QCOMPARE(source.indexOfPost(postId(3)), -1);

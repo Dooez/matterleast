@@ -1,4 +1,3 @@
-#include "ui/ApplicationAppearance.h"
 #include <QtTest>
 
 #include <QAction>
@@ -22,7 +21,7 @@
 #include <QSystemTrayIcon>
 #include "application/ApplicationRuntime.h"
 #include "chat-area/ChatArea.h"
-#include "graphics/AppearancePalette.h"
+#include "ui/ApplicationAppearance.h"
 #include <QToolButton>
 #include "chat-area/QuotedReplyController.h"
 #include "chat-area/QuotedPostPreview.h"

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-#include "ui/ApplicationAppearance.h"
 #include "InlineThreadExcerpt.h"
 #include <QEvent>
 #include <utility>
@@ -9,7 +8,7 @@
 #include "backend/PostRepository.h"
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendPost.h"
-#include "graphics/AppearancePalette.h"
+#include "ui/ApplicationAppearance.h"
 #include "ui/IconUtils.h"
 #include "navigation/AppNavigationService.h"
 #include <QToolButton>

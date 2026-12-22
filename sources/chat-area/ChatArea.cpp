@@ -17,10 +17,9 @@
  * along with MatterLeast. if not, see https://www.gnu.org/licenses/.
  */
 
-#include "ui/ApplicationAppearance.h"
 #include "ChatArea.h"
 #include "InlineThreadExcerpt.h"
-#include "graphics/AppearancePalette.h"
+#include "ui/ApplicationAppearance.h"
 #include "QuotedReplyController.h"
 #include <QToolButton>
 #include <QPushButton>
