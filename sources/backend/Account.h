@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <memory>
 #include <functional>
 
@@ -47,6 +49,8 @@ class Account final : public QObject
 public:
     ~Account() override;
 
+    bool inlineThreads(const QString& channelId) const;
+    void setInlineThreads(const QString& channelId, bool enabled);
     QString id() const { return _accountId; }
     const WorkspaceLayout::Account* record() const;
     Backend* backend() const;
@@ -67,7 +71,7 @@ public:
     // One source chain per live presentation. A retired thread can transfer
     // its confirmed logical history to the bounded account-local idle cache.
     AbstractPostSource* createPostSource(BackendChannel& channel, const QString& rootId,
-                                         QObject& owner);
+                                         QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
     void retainThreadPostSource(BackendChannel& channel, AbstractPostSource& source);
     bool loginInProgress() const { return _state == AccountConnectionState::Connecting; }
     const LoginFailure& lastLoginFailure() const { return _lastLoginFailure; }
@@ -85,6 +89,7 @@ public:
     void flushSidebarCache();
 
 signals:
+    void inlineThreadsChanged(const QString& channelId, bool enabled);
     void stateChanged();
     void savedSearchesChanged();
     // Published only for authenticated sessions, and cleared on retirement.

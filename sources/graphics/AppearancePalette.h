@@ -5,21 +5,89 @@
 #include <algorithm>
 
 #include <QColor>
+#include <QJsonArray>
 #include <QPalette>
 #include <QString>
 #include <array>
+#include <QVector>
 #include "options/AppearanceCatalog.h"
 
 namespace Mattermost {
 
 // Shared color roles only. Neither Qt Widgets nor Qt Quick owns this policy.
 struct AppearancePalette {
+    struct ThreadColors {
+        QVector<QColor> accents = QVector<QColor>(12);
+        bool randomHues = true;
+        qreal opacity = 18.0 / 255;
+
+        QColor tint(QColor color) const
+        {
+            color.setAlphaF(opacity);
+            return color;
+        }
+
+        QColor composerBackground(const QString& root, const QPalette& palette) const
+        {
+            const auto threadAccent = accentFor(root, palette);
+            const auto base = palette.color(QPalette::Window);
+            const auto blend = [](int background, int foreground) {
+                return (background * 237 + foreground * 18 + 127) / 255;
+            };
+            return QColor(blend(base.red(), threadAccent.red()), blend(base.green(), threadAccent.green()),
+                          blend(base.blue(), threadAccent.blue()));
+        }
+
+        static QColor defaultFixedAccent(const QColor& base)
+        {
+            return generatedAccent(215, base);
+        }
+
+        static QColor generatedAccent(int hue, const QColor& base)
+        {
+            // Average saturation and value of the original dark and light palettes.
+            return (base.lightness() < 128 ? QColor::fromHsv(hue, 123, 248)
+                                           : QColor::fromHsv(hue, 221, 180)).toRgb();
+        }
+
+        QColor color(std::size_t index, const QColor& base) const
+        {
+            if (index < static_cast<std::size_t>(accents.size()) && accents[static_cast<int>(index)].isValid()) return accents[static_cast<int>(index)];
+            static constexpr QRgb light[] = {
+                0x2563eb, 0x9333ea, 0x047857, 0xb45309, 0xbe185d, 0x0e7490,
+                0x4f46e5, 0xb91c1c, 0x4d7c0f, 0xc2410c, 0x7e22ce, 0x0f766e};
+            static constexpr QRgb dark[] = {
+                0x93c5fd, 0xd8b4fe, 0x6ee7b7, 0xfcd34d, 0xf9a8d4, 0x67e8f9,
+                0xa5b4fc, 0xfca5a5, 0xbef264, 0xfdba74, 0xe879f9, 0x5eead4};
+            if (index < 12) return QColor::fromRgb((base.lightness() < 128 ? dark : light)[index]);
+            return generatedAccent(static_cast<int>(index * 360 / qMax(1, accents.size())), base);
+        }
+
+        QColor accentFor(const QString& root, const QPalette& palette) const
+        {
+            quint32 hash = 2166136261u;
+            for (QChar ch : root) hash = (hash ^ ch.unicode()) * 16777619u;
+            if (!randomHues)
+                return accents.isEmpty() ? generatedAccent(static_cast<int>(hash % 360), palette.color(QPalette::Base))
+                    : color(hash % static_cast<std::size_t>(accents.size()), palette.color(QPalette::Base));
+
+            // MurmurHash3 finalizer disperses similar IDs before hue selection.
+            hash ^= hash >> 16;
+            hash *= 0x85ebca6bu;
+            hash ^= hash >> 13;
+            hash *= 0xc2b2ae35u;
+            hash ^= hash >> 16;
+            return generatedAccent(static_cast<int>(hash % 360), palette.color(QPalette::Base));
+        }
+    };
+
     QColor window, surface, header, headerText, text, muted, placeholder,
         link, accent, accentText, divider, avatar;
     struct ChatDecoration {
         QColor background, incoming, outgoing;
         qreal patternOpacity;
     } chat;
+    ThreadColors threads{};
 
     std::array<QColor*, 15> colorRoles()
     {
@@ -40,6 +108,14 @@ struct AppearancePalette {
         for (int i = 0; i < chatKeys.size(); ++i)
             decoration.insert(chatKeys.at(i), roles[size_t(interfaceKeys.size() + i)]->name());
         decoration.insert("patternOpacity", chat.patternOpacity);
+        decoration.insert("randomThreadColors", threads.randomHues);
+        if (!threads.accents.isEmpty() && threads.accents.front().isValid()) {
+            QJsonArray accents;
+            for (const auto& color : threads.accents) accents.append(color.name());
+            decoration.insert("threadAccents", accents);
+        }
+        if (threads.opacity != ThreadColors{}.opacity)
+            decoration.insert("threadBackgroundOpacity", threads.opacity);
         return {{"name", name}, {"dark", dark}, {"colors", colors}, {"chat", decoration}};
     }
 
@@ -57,6 +133,12 @@ struct AppearancePalette {
             *roles[size_t(i)] = QColor(colors.value(interfaceKeys.at(i)).toString());
         for (int i = 0; i < chatKeys.size(); ++i)
             *roles[size_t(interfaceKeys.size() + i)] = QColor(decoration.value(chatKeys.at(i)).toString());
+        const auto accents = decoration.value("threadAccents").toArray();
+        result.threads.accents.clear();
+        result.threads.randomHues = decoration.value("randomThreadColors").toBool(accents.isEmpty());
+        for (int i = 0; i < accents.size(); ++i)
+            result.threads.accents.push_back(QColor(accents.at(i).toString()));
+        result.threads.opacity = decoration.value("threadBackgroundOpacity").toDouble(result.threads.opacity);
         result.chat.patternOpacity = decoration.value("patternOpacity").toDouble();
         return result;
     }

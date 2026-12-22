@@ -86,6 +86,9 @@ A separate `tail_windows` table records ordered IDs from server responses that a
 newest edge. This provenance is essential: individually cached rows do not form a contiguous window.
 Direct lookups, reaction invalidation and LRU eviction can all create holes. Window reads therefore
 return only a newest still-complete suffix after the last missing/corrupt row.
+Schema 6 extends the account/channel/root key with `include_replies`. A transaction copies existing
+collapsed and thread windows with the flag cleared. Only inline channel windows set it. The migration
+leaves encrypted post bodies untouched.
 
 Client-only annotations such as `_mmqt_sender_name` and `_mmqt_current_user_mentioned` are transient.
 When a raw REST/cache refresh omits them, in-place refresh preserves already-known local annotation

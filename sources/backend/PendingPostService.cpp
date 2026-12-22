@@ -368,13 +368,13 @@ QString PendingPostService::enqueueMessage(BackendChannel& channel, const QStrin
 }
 
 QVector<QString> PendingPostService::pendingIds(const QString& channelId,
-                                                const QString& rootId) const
+                                                const QString& rootId, ChannelHistoryMode mode) const
 {
     QVector<QString> result;
     result.reserve(order.size());
     for (const QString& id : order) {
         const PendingPost* post = pendingPost(id);
-        if (post && post->channelId == channelId && post->rootId == rootId) {
+        if (post && post->channelId == channelId && (mode == ChannelHistoryMode::Inline || post->rootId == rootId)) {
             result.push_back(id);
         }
     }

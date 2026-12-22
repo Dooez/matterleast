@@ -50,6 +50,14 @@ public:
     virtual QStringList typingUsers() const { return {}; }
 
     virtual int itemCount() const = 0;
+    // Sorted snapshot for initial attachment across unloaded gaps.
+    virtual QVector<int> availableIndices() const
+    {
+        QVector<int> result;
+        for (int i = 0, count = itemCount(); i < count; ++i)
+            if (isAvailable(i)) result.append(i);
+        return result;
+    }
     virtual bool isAvailable(int index) const = 0;
     virtual BackendPost* postAt(int index) const = 0;
 

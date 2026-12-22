@@ -66,10 +66,11 @@ QStringList uniqueChronological(const QStringList& ids)
 
 ChannelPostSource::ChannelPostSource(PostRepository& repository,
                                      BackendChannel& channelInstance,
-                                     QObject* parent)
+                                     QObject* parent, ChannelHistoryMode mode)
     : IndexedPostSource(channelInstance, parent)
     , repository_(repository)
-    , hasRootCountEstimate(channelInstance.has_total_msg_count_root)
+    , historyMode(mode)
+    , hasRootCountEstimate(historyMode == ChannelHistoryMode::Inline || channelInstance.has_total_msg_count_root)
 {
     bindTypingContext({});
     if (hasRootCountEstimate) {
@@ -79,7 +80,7 @@ ChannelPostSource::ChannelPostSource(PostRepository& repository,
         // non-empty history. An actually empty channel immediately reconciles
         // back to zero.
         postIds.resize(std::max(1, currentLogicalCount()));
-        seedCachedPosts();
+        if (historyMode == ChannelHistoryMode::Collapsed) seedCachedPosts();
     } else {
         // Without total_msg_count_root there is no honest absolute oldest->newest
         // coordinate system yet. Start with at most a provably newest cached root
@@ -113,8 +114,7 @@ ChannelPostSource::ChannelPostSource(PostRepository& repository,
         const BackendPost* deletedPost = channel.postIdToPost.value(postId, nullptr);
         const bool removeLikeOfficialClient = deletedPost
             && deletedPost->isOwnPost()
-            && deletedPost->root_id.isEmpty()
-            && !deletedPost->hidden;
+            && (historyMode == ChannelHistoryMode::Inline || !deletedPost->hidden);
 
         if (!deletedPost || removeLikeOfficialClient) {
             retireDeletedPost(postId);
@@ -170,7 +170,7 @@ bool ChannelPostSource::adoptNavigationContext(const QString& targetPostId,
             continue;
         }
         BackendPost* post = channel.postIdToPost.value(id, nullptr);
-        if (!post || post->hidden || !post->root_id.isEmpty()) {
+        if (!post || (historyMode == ChannelHistoryMode::Collapsed && post->hidden)) {
             continue;
         }
         seen.insert(id);
@@ -501,7 +501,7 @@ void ChannelPostSource::requestRange(int first,
                         }
                     }
                     emit guard->rangeRequestFinished(first, last);
-                });
+                }, historyMode);
             return;
         }
 
@@ -552,7 +552,7 @@ void ChannelPostSource::requestRange(int first,
                         }
                     }
                     emit guard->rangeRequestFinished(first, last);
-                });
+                }, historyMode);
             return;
         }
     }
@@ -670,7 +670,7 @@ void ChannelPostSource::requestRange(int first,
                 } else {
                     emit guard->rangeRequestFinished(first, last);
                 }
-            });
+            }, historyMode);
         return;
     }
 
@@ -786,7 +786,7 @@ void ChannelPostSource::requestRange(int first,
                 } else {
                     emit guard->rangeRequestFinished(first, last);
                 }
-            });
+            }, historyMode);
         return;
     }
 
@@ -813,18 +813,14 @@ void ChannelPostSource::requestRange(int first,
         ++tailPageRequests;
         repository_.loadChannelPage(
             channel, 0, fetchCount,
-            [guard, first, last, gated](const PostRepository::Page& result) {
+            [guard, first, last, gated, countAtRequest = itemCount()](const PostRepository::Page& result) {
                 if (!guard) {
                     return;
                 }
                 --guard->tailPageRequests;
                 if (result.success) {
                     guard->startupTailHandled = true;
-                    if (result.postIds.empty()) {
-                        guard->reconcileRootCount(0);
-                    } else {
-                        guard->placePage(0, result.postIds, result.prevPostId);
-                    }
+                    guard->placePage(0, countAtRequest, result.postIds, result.prevPostId);
                 }
                 if (gated) {
                     guard->finishBoundaryRequest();
@@ -835,7 +831,7 @@ void ChannelPostSource::requestRange(int first,
                     guard->startupValidationDeferred = false;
                     guard->validateStartupTail();
                 }
-            });
+            }, historyMode);
         return;
     }
 
@@ -867,7 +863,7 @@ void ChannelPostSource::requestRange(int first,
             << "] page=" << page << " perPage=" << ServerPageSize;
         repository_.loadChannelPage(
             channel, page, ServerPageSize,
-            [guard, page, requestedFirst, oldestPage, finishPage](
+            [guard, page, requestedFirst, oldestPage, finishPage, countAtRequest = itemCount()](
                 const PostRepository::Page& result) {
                 if (!guard) {
                     return;
@@ -881,7 +877,7 @@ void ChannelPostSource::requestRange(int first,
                     return;
                 }
 
-                guard->placePage(page, result.postIds, result.prevPostId);
+                guard->placePage(page, countAtRequest, result.postIds, result.prevPostId);
 
                 // For small estimates we deliberately take the normal ten-post
                 // path first. If the estimated oldest page is full, however,
@@ -895,7 +891,7 @@ void ChannelPostSource::requestRange(int first,
                     return;
                 }
                 finishPage();
-            });
+            }, historyMode);
     }
 }
 
@@ -955,7 +951,7 @@ void ChannelPostSource::probeEstimatedOldestBoundary(
                 guard->oldestBoundaryEmptyPage = page;
             }
             guard->probeOldestBoundary();
-        });
+        }, historyMode);
 }
 
 void ChannelPostSource::resolveOldestBoundary(int emptyPage,
@@ -1131,7 +1127,7 @@ void ChannelPostSource::probeOldestBoundary()
                     guard->oldestBoundaryEmptyPage, page);
             }
             guard->probeOldestBoundary();
-        });
+        }, historyMode);
 }
 
 void ChannelPostSource::loadOldestBoundaryPage(int page)
@@ -1148,7 +1144,7 @@ void ChannelPostSource::loadOldestBoundaryPage(int page)
     QPointer<ChannelPostSource> guard(this);
     repository_.loadChannelPage(
         channel, page, ServerPageSize,
-        [guard, page](const PostRepository::Page& result) {
+        [guard, page, countAtRequest = itemCount()](const PostRepository::Page& result) {
             if (!guard || !guard->oldestBoundaryProbeInFlight) {
                 return;
             }
@@ -1193,13 +1189,13 @@ void ChannelPostSource::loadOldestBoundaryPage(int page)
             guard->oldestBoundaryNonEmptyPage = std::max(
                 guard->oldestBoundaryNonEmptyPage, page);
             const int returned = static_cast<int>(result.postIds.size());
+            guard->placePage(page, countAtRequest, result.postIds, result.prevPostId);
+            if (!guard) return;
             if (returned < ServerPageSize) {
-                guard->placePage(page, result.postIds, result.prevPostId);
                 guard->finishOldestBoundaryProbe();
                 return;
             }
 
-            guard->placePage(page, result.postIds, result.prevPostId);
             guard->oldestBoundaryMaterializedFullPage = page;
             if (guard->oldestBoundaryEmptyPage == page + 1) {
                 guard->reconcileRootCount((page + 1) * ServerPageSize);
@@ -1225,7 +1221,7 @@ void ChannelPostSource::loadOldestBoundaryPage(int page)
                 return;
             }
             guard->probeOldestBoundary();
-        });
+        }, historyMode);
 }
 
 void ChannelPostSource::finishOldestBoundaryProbe()
@@ -1263,7 +1259,7 @@ void ChannelPostSource::reconcileRootCount(int actualCount)
     // later metadata refreshes do not recreate a deleted-root phantom prefix or
     // discard count-excluded system roots. The server counter can subsequently
     // advance with normal messages; this signed adjustment advances with it.
-    rootCountAdjustment = actualCount - std::max(0, channel.total_msg_count_root);
+    rootCountAdjustment = actualCount - std::max(0, (historyMode == ChannelHistoryMode::Inline ? channel.total_msg_count : channel.total_msg_count_root));
 
     if (actualCount == oldCount) {
         return;
@@ -1369,19 +1365,19 @@ void ChannelPostSource::requestEarlier(int rows)
 
     if (postIds.isEmpty()) {
         repository_.loadChannelPage(
-            channel, 0, ServerPageSize, std::move(completed));
+            channel, 0, ServerPageSize, std::move(completed), historyMode);
         return;
     }
 
     repository_.loadChannelBefore(
-        channel, postIds.first(), std::clamp(rows, ServerPageSize, 100), std::move(completed));
+        channel, postIds.first(), std::clamp(rows, ServerPageSize, 100), std::move(completed), historyMode);
 }
 
 int ChannelPostSource::currentLogicalCount() const
 {
     if (hasRootCountEstimate) {
         const int adjustedServerCount = std::max(
-            0, channel.total_msg_count_root + rootCountAdjustment);
+            0, (historyMode == ChannelHistoryMode::Inline ? channel.total_msg_count : channel.total_msg_count_root) + rootCountAdjustment);
         return std::max(static_cast<int>(postIds.size()), adjustedServerCount);
     }
     return static_cast<int>(postIds.size());
@@ -1552,7 +1548,7 @@ bool ChannelPostSource::placeNavigationContext(const QString& targetPostId,
     }
 
     BackendPost* target = channel.postIdToPost.value(targetPostId, nullptr);
-    if (!target || target->hidden || !target->root_id.isEmpty()) {
+    if (!target || (historyMode == ChannelHistoryMode::Collapsed && target->hidden)) {
         return false;
     }
 
@@ -1884,7 +1880,7 @@ void ChannelPostSource::seedCachedPosts()
 
     const int index = static_cast<int>(postIds.size()) - 1;
     postIds[index] = newest->id;
-    rebuildIndex();
+    postIndexes.insert(newest->id, index);
     emit rangeAvailable(index, index);
 }
 
@@ -1937,13 +1933,13 @@ void ChannelPostSource::hydrateCachedTail()
 
             BackendPost* newest = guard->channel.postIdToPost.value(
                 result.postIds.last(), nullptr);
-            if (!newest || (guard->channel.last_root_post_at != 0
-                            && newest->create_at != guard->channel.last_root_post_at)) {
+            const auto edge = channelHistoryEdge(guard->channel, guard->historyMode);
+            if (!newest || (edge != 0 && newest->create_at != edge)) {
                 qCDebug(lcTimelineChannel).nospace()
                     << "CACHE_TAIL_SKIP channel=" << guard->channel.id
                     << " reason=newest-mismatch cached="
                     << (newest ? newest->create_at : 0)
-                    << " channel=" << guard->channel.last_root_post_at;
+                    << " channel=" << edge;
                 guard->validateStartupTail();
                 return;
             }
@@ -1989,7 +1985,7 @@ void ChannelPostSource::hydrateCachedTail()
                 << " last=" << (first + usableCount - 1)
                 << " count=" << usableCount;
             guard->validateStartupTail();
-        });
+        }, historyMode);
 }
 
 void ChannelPostSource::resyncAfterReconnect()
@@ -2076,7 +2072,7 @@ void ChannelPostSource::resyncAfterCursor(const QString& cursor)
                     if (guard) guard->resyncAfterReconnect();
                 });
             }
-        });
+        }, historyMode);
 }
 
 void ChannelPostSource::validateStartupTail()
@@ -2097,17 +2093,13 @@ void ChannelPostSource::validateCachedTail()
     QPointer<ChannelPostSource> guard(this);
     repository_.loadChannelPage(
         channel, 0, ServerPageSize,
-        [guard](const PostRepository::Page& result) {
+        [guard, countAtRequest = itemCount()](const PostRepository::Page& result) {
             if (!guard || !result.success) {
                 return;
             }
             guard->startupTailHandled = true;
-            if (result.postIds.isEmpty()) {
-                guard->reconcileRootCount(0);
-                return;
-            }
-            guard->placePage(0, result.postIds, result.prevPostId);
-        });
+            guard->placePage(0, countAtRequest, result.postIds, result.prevPostId);
+        }, historyMode);
 }
 
 void ChannelPostSource::retireDeletedPost(const QString& postId)
@@ -2168,14 +2160,32 @@ void ChannelPostSource::removeLogicalRange(int first, int count)
     eraseLogicalSlots(first, count);
 }
 
-void ChannelPostSource::placePage(int page, const QStringList& chronologicalIds,
+void ChannelPostSource::placePage(int page, int countAtRequest, const QStringList& chronologicalIds,
                                   const QString& prevPostId)
 {
-    if (!hasRootCountEstimate || postIds.isEmpty() || chronologicalIds.isEmpty()) {
+    if (!hasRootCountEstimate || postIds.isEmpty()) {
         return;
     }
 
     const int returned = static_cast<int>(chronologicalIds.size());
+
+    // A page-zero snapshot can predate live appends. Only inspect the tail
+    // added during this request, stopping at overlap with the server window.
+    int newerRows = page * ServerPageSize;
+    if (page == 0 && itemCount() > countAtRequest) {
+        const auto* newest = chronologicalIds.isEmpty() ? nullptr
+            : channel.postIdToPost.value(chronologicalIds.last());
+        for (int i = itemCount() - 1; i >= countAtRequest; --i) {
+            const auto* live = postAt(i);
+            if (!live || (newest && !isPostChronologicallyAfter(*live, *newest)))
+                break;
+            ++newerRows;
+        }
+    }
+    if (!returned) {
+        if (page == 0) reconcileRootCount(newerRows);
+        return;
+    }
 
     // The predecessor cursor is stronger than the count estimate: reserve
     // its still-unloaded position before publishing/filtering the page. This
@@ -2183,17 +2193,17 @@ void ChannelPostSource::placePage(int page, const QStringList& chronologicalIds,
     // including when the entire response is rejected by a projection. No
     // transport is started until the view actually demands that position.
     if (!prevPostId.isEmpty()) {
-        ensureMinimumRootCount(page * ServerPageSize + returned + 1);
+        ensureMinimumRootCount(newerRows + returned + 1);
     } else if (returned < ServerPageSize) {
-        reconcileRootCount(page * ServerPageSize + returned);
+        reconcileRootCount(newerRows + returned);
     } else {
         // Page zero can be sized to a viewport larger than the absolute-page
         // unit; all returned identities still need their own logical slots.
-        ensureMinimumRootCount(page * ServerPageSize + returned);
+        ensureMinimumRootCount(newerRows + returned);
     }
 
     const int first = std::max(0,
-        static_cast<int>(postIds.size()) - page * ServerPageSize - returned);
+        static_cast<int>(postIds.size()) - newerRows - returned);
 
     const int count = std::min(returned,
                                static_cast<int>(postIds.size()) - first);
@@ -2265,7 +2275,7 @@ void ChannelPostSource::prependDiscovered(const QStringList& chronologicalIds)
 
 void ChannelPostSource::appendTransientPost(const BackendPost& post)
 {
-    if (post.id.isEmpty() || post.hidden || !post.root_id.isEmpty()
+    if (post.id.isEmpty() || (historyMode == ChannelHistoryMode::Collapsed && post.hidden)
         || indexOfPost(post.id) >= 0) {
         return;
     }
@@ -2277,7 +2287,7 @@ void ChannelPostSource::appendTransientPost(const BackendPost& post)
     const int index = static_cast<int>(postIds.size());
     postIds.push_back(post.id);
     provisionalPostIds.insert(post.id);
-    rebuildIndex();
+    postIndexes.insert(post.id, index);
 
     qCDebug(lcTimelineChannel).nospace()
         << "TRANSIENT_LIVE_TAIL channel=" << channel.id
@@ -2293,7 +2303,7 @@ void ChannelPostSource::appendTransientPost(const BackendPost& post)
 
 void ChannelPostSource::appendLivePost(BackendPost& post)
 {
-    if (post.hidden || !post.root_id.isEmpty()) {
+    if (historyMode == ChannelHistoryMode::Collapsed && post.hidden) {
         return;
     }
 

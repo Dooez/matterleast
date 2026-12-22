@@ -88,6 +88,12 @@ not mapped as the current suffix. `last_post_at` is not sufficient because a thr
 general channel activity without changing the root-post timeline. Older server payloads that omit
 `last_root_post_at` use the existing compatibility fallback in `BackendChannel`.
 
+Inline history uses the same provisional startup path with a separate ordered window of up to ten
+roots and replies from page zero. Its freshness check uses `last_post_at` because a reply can be
+the newest row. A starter outside that window is unnecessary for placement. Both modes share cached
+bodies and eviction policy. A missing or stale window leaves placement to server paging. Fallback
+polling includes replies while an inline view watches the channel.
+
 An HTTP fallback poll without a resident root cursor also reads page zero. When the channel
 has a known newest root timestamp at dispatch, roots at or before that timestamp are history.
 They remain available to normal paging and must not be announced again as live appends.

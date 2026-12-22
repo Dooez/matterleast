@@ -316,9 +316,6 @@ protected:
     // call this while their row retirement hooks are still available.
     void destroyMaterializedWidgets();
 
-    /** Override when some unmeasured items have a better per-index estimate. */
-    virtual int estimatedItemHeight(int index) const;
-
     /**
      * Keep hover paint on a materialized item while an external overlay
      * logically belonging to that row owns the pointer. This affects only the

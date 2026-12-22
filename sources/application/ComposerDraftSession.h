@@ -46,7 +46,8 @@ public:
                   QJsonObject metadata, std::function<void(bool, const QString&)> callback);
     Submission submit(PendingPostService& outbox, BackendChannel& channel,
                       DraftEntry entry, const QList<PendingAttachment>& attachments,
-                      const QString& pendingId, const QJsonObject& metadata = {});
+                      const QString& pendingId, const QJsonObject& metadata = {},
+                      const QString& inlineRoot = {});
 private:
     auto beginUpdate();
     QPointer<DraftService> _drafts;

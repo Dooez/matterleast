@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <functional>
 
 #include <QByteArray>
@@ -83,7 +85,7 @@ public:
     void storeChannelTailWindow(const QString& server,
                                 const QString& userId,
                                 const QString& channelId,
-                                const QStringList& chronologicalPostIds);
+                                const QStringList& chronologicalPostIds, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Persist provenance for an authoritative newest thread-reply window. */
     void storeThreadTailWindow(const QString& server,
@@ -97,7 +99,7 @@ public:
                                const QString& userId,
                                const QString& channelId,
                                int limit,
-                               ReadCallback callback);
+                               ReadCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Read the newest still-complete cached thread-reply suffix. */
     void loadThreadTailWindow(const QString& server,

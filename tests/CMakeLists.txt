@@ -897,7 +897,12 @@ if(TARGET matterleast-widgets)
     add_executable(post-reaction-interaction-test
         PostReactionInteractionTest.cpp "${CMAKE_SOURCE_DIR}/resource.qrc")
     target_link_libraries(post-reaction-interaction-test PRIVATE matterleast-widgets Qt${QT_VERSION_MAJOR}::Test)
-    add_test(NAME post-reaction-interaction-test COMMAND post-reaction-interaction-test)
+    if(WIN32)
+        add_test(NAME post-reaction-interaction-test COMMAND post-reaction-interaction-test
+            -o "${CMAKE_CURRENT_BINARY_DIR}/post-reaction-interaction-test.txt,txt")
+    else()
+        add_test(NAME post-reaction-interaction-test COMMAND post-reaction-interaction-test)
+    endif()
     set_tests_properties(post-reaction-interaction-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 

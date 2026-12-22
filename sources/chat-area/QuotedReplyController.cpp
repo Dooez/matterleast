@@ -45,6 +45,16 @@ QuotedReplyController::QuotedReplyController(ChatArea& sourceArea)
     ensureUi();
 }
 
+QToolButton* QuotedReplyController::addCloseButton(QHBoxLayout& layout)
+{
+    auto* button = new QToolButton(layout.parentWidget());
+    button->setText(QString::fromUtf8("×"));
+    button->setAutoRaise(true);
+    button->setCursor(Qt::PointingHandCursor);
+    layout.addWidget(button, 0, Qt::AlignTop);
+    return button;
+}
+
 void QuotedReplyController::ensureUi()
 {
     if (preview || !area.ui || !area.ui->outgoingPostCreator
@@ -66,11 +76,7 @@ void QuotedReplyController::ensureUi()
     preview = new QuotedPostPreview(previewRow, 2);
     rowLayout->addWidget(preview, 1);
 
-    cancelButton = new QToolButton(previewRow);
-    cancelButton->setText(QString::fromUtf8("×"));
-    cancelButton->setAutoRaise(true);
-    cancelButton->setCursor(Qt::PointingHandCursor);
-    rowLayout->addWidget(cancelButton, 0, Qt::AlignTop);
+    cancelButton = addCloseButton(*rowLayout);
 
     area.ui->composerInputLayout->insertWidget(0, previewRow);
 
@@ -83,10 +89,15 @@ void QuotedReplyController::ensureUi()
 void QuotedReplyController::begin(const BackendPost& post)
 {
     ensureUi();
-    if (!editor || !preview || editor->isReadOnly()
+    if (!editor || !preview || post.isDeleted || post.id.isEmpty()
+        || post.channel_id != area.channel.id || editor->isReadOnly()
+        || (area.inlineThreads() && !editor->canReplyInline())
         || editor->property(EditingPostProperty).toBool()) {
         return;
     }
+
+    if (area.inlineThreads())
+        area.replyInline(post.root_id.isEmpty() ? post.id : post.root_id);
 
     // A changed property triggers restoreReply synchronously. An unchanged
     // property still needs to refresh the selected body.
@@ -127,6 +138,7 @@ void QuotedReplyController::cancel()
     }
 
     editor->setProperty(PostProps::ReplyToPostId, QString());
+    editor->setFocus(Qt::OtherFocusReason);
     quoteModel.clear();
     if (mode == Mode::Reply) {
         mode = Mode::None;
@@ -237,6 +249,13 @@ void QuotedReplyController::syncVisibility()
     }
 
     previewRow->setVisible(visible);
+    auto* layout = area.ui->composerLayout;
+    auto* attach = area.ui->attachButton;
+    const bool right = hasReply || !editor->inlineReplyRoot().isEmpty();
+    if ((layout->indexOf(attach) > layout->indexOf(wrapper)) != right) {
+        layout->removeWidget(attach);
+        layout->insertWidget(layout->indexOf(wrapper) + (right ? 1 : 0), attach, 0, Qt::AlignBottom);
+    }
     if (wrapper) {
         wrapper->updateGeometry();
     }

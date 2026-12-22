@@ -1,3 +1,10 @@
+#include "ui/ApplicationAppearance.h"
+#include "ui/ColorSchemeEditor.h"
+#include "options/ApplicationSettings.h"
+#include <QDialog>
+#include <QCheckBox>
+#include <QSpinBox>
+#include <QToolButton>
 #include <algorithm>
 
 #include <QApplication>
@@ -30,6 +37,7 @@
 #include "AccountTestSession.h"
 #include "chat-area/PostListWidget.h"
 #include "chat-area/ChatArea.h"
+#include "graphics/AppearancePalette.h"
 #include "chat-area/post/ThreadSummaryWidget.h"
 #include "options/MLOptions.h"
 #include "Settings.h"
@@ -54,6 +62,150 @@ class PostReactionInteractionTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // Set the Windows settings scope before MLOptions is created.
+        QCoreApplication::setOrganizationName(QStringLiteral("matterleast-tests"));
+        QCoreApplication::setApplicationName(QStringLiteral("post-reaction-interaction-test"));
+    }
+
+    void threadAccentEditor()
+    {
+        ApplicationSettingsFeatures features;
+        features.desktop = true;
+        std::unique_ptr<SettingsForm::Form> form(createApplicationSettings(nullptr, features));
+        const auto original = form->values();
+        QTimer::singleShot(0, this, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            const auto close = qScopeGuard([dialog] { dialog->reject(); });
+            auto* toggle = dialog->findChild<QToolButton*>("schemeThreadAccents");
+            auto* opacity = dialog->findChild<QSpinBox*>("schemeThreadOpacity");
+            auto* last = dialog->findChild<QPushButton*>("schemeThreadColor11");
+            auto* randomColors = dialog->findChild<QCheckBox*>("schemeRandomThreadColors");
+            QVERIFY(toggle && opacity && last && randomColors);
+            QVERIFY(!opacity->isVisible() && !last->isVisible());
+            toggle->click();
+            QVERIFY(randomColors->isChecked() && !last->isVisible());
+            randomColors->click();
+            QVERIFY(opacity->isVisible() && last->isVisible());
+            randomColors->click();
+            QVERIFY(opacity->isVisible() && !last->isVisible());
+            QCOMPARE(opacity->value(), 7);
+            opacity->setValue(0);
+            toggle->click();
+            QVERIFY(!opacity->isVisible());
+        });
+        editColorSchemes(*form, nullptr);
+        QCOMPARE(form->values(), original);
+    }
+
+    void inlineHoverCoversThreadBarAndBackground()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("inline-hover"));
+        auto& account = fixture.account;
+        auto& storage = fixture.backend.getStorage();
+        QVERIFY(AccountTestSession::seedLoginUser(fixture.backend, {{"id", "user-a"}, {"username", "user_a"}}));
+        auto* channel = storage.addGroupChannel({{"id", "channel-a"}, {"type", "G"}});
+        QVERIFY(channel);
+        QVERIFY(channel->addPost({{"id", "root-a"}, {"channel_id", channel->id},
+            {"user_id", "user-a"}, {"message", "Starter"}, {"create_at", 1}}));
+        auto* reply = channel->addPost({{"id", "reply-a"}, {"channel_id", channel->id},
+            {"user_id", "user-a"}, {"root_id", "root-a"}, {"message", "Reply"}, {"create_at", 2}});
+        QVERIFY(reply);
+        account.setInlineThreads(channel->id, true);
+        const auto restore = qScopeGuard([&] { account.setInlineThreads(channel->id, false); });
+        QVERIFY(account.inlineThreads(channel->id));
+        ChatArea area(&account, *channel, QString(), false);
+        QVERIFY(area.inlineThreads());
+        PostWidget widget(account, *reply, nullptr, &area);
+        widget.resize(480, 100);
+        auto* open = widget.findChild<QPushButton*>(QStringLiteral("inlineThreadButton"));
+        QVERIFY(open);
+        QVERIFY(open->isEnabled());
+        QSignalSpy requested(&area, &ChatArea::threadToggleRequested);
+        QTest::mouseClick(open, Qt::LeftButton);
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.first().first().toString(), QStringLiteral("root-a"));
+        auto* root = channel->postIdToPost.value(reply->root_id);
+        QVERIFY(root);
+        PostWidget starter(account, *root, nullptr, &area);
+        starter.resize(widget.size());
+        const auto render = [](PostWidget& widget) {
+            QImage image(widget.size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            widget.render(&image, QPoint(), QRegion(), QWidget::DrawWindowBackground);
+            return image;
+        };
+        auto* avatar = starter.findChild<QWidget*>(QStringLiteral("authorAvatar"));
+        QVERIFY(avatar);
+        render(starter);
+        const int edge = avatar->mapTo(&starter, QPoint()).x();
+        QVERIFY(edge >= 4);
+        for (int base : {25, 245}) {
+            auto palette = widget.palette();
+            palette.setColor(QPalette::Window, QColor(base, base, base));
+            palette.setColor(QPalette::Base, QColor(base, base, base));
+            palette.setColor(QPalette::Highlight, QColor(185, 95, 60));
+            widget.setPalette(palette);
+            QCOMPARE(open->palette().color(QPalette::ButtonText),
+                     ThreadAppearance::instance().colors().accentFor(reply->root_id, palette));
+            widget.setHovered(false, true);
+            const auto normal = render(widget);
+            starter.setPalette(palette);
+            const auto parent = render(starter);
+            QCOMPARE(parent.pixel(edge - 1, 5), normal.pixel(edge - 1, 5));
+            QCOMPARE(parent.pixel(12, 5), parent.pixel(edge - 4, 5));
+            widget.setHovered(true, true);
+            const auto hovered = render(widget);
+            QCOMPARE(hovered.pixel(edge - 4, 5), normal.pixel(edge - 4, 5));
+            QVERIFY(hovered.pixel(edge - 1, 5) != normal.pixel(edge - 1, 5));
+            QVERIFY(hovered.pixel(12, 5) != normal.pixel(12, 5));
+            widget.setHovered(false, true);
+            QCOMPARE(render(widget), normal);
+        }
+        auto& appearance = ThreadAppearance::instance();
+        auto colors = appearance.colors();
+        const auto restoreColors = qScopeGuard([&appearance, colors] { appearance.apply(colors); });
+        const QColor accent("#987654");
+        colors.randomHues = false;
+        colors.accents.fill(accent);
+        for (int opacity : {0, 1}) {
+            colors.opacity = opacity;
+            appearance.apply(colors);
+            QCOMPARE(open->palette().color(QPalette::ButtonText), accent);
+            const auto row = render(widget);
+            QCOMPARE(row.pixelColor(edge - 1, 5), accent);
+            const auto parent = render(starter);
+            QCOMPARE(parent.pixelColor(edge - 3, 5), accent);
+            QCOMPARE(parent.pixelColor(edge - 1, 5), accent);
+            QCOMPARE(parent.pixel(edge, 5), parent.pixel(edge - 4, 5));
+            QCOMPARE(row.pixelColor(12, 5), opacity ? accent : row.pixelColor(edge - 4, 5));
+            const auto entry = [&] {
+                auto palette = AppearancePalette::builtinForScheme("light");
+                palette.threads = colors;
+                return palette.toEntry("Scheme A", false);
+            }();
+            AppearanceCatalog catalog;
+            QVERIFY(catalog.setEntry("custom-test", entry));
+            const auto restored = AppearancePalette::fromEntry(
+                AppearanceCatalog::fromJson(catalog.toJson()).entry("custom-test"));
+            QVERIFY(!restored.threads.randomHues);
+            QCOMPARE(restored.threads.opacity, colors.opacity);
+            QVERIFY(restored.threads.accents == colors.accents);
+        }
+        auto* second = channel->addPost({{"id", "reply-b"}, {"channel_id", channel->id},
+            {"user_id", "user-a"}, {"root_id", root->id}, {"message", "Reply B"}, {"create_at", 3}});
+        QVERIFY(second);
+        root->reply_count = 0; // Partial starter snapshot with a known reply.
+        QCOMPARE(render(starter).pixelColor(edge - 1, 5), accent);
+        channel->deletePost(second->id);
+        QCOMPARE(render(starter).pixelColor(edge - 1, 5), accent);
+        channel->deletePost(reply->id);
+        const auto plain = render(starter);
+        QCOMPARE(plain.pixel(edge - 1, 5), plain.pixel(edge - 4, 5));
+    }
+
     void stackedReactionsPlaceReplyChipBeforeParticipants()
     {
         auto* option = MLOptions::instance()->optionObject<bool>(CHAT_STACK_REACTIONS, false);

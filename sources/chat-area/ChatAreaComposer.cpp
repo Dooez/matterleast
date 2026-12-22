@@ -409,6 +409,7 @@ void ChatArea::changeEvent(QEvent* event)
         || event->type() == QEvent::ApplicationPaletteChange
         || event->type() == QEvent::StyleChange) {
         if (ui) {
+            refreshThreadColors();
             ui->addEmojiButton->update();
             ui->attachButton->update();
             ui->sendButton->update();

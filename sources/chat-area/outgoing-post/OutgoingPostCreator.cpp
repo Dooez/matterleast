@@ -265,6 +265,7 @@ struct OutgoingPostData {
 	std::unique_ptr<BackendNewPollData> pollData;
     DraftEntry draft;
 	QString pendingPostId;
+    QString inlineRoot;
     QJsonObject metadata;
     qint64 scheduledAt = 0;
     QList<PendingAttachment> attachments;
@@ -417,7 +418,7 @@ void OutgoingPostCreator::init(Account& account,
 	sendButton = &sendButtonInstance;
     sendButton->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(sendButton, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
-        if (!backend || !backend->postCreator().scheduledPostsAvailable() || outgoingPostData
+        if (!inlineRoot.isEmpty() || !backend || !backend->postCreator().scheduledPostsAvailable() || outgoingPostData
             || scheduledEditBusy_ || (isEditingPost() && !isScheduledEditing())
             || (toPlainText().trimmed().isEmpty() && !attachmentList
                 && scheduledEdit_.value(QStringLiteral("file_ids")).toArray().isEmpty())
@@ -637,7 +638,7 @@ void OutgoingPostCreator::onAttachButtonClick()
 
 bool OutgoingPostCreator::beginScheduledEdit(const QJsonObject& post)
 {
-    if (!backend || !channel || outgoingPostData || isEditingPost()
+    if (!inlineRoot.isEmpty() || !backend || !channel || outgoingPostData || isEditingPost()
         || !backend->postCreator().scheduledPostsAvailable()
         || post.value(QStringLiteral("id")).toString().isEmpty()
         || post.value(QStringLiteral("channel_id")).toString() != channel->id
@@ -716,7 +717,7 @@ void OutgoingPostCreator::submitScheduledEdit(qint64 time, bool sendNow)
 
 void OutgoingPostCreator::postEditInitiated(BackendPost& post)
 {
-	if (!repository_ || isCreatingPost() || isScheduledEditing()) {
+	if (!inlineRoot.isEmpty() || !repository_ || isCreatingPost() || isScheduledEditing()) {
 		qDebug() << "Post edit unavailable or already creating post";
 		emit postEditFinished();
 		return;
@@ -805,6 +806,10 @@ void OutgoingPostCreator::sendPostButtonAction()
 
 void OutgoingPostCreator::submitComposer(qint64 scheduledAt)
 {
+    if (!inlineRoot.isEmpty() && (scheduledAt || postToEdit || isScheduledEditing())) {
+        QMessageBox::warning(this, tr("Reply in thread"), tr("Cancel the thread reply before editing or scheduling."));
+        return;
+    }
     if (isScheduledEditing()) {
         submitScheduledEdit(scheduledAt);
         return;
@@ -880,11 +885,12 @@ void OutgoingPostCreator::submitComposer(qint64 scheduledAt)
 		}
 
 		const auto initialPollData = PostCreateService::parsePollCommand(
-            message, root_id, pollCommandTeamId());
+            message, inlineRoot.isEmpty() ? root_id : inlineRoot, pollCommandTeamId());
 
 		auto* pollDialog = new NewPollDialog(this, initialPollData);
 		QPointer<NewPollDialog> pollDialogGuard(pollDialog);
-		connect(pollDialog, &QDialog::accepted, this, [this, pollDialogGuard, message] {
+		connect(pollDialog, &QDialog::accepted, this, [this, pollDialogGuard, message, target = inlineRoot] {
+            if (target != inlineRoot) return;
 			if (!pollDialogGuard || !backend || outgoingPostData || postToEdit
                 || attachmentList || !property(PostProps::ReplyToPostId).toString().isEmpty()
                 || (!messageText().isEmpty() && messageText() != message)) {
@@ -905,6 +911,7 @@ void OutgoingPostCreator::submitComposer(qint64 scheduledAt)
     }
 
 	outgoingPostData = std::make_unique<OutgoingPostData>();
+    outgoingPostData->inlineRoot = inlineRoot;
     outgoingPostData->scheduledAt = scheduledAt;
     if (scheduledAt) {
         const QPointer<OutgoingPostCreator> guard(this);
@@ -1075,10 +1082,13 @@ void OutgoingPostCreator::sendPost()
             [guard, generation](bool success) {
                 if (!guard || guard->sessionGeneration_ != generation)
                     return;
-                if (success)
+                if (success) {
+                    const auto target = guard->outgoingPostData->pollData->rootId;
                     guard->finishSend();
-                else
+                    if (guard && !target.isEmpty()) emit guard->inlineReplySent(target);
+                } else {
                     guard->failSend();
+                }
             });
     } else {
         if (!outbox_) {
@@ -1087,7 +1097,7 @@ void OutgoingPostCreator::sendPost()
         }
         const auto* sending = outgoingPostData.get();
         const auto submitted = draftSession.submit(*outbox_, *channel, sending->draft,
-            sending->attachments, sending->pendingPostId, sending->metadata);
+            sending->attachments, sending->pendingPostId, sending->metadata, sending->inlineRoot);
         if (!guard || outgoingPostData.get() != sending)
             return;
         if (!submitted.accepted()) {
@@ -1097,7 +1107,9 @@ void OutgoingPostCreator::sendPost()
         // The durable outbox owns upload/retry/correlation after admission.
         if (outgoingPostData->draft.rootId.isEmpty())
             resetMessagePriority();
+        const QString target = sending->inlineRoot;
         finishSend(submitted.pendingId);
+        if (guard && !target.isEmpty()) emit inlineReplySent(target);
     }
 }
 

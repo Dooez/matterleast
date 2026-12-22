@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -111,7 +113,8 @@ public:
     void clear();
     bool online() const;
     PostCacheService& cacheService() { return postCache; }
-    void setChannelUpdatesRequested(QObject& consumer, BackendChannel& channel, bool requested);
+    void setChannelUpdatesRequested(QObject& consumer, BackendChannel& channel, bool requested,
+                                    ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Fetch one post by id and quietly merge it into its known channel cache. */
     void loadPost(const QString& postId, PostCallback callback);
@@ -150,24 +153,24 @@ public:
     void loadChannelPage(BackendChannel& channel,
                          int page,
                          int perPage,
-                         PageCallback callback);
+                         PageCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Load a provenance-backed cached newest main-channel suffix. */
     void loadCachedChannelTail(BackendChannel& channel,
                                int limit,
-                               PageCallback callback);
+                               PageCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Extend an arbitrary channel window toward older posts from a known post. */
     void loadChannelBefore(BackendChannel& channel,
                            const QString& beforePostId,
                            int perPage,
-                           PageCallback callback);
+                           PageCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Extend an arbitrary channel window toward newer posts from a known post. */
     void loadChannelAfter(BackendChannel& channel,
                           const QString& afterPostId,
                           int perPage,
-                          PageCallback callback);
+                          PageCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /**
      * Load a bounded channel context around a semantic target post. Only a
@@ -177,7 +180,7 @@ public:
                            const QString& postId,
                            ContextCallback callback,
                            bool forceContext = false, int perSide = 0,
-                           bool targetAlreadyFetched = false);
+                           bool targetAlreadyFetched = false, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /**
      * Fetch a thread page in the forward/down direction. Mattermost treats
@@ -289,13 +292,14 @@ private:
     void coalescedGet(const QString& path, JsonCallback callback);
 
     void loadChannelAroundCursor(BackendChannel& channel, const QString& postId,
-                                 int perSide, ContextCallback callback, bool targetAlreadyFetched);
+                                 int perSide, ContextCallback callback, bool targetAlreadyFetched,
+                                 ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
     void loadChannelCursor(BackendChannel& channel,
                            const QString& direction,
                            const QString& cursorPostId,
                            int perPage,
                            PageCallback callback,
-                           bool quietIngest = false);
+                           bool quietIngest = false, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     static QString threadRequestPath(const QString& rootId, int perPage,
                                      const QString& fromPost, uint64_t fromCreateAt,
@@ -314,6 +318,7 @@ private:
                     const QJsonObject& postsObject,
                     quint64 observationSequence);
 
+    static QStringList channelHistoryOrder(const QJsonObject& posts, ChannelHistoryMode mode);
     static QStringList chronologicalOrder(const QJsonObject& postsObject,
                                           const QString& rootId = QString());
     static QStringList allChronologicalOrder(const QJsonObject& postsObject);

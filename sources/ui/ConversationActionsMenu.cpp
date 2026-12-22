@@ -324,6 +324,19 @@ void ConversationActionsMenu::populate(
         return owner && backendPtr && owner->backend() == backendPtr.data()
             ? getChannel(*backendPtr, channelId) : nullptr;
     };
+    if (!thread) {
+        auto* action = menu.addAction(QObject::tr("Inline threads"));
+        action->setCheckable(true);
+        action->setObjectName(QStringLiteral("inlineThreadsAction"));
+        action->setChecked(account.inlineThreads(channelId));
+        QObject::connect(action, &QAction::triggered, &account, [owner, channelId, activeChannel](bool checked) {
+            if (activeChannel()) owner->setInlineThreads(channelId, checked);
+        });
+        QObject::connect(&account, &Account::inlineThreadsChanged, action,
+            [action, channelId](const QString& id, bool enabled) {
+                if (id == channelId) action->setChecked(enabled);
+            });
+    }
     const auto conversationModel = [owner, backendPtr]() -> ConversationsManager* {
         return owner && backendPtr && owner->backend() == backendPtr.data()
             ? &owner->conversations() : nullptr;

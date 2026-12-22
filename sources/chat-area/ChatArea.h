@@ -93,6 +93,8 @@ public:
 public:
 	Ui::ChatArea* getUi ();
     Account* account() const;
+    bool inlineThreads() const { return mixedTimeline; }
+    void replyInline(const QString& root);
     Backend* session() const;
     // Temporary accessor for navigation callers that still require a live session.
 	BackendChannel& getChannel ();
@@ -243,7 +245,11 @@ private:
 	QString storedViewportPostId;
 	std::uint64_t viewportNavigationGeneration = 0;
     unsigned readObservationHolds_ = 0;
-	AbstractPostSource* postSource = nullptr; // QObject child; owned by ChatArea
+	bool mixedTimeline = false;
+    QWidget* inlinePreview = nullptr;
+    QWidget* threadBar = nullptr;
+    void refreshThreadColors();
+    AbstractPostSource* postSource = nullptr; // QObject child; owned by ChatArea
 	QTimer* loadingDelayTimer = nullptr;
 	ThemeIconButton* threadFollowButton = nullptr;
     ThreadFollowModel _threadFollow;

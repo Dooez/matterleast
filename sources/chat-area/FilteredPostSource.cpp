@@ -21,7 +21,9 @@ FilteredPostSource::FilteredPostSource(AbstractPostSource& sourceInstance,
 {
     // The wrapped source may already have a small resident cache (for example
     // ChannelPostSource's newest seed) before this proxy is constructed.
-    evaluateRange(0, sourceCount - 1);
+    if (source) {
+        for (int index : source->availableIndices()) evaluateRange(index, index);
+    }
     rejectedSourceIndices = currentRejectedSourceIndices();
 
     connect(&sourceInstance, &AbstractPostSource::itemCountChanged,
@@ -58,6 +60,18 @@ FilteredPostSource::FilteredPostSource(AbstractPostSource& sourceInstance,
 int FilteredPostSource::itemCount() const
 {
     return std::max(0, sourceCount - static_cast<int>(rejectedSourceIndices.size()));
+}
+
+QVector<int> FilteredPostSource::availableIndices() const
+{
+    QVector<int> result;
+    if (source) {
+        for (int i : source->availableIndices()) {
+            const int index = filteredIndexForSource(i);
+            if (index >= 0) result.append(index);
+        }
+    }
+    return result;
 }
 
 bool FilteredPostSource::isAvailable(int index) const
@@ -222,7 +236,9 @@ void FilteredPostSource::setPredicate(Predicate nextPredicate)
 {
     predicate = std::move(nextPredicate);
     rejectedPostIds.clear();
-    evaluateRange(0, sourceCount - 1);
+    if (source) {
+        for (int index : source->availableIndices()) evaluateRange(index, index);
+    }
     applyRejectedSourceIndices(currentRejectedSourceIndices());
 }
 

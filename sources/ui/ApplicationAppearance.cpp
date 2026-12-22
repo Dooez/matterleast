@@ -109,11 +109,14 @@ private:
         // the same scheme as the chrome, without rewriting persisted options.
         app_.setProperty(EffectiveSchemeProperty, effective);
         if (custom) {
-            const auto palette = AppearancePalette::forScheme(effective).widgetPalette();
+            const auto appearance = AppearancePalette::forScheme(effective);
+            ThreadAppearance::instance().apply(appearance.threads);
+            const auto palette = appearance.widgetPalette();
             overridden_ = true;
             if (app_.palette() != palette.resolve(app_.palette()))
                 QApplication::setPalette(palette);
         } else if (overridden_) {
+            ThreadAppearance::instance().apply({});
             overridden_ = false;
             QApplication::setPalette(QPalette());
         }
@@ -126,6 +129,20 @@ private:
     bool pending_ = false;
 };
 } // namespace
+
+ThreadAppearance& ThreadAppearance::instance()
+{
+    static ThreadAppearance appearance;
+    return appearance;
+}
+
+void ThreadAppearance::apply(const AppearancePalette::ThreadColors& colors)
+{
+    if (colors_.randomHues == colors.randomHues && colors_.accents == colors.accents
+        && colors_.opacity == colors.opacity) return;
+    colors_ = colors;
+    emit changed();
+}
 
 QString serverAppearanceMode(const QJsonArray& preferences)
 {

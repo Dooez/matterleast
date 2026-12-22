@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <functional>
 #include <vector>
 
@@ -23,7 +25,7 @@ class ChannelPostSource : public IndexedPostSource
 public:
     explicit ChannelPostSource(PostRepository& repository,
                                BackendChannel& channel,
-                               QObject* parent = nullptr);
+                               QObject* parent = nullptr, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     int ensurePostIndex(const QString& postId) override;
     bool isPostPositionAuthoritative(const QString& postId) const override
@@ -106,7 +108,7 @@ private:
     void resyncAfterCursor(const QString& cursor);
     void retireDeletedPost(const QString& postId);
     void removeLogicalRange(int first, int count);
-    void placePage(int page, const QStringList& chronologicalIds,
+    void placePage(int page, int countAtRequest, const QStringList& chronologicalIds,
                    const QString& prevPostId);
     void probeEstimatedOldestBoundary(std::function<void()> completion);
     void resolveOldestBoundary(int emptyPage, std::function<void()> completion);
@@ -124,6 +126,7 @@ private:
     void appendTransientPost(const BackendPost& post);
 
     PostRepository& repository_;
+    const ChannelHistoryMode historyMode;
 
     const bool hasRootCountEstimate;
     // total_msg_count_root is a message-count estimate, not /posts row count.

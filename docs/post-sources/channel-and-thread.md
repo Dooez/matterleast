@@ -4,6 +4,11 @@
 
 ## Channel source
 
+When a page-zero request overlaps live delivery, the source checks rows added
+while the request was in flight. It places the returned window before any newer
+live suffix and includes that suffix in count repair. Posts already present in
+the response occupy their server positions exactly once.
+
 `ChannelPostSource` maps ordinary channel roots onto oldest-to-newest logical indices. Mattermost
 `/channels/{id}/posts` still provides newest-anchored absolute pages, but absolute page arithmetic is
 no longer the primary path for ordinary scrolling.
@@ -181,3 +186,30 @@ may grow the tail only if a producer delivers the reply before the root metadata
 
 This ordering is thread-specific. The generic base only supplies safe tail resize and exact single-slot
 identity assignment.
+
+## Inline channel history
+
+For inline pages and cursor responses, the server's `order` array identifies
+the rows that belong to the page. Extra thread starters in `posts` can supply
+previews but cannot occupy a slot or become a paging cursor. The cached newest
+window uses the same membership. Responses without an order retain the
+chronological fallback.
+
+Desktop channel views opt into inline threads through the shared conversation menu.
+Account stores the local choice by account and channel in MLOptions. Changing it
+replaces the channel source chain in each open desktop view. A visible reply
+falls back to its starter when switching back to collapsed history.
+
+A mixed ChannelPostSource uses total_msg_count as an estimate. Page, cursor,
+recovery and context requests include replies. The source restores a provisional
+mixed suffix only from its own cached page-zero ordering and validates it against
+the server. Resident thread islands cannot establish channel adjacency. The hidden flag on reply bodies
+belongs to collapsed history and remains unchanged. OutboxPostSource includes
+all pending roots for the channel while preserving their individual delivery
+destinations. Thread windows retain their own sources and read cursors.
+Only visible roots advance desktop channel read progress in inline mode.
+
+Automatic post links in inline channels resolve to the channel even if the reply is already
+resident. An explicit thread action retains its thread destination. When switching back to
+collapsed history, restoration checks the replacement source and viewport navigation generation
+before applying an asynchronous starter lookup.

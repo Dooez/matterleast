@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <QByteArray>
 #include <QJsonObject>
 #include <QObject>
@@ -75,7 +77,7 @@ public:
      */
     bool storeTailWindow(const QString& channelId,
                          const QString& rootId,
-                         const QStringList& chronologicalPostIds);
+                         const QStringList& chronologicalPostIds, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /**
      * Load the newest still-complete suffix of a previously observed tail
@@ -84,7 +86,7 @@ public:
      */
     QJsonObject loadTailWindow(const QString& channelId,
                                const QString& rootId,
-                               int limit);
+                               int limit, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Invalidate a post whose durable raw representation is no longer trusted. */
     bool removePost(const QString& postId);

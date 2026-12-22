@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/ChannelHistoryMode.h"
+
 #include <functional>
 #include <memory>
 #include <vector>
@@ -111,7 +113,7 @@ public:
                            const QJsonObject& metadata = {});
 
     QVector<QString> pendingIds(const QString& channelId,
-                                const QString& rootId) const;
+                                const QString& rootId, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed) const;
     const PendingPost* pendingPost(const QString& pendingPostId) const;
     BackendPost* snapshot(const QString& pendingPostId) const;
     std::shared_ptr<BackendPost> snapshotLease(

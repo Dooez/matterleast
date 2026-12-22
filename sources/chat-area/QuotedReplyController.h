@@ -6,6 +6,7 @@
 #include "application/ComposerQuoteModel.h"
 
 class QEvent;
+class QHBoxLayout;
 class QToolButton;
 class QWidget;
 
@@ -25,6 +26,8 @@ public:
     void begin(const BackendPost& post);
     void insertSelection(const BackendPost& post, const QString& selection);
     void cancel();
+    void syncVisibility();
+    static QToolButton* addCloseButton(QHBoxLayout& layout);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -38,7 +41,6 @@ private:
 
     explicit QuotedReplyController(ChatArea& area);
     void ensureUi();
-    void syncVisibility();
     void restoreReply(const QString& postId);
     void presentReply();
 

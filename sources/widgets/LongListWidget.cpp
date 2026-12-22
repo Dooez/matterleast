@@ -204,17 +204,12 @@ void LongListWidget::setItemCount(int count)
     const bool preserveBottom = core.size() > 0 && !hasViewportLock() && isAtEnd();
 
     cancelResizeRetention();
-    const int oldCount = core.size();
     if (count == 0) {
         core.setEndIntent(false);
         core.takeAvailabilityProgress();
     }
     core.resize(count, defaultHeight);
     reportPendingRequests();
-
-    for (int index = oldCount; index < count; ++index) {
-        core.setValue(index, estimatedItemHeight(index));
-    }
 
     const QVector<int> current = materializedIndices();
     for (int index : current) {
@@ -264,12 +259,6 @@ void LongListWidget::insertItems(int first,
     if (!appending)
         cancelResizeRetention();
     core.insert(first, count, defaultHeight);
-
-    for (int index = appending ? first : 0; index < core.size(); ++index) {
-        if (!core.isMeasured(index)) {
-            core.setValue(index, estimatedItemHeight(index));
-        }
-    }
 
     if (!appending) {
         QHash<int, QWidget*> shiftedMaterialized;
@@ -411,7 +400,7 @@ void LongListWidget::replaceItem(int index)
         }
 
         core.forgetMeasurement(index);
-        core.setValue(index, estimatedItemHeight(index));
+        core.setValue(index, defaultHeight);
 
         updateScrollBarRange(oldOffset);
         restoreViewport(anchor);
@@ -604,11 +593,7 @@ void LongListWidget::setDefaultItemHeight(int height)
     defaultHeight = height;
     core.invalidateViewportSync();
 
-    for (int index = 0; index < core.size(); ++index) {
-        if (!core.isMeasured(index)) {
-            core.setValue(index, estimatedItemHeight(index));
-        }
-    }
+    core.reestimateUnmeasured(defaultHeight);
     commitGeometry(true);
     scheduleSync(RequestReason::Scroll);
 }
@@ -745,7 +730,7 @@ void LongListWidget::setRangeAvailable(int first, int last, bool isAvailable, Me
             }
             dirtyGeometry.remove(index);
             if (!preserveMeasurement && core.forgetMeasurement(index)) {
-                core.setValue(index, estimatedItemHeight(index));
+                core.setValue(index, defaultHeight);
                 geometryChanged = true;
             }
         }
@@ -1084,11 +1069,6 @@ void LongListWidget::destroyItemWidget(int, QWidget* widget)
         widget->hide();
         widget->deleteLater();
     }
-}
-
-int LongListWidget::estimatedItemHeight(int) const
-{
-    return defaultHeight;
 }
 
 bool LongListWidget::eventFilter(QObject* watched, QEvent* event)

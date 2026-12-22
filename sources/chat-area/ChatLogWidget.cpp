@@ -317,12 +317,12 @@ void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
     }
 
     reconnectSource();
-    for (int first = 0; postSource && first < postSource->itemCount();) {
-        const auto run = postSource->nextAvailableRun(first, postSource->itemCount() - 1);
-        if (run.first < 0)
-            break;
-        setRangeAvailable(run.first, run.second, true);
-        first = run.second + 1;
+    const auto available = postSource->availableIndices();
+    for (int i = 0; i < available.size();) {
+        const int first = available.at(i++);
+        while (i < available.size() && available.at(i) == available.at(i - 1) + 1)
+            ++i;
+        setRangeAvailable(first, available.at(i - 1), true);
     }
     scheduleAuthorRunRefresh();
     scheduleReadCursorUpdate();
@@ -1062,6 +1062,10 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     int readIndex = -1;
     BackendPost* readPost = postSource->newestAuthoritativePost(
         materializedIndices(), [this](int index) {
+            if (chatArea->inlineThreads()) {
+                const auto* post = postSource->postAt(index);
+                if (!post || !post->root_id.isEmpty()) return false;
+            }
             return itemVisibility(index).testFlag(ItemVisibility::Bottom);
         }, readIndex);
 
@@ -1131,7 +1135,8 @@ void ChatLogWidget::updateReadCursorFromVisibility()
             if (!postSource->isAuthoritativeRow(index)
                 || !itemVisibility(index).testFlag(ItemVisibility::Bottom)) continue;
             const auto* visible = postSource->postAt(index);
-            if (visible && postSource->isPostPositionAuthoritative(visible->id))
+            if (visible && (!chatArea->inlineThreads() || visible->root_id.isEmpty())
+                && postSource->isPostPositionAuthoritative(visible->id))
                 backend->readReceipts().observeRead(*visible);
         }
     }

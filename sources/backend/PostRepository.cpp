@@ -286,12 +286,13 @@ void PostRepository::applyServerPostEdit(const QString& channelId, const QJsonOb
     channel->editPost(post);
 }
 
-void PostRepository::setChannelUpdatesRequested(QObject& consumer, BackendChannel& channel, bool requested)
+void PostRepository::setChannelUpdatesRequested(QObject& consumer, BackendChannel& channel, bool requested,
+                                                ChannelHistoryMode mode)
 {
     if (!realtimeFallback)
         return;
     if (requested && backend && backend->loggedIn() && &channel.storage == &storage)
-        realtimeFallback->watch(consumer, channel);
+        realtimeFallback->watch(consumer, channel, mode);
     else
         realtimeFallback->unwatch(&consumer);
 }
@@ -668,9 +669,46 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback)
         });
 }
 
+std::uint64_t channelHistoryEdge(const BackendChannel& channel, ChannelHistoryMode mode)
+{
+    return mode == ChannelHistoryMode::Inline ? channel.last_post_at : channel.last_root_post_at;
+}
+
+static QString channelHistoryQuery(ChannelHistoryMode mode)
+{
+    return mode == ChannelHistoryMode::Inline
+        ? QStringLiteral("&skipFetchThreads=true&collapsedThreads=false")
+        : QStringLiteral("&skipFetchThreads=true&collapsedThreads=true");
+}
+
+QStringList PostRepository::channelHistoryOrder(const QJsonObject& posts, ChannelHistoryMode mode)
+{
+    return mode == ChannelHistoryMode::Inline ? PostRepository::allChronologicalOrder(posts)
+                                              : PostRepository::chronologicalOrder(posts);
+}
+
+// The posts map may also supply a starter outside the requested page. Keep
+// its body for previews, but only ordered IDs establish channel positions.
+static QJsonObject channelPagePosts(const QJsonObject& response, ChannelHistoryMode mode)
+{
+    const auto posts = response.value(QStringLiteral("posts")).toObject();
+    if (mode == ChannelHistoryMode::Collapsed) return posts;
+
+    const auto order = response.value(QStringLiteral("order")).toArray();
+    if (order.isEmpty() || order.size() == posts.size()) return posts;
+
+    QJsonObject page;
+    for (const QJsonValue& value : order) {
+        const QString id = value.toString();
+        const QJsonValue body = posts.value(id);
+        if (body.isObject()) page.insert(id, body);
+    }
+    return page;
+}
+
 void PostRepository::loadCachedChannelTail(BackendChannel& channel,
                                                int limit,
-                                               PageCallback callback)
+                                               PageCallback callback, ChannelHistoryMode mode)
 {
     Page miss;
     const int safeLimit = std::max(1, limit);
@@ -690,7 +728,7 @@ void PostRepository::loadCachedChannelTail(BackendChannel& channel,
     if (lcTimelineRepository().isDebugEnabled()) elapsed.start();
     postCache.loadChannelTailWindow(
         account.server, account.userId, channelId, safeLimit,
-        [guard, channelGuard, account, channelId, readObservation, elapsed, generation = sessionGeneration,
+        [guard, mode, channelGuard, account, channelId, readObservation, elapsed, generation = sessionGeneration,
          callback = std::move(callback)](QJsonObject posts) mutable {
             qCDebug(lcTimelineRepository) << "CACHE_TAIL_RESULT" << channelId
                 << "count=" << posts.size() << "elapsedMs=" << (elapsed.isValid() ? elapsed.elapsed() : 0);
@@ -712,11 +750,11 @@ void PostRepository::loadCachedChannelTail(BackendChannel& channel,
             }
 
             guard->ingestCached(*channelGuard, posts, readObservation, true);
-            const QStringList ordered = chronologicalOrder(posts);
+            const QStringList ordered = channelHistoryOrder(posts, mode);
             for (const QString& id : ordered) {
                 BackendPost* post = channelGuard->postIdToPost.value(id, nullptr);
-                if (post && post->channel_id == channelId && post->root_id.isEmpty()
-                    && !post->hidden) {
+                if (post && post->channel_id == channelId
+                    && (mode == ChannelHistoryMode::Inline || (post->root_id.isEmpty() && !post->hidden))) {
                     result.postIds.push_back(id);
                 }
             }
@@ -724,25 +762,25 @@ void PostRepository::loadCachedChannelTail(BackendChannel& channel,
             if (callback) {
                 callback(result);
             }
-        });
+        }, mode);
 }
 
 void PostRepository::loadChannelPage(BackendChannel& channel,
                                      int page,
                                      int perPage,
-                                     PageCallback callback)
+                                     PageCallback callback, ChannelHistoryMode mode)
 {
     const int safePage = std::max(0, page);
     const int safePerPage = std::max(1, perPage);
     const QString path = QStringLiteral("channels/") + channel.id
         + QStringLiteral("/posts?page=") + QString::number(safePage)
         + QStringLiteral("&per_page=") + QString::number(safePerPage)
-        + QStringLiteral("&skipFetchThreads=true&collapsedThreads=true");
+        + channelHistoryQuery(mode);
 
     QPointer<PostRepository> guard(this);
     QPointer<BackendChannel> channelGuard(&channel);
     coalescedGet(path,
-        [guard, channelGuard, safePage, safePerPage, callback = std::move(callback)](
+        [guard, channelGuard, mode, safePage, safePerPage, callback = std::move(callback)](
             QVariant status, const QJsonDocument& doc,
             const RequestContext& requestContext) mutable {
             Page result;
@@ -766,13 +804,14 @@ void PostRepository::loadChannelPage(BackendChannel& channel,
             }
 
             guard->ingest(*channelGuard, posts, requestContext.observationSequence);
-            result.postIds = chronologicalOrder(posts);
+            result.postIds = channelHistoryOrder(channelPagePosts(root, mode), mode);
             if (safePage == 0 && safePerPage >= 10
                 && requestContext.cacheAccount.isValid()) {
                 guard->postCache.storeChannelTailWindow(
                     requestContext.cacheAccount.server,
                     requestContext.cacheAccount.userId,
-                    channelGuard->id, result.postIds.mid(std::max(0, int(result.postIds.size()) - 10)));
+                    channelGuard->id, result.postIds.mid(std::max(0, int(result.postIds.size()) - 10)),
+                    mode);
             }
             result.prevPostId = root.value(QStringLiteral("prev_post_id")).toString();
             result.nextPostId = root.value(QStringLiteral("next_post_id")).toString();
@@ -785,19 +824,19 @@ void PostRepository::loadChannelPage(BackendChannel& channel,
 void PostRepository::loadChannelBefore(BackendChannel& channel,
                                        const QString& beforePostId,
                                        int perPage,
-                                       PageCallback callback)
+                                       PageCallback callback, ChannelHistoryMode mode)
 {
     loadChannelCursor(channel, QStringLiteral("before"), beforePostId,
-                      perPage, std::move(callback));
+                      perPage, std::move(callback), false, mode);
 }
 
 void PostRepository::loadChannelAfter(BackendChannel& channel,
                                       const QString& afterPostId,
                                       int perPage,
-                                      PageCallback callback)
+                                      PageCallback callback, ChannelHistoryMode mode)
 {
     loadChannelCursor(channel, QStringLiteral("after"), afterPostId,
-                      perPage, std::move(callback));
+                      perPage, std::move(callback), false, mode);
 }
 
 void PostRepository::loadChannelCursor(BackendChannel& channel,
@@ -805,7 +844,7 @@ void PostRepository::loadChannelCursor(BackendChannel& channel,
                                        const QString& cursorPostId,
                                        int perPage,
                                        PageCallback callback,
-                                       bool quietIngest)
+                                       bool quietIngest, ChannelHistoryMode mode)
 {
     if (cursorPostId.isEmpty()
         || (direction != QLatin1String("before") && direction != QLatin1String("after"))) {
@@ -820,12 +859,12 @@ void PostRepository::loadChannelCursor(BackendChannel& channel,
     const QString path = QStringLiteral("channels/") + channel.id
         + QStringLiteral("/posts?") + direction + QLatin1Char('=') + cursorPostId
         + QStringLiteral("&per_page=") + QString::number(safePerPage)
-        + QStringLiteral("&skipFetchThreads=true&collapsedThreads=true");
+        + channelHistoryQuery(mode);
 
     QPointer<PostRepository> guard(this);
     QPointer<BackendChannel> channelGuard(&channel);
     coalescedGet(path,
-        [guard, channelGuard, cursorPostId, quietIngest,
+        [guard, channelGuard, mode, cursorPostId, quietIngest,
          callback = std::move(callback)](QVariant status, const QJsonDocument& doc,
                                           const RequestContext& requestContext) mutable {
             Page result;
@@ -849,7 +888,7 @@ void PostRepository::loadChannelCursor(BackendChannel& channel,
             }
 
             guard->ingest(*channelGuard, posts, requestContext.observationSequence, quietIngest);
-            result.postIds = chronologicalOrder(posts);
+            result.postIds = channelHistoryOrder(channelPagePosts(root, mode), mode);
             result.postIds.removeAll(cursorPostId);
             result.prevPostId = root.value(QStringLiteral("prev_post_id")).toString();
             result.nextPostId = root.value(QStringLiteral("next_post_id")).toString();
@@ -903,7 +942,8 @@ PostRepository::UnreadPostIngest PostRepository::prepareUnreadPostIngest(Backend
 void PostRepository::loadChannelAround(BackendChannel& channel,
                                        const QString& postId,
                                        ContextCallback callback,
-                                       bool forceContext, int perSide, bool targetAlreadyFetched)
+                                       bool forceContext, int perSide, bool targetAlreadyFetched,
+                                       ChannelHistoryMode mode)
 {
     if (postId.isEmpty()) {
         if (callback) {
@@ -923,6 +963,10 @@ void PostRepository::loadChannelAround(BackendChannel& channel,
     }
 
     const int limit = perSide > 0 ? std::min(perSide, 100) : ContextFetchPerSide;
+    if (mode == ChannelHistoryMode::Inline) {
+        loadChannelAroundCursor(channel, postId, limit, std::move(callback), targetAlreadyFetched, mode);
+        return;
+    }
     // The newest-root timestamp is a hint, not a proof. Confirm the target
     // in an authoritative page-zero response or fall back to cursor navigation.
     const auto* target = channel.postIdToPost.value(postId, nullptr);
@@ -956,7 +1000,7 @@ void PostRepository::loadChannelAround(BackendChannel& channel,
 
 void PostRepository::loadChannelAroundCursor(BackendChannel& channel, const QString& postId,
                                              int perSide, ContextCallback callback,
-                                             bool targetAlreadyFetched)
+                                             bool targetAlreadyFetched, ChannelHistoryMode mode)
 {
     auto state = std::make_shared<AroundState>();
     state->channel = &channel;
@@ -996,14 +1040,14 @@ void PostRepository::loadChannelAroundCursor(BackendChannel& channel, const QStr
             state->before = page;
             finishPart(page.success);
         },
-        true);
+        true, mode);
 
     loadChannelCursor(channel, QStringLiteral("after"), postId, perSide,
         [state, finishPart](const Page& page) {
             state->after = page;
             finishPart(page.success);
         },
-        true);
+        true, mode);
 
     if (targetAlreadyFetched && state->channel && state->channel->postIdToPost.contains(postId)) {
         finishPart(true);

@@ -92,3 +92,21 @@ frame changes do not produce a timeline measurement or source mutation.
 Visibility and application suspension release the subscription. Ordinary text
 retains its existing static renderer. Host smoke tests check real pixels and
 stable geometry; device verification remains required.
+
+### Inline channel rows
+
+The previous channel source assumed every reply was hidden. ChannelPostSource
+now accepts mixed history and retains ownership of indices and exact mutations.
+Widgets owns row indentation, starter excerpts and viewport restoration.
+ChannelPostSourceLiveSyncTest covers mixed HTTP history and duplicate live
+delivery alongside a collapsed source. These cases passed on desktop.
+
+Inline startup now uses the existing provisional channel cache path. The repository
+selects a separate mixed ordering and shares the stored bodies. Desktop cache store,
+cache service and channel live-sync tests passed, including migration and a live
+reply during startup. No Android device verification was performed.
+
+Initial attachment uses sorted available source indices across the raw, filtered and
+outbox layers. The shared index updates exact windows and tail growth incrementally.
+LongListCore initializes uniform row estimates and owns reestimation. The desktop adapter
+no longer walks each new slot to assign the same height. Dense geometry remains in use.
