@@ -19,7 +19,7 @@ class RealtimeFallbackService final : public QObject
 private:
     friend class PostRepository;
     RealtimeFallbackService(Backend& backend, PostRepository& repository);
-    void watch(QObject& consumer, BackendChannel& channel);
+    void watch(QObject& consumer, BackendChannel& channel, bool includeReplies);
     void unwatch(QObject* consumer);
     bool hasDemand(const QString& channelId) const;
     void startPolling();
@@ -31,6 +31,7 @@ private:
 
     struct Watch {
         QPointer<BackendChannel> channel;
+        bool includeReplies = false;
         QMetaObject::Connection destroyed;
     };
     Backend& backend;

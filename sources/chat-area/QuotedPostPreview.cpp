@@ -449,6 +449,14 @@ bool QuotedPostPreview::eventFilter(QObject* watched, QEvent* event)
     return QFrame::eventFilter(watched, event);
 }
 
+void QuotedPostPreview::paintEvent(QPaintEvent*)
+{
+    const int base = qGray(palette().color(QPalette::Base).rgb());
+    const int text = qGray(palette().color(QPalette::Text).rgb());
+    const int tone = (base * 9 + text) / 10;
+    QPainter(this).fillRect(rect(), QColor(tone, tone, tone));
+}
+
 void QuotedPostPreview::changeEvent(QEvent* event)
 {
     QFrame::changeEvent(event);
@@ -502,7 +510,8 @@ void QuotedPostPreview::refreshPalette()
     if (expandButton) expandButton->update();
 
     if (bar) {
-        QColor barColor = textColor;
+        const int gray = qGray(textColor.rgb());
+        QColor barColor(gray, gray, gray);
         barColor.setAlphaF(0.50);
         QPalette barPalette = bar->palette();
         barPalette.setColor(QPalette::Window, barColor);

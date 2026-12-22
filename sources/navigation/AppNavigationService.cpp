@@ -967,9 +967,10 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
 
     QPointer<AppNavigationService> guard(this);
     const QString channelId = channel.id;
+    const bool mixed = inlineThreadsEnabled && inlineThreadsEnabled(channelId);
     repository.loadChannelAround(
         channel, postId,
-        [guard, channelId, postId, navigationGeneration, inTab, destination](
+        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed](
             const PostRepository::Context& context) {
             if (!guard || !guard->navigationRequests.isCurrent(navigationGeneration))
                 return;
@@ -978,7 +979,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                 return;
             }
 
-            if (destination == PostTarget::ParentChannel) {
+            if (destination == PostTarget::ParentChannel || (mixed && destination == PostTarget::Automatic)) {
                 guard->presentPost(channelId, postId, {}, context.postIds,
                                    context.reachedOldest, context.reachedNewest, inTab);
                 return;
@@ -1003,7 +1004,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                                channelTarget && context.reachedNewest,
                                inTab);
         },
-        true, contextFetchPerSide, targetAlreadyFetched);
+        true, contextFetchPerSide, targetAlreadyFetched, mixed);
 }
 
 } // namespace Mattermost

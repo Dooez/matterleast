@@ -1062,6 +1062,10 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     int readIndex = -1;
     BackendPost* readPost = postSource->newestAuthoritativePost(
         materializedIndices(), [this](int index) {
+            if (chatArea->inlineThreads()) {
+                const auto* post = postSource->postAt(index);
+                if (!post || !post->root_id.isEmpty()) return false;
+            }
             return itemVisibility(index).testFlag(ItemVisibility::Bottom);
         }, readIndex);
 
@@ -1131,7 +1135,8 @@ void ChatLogWidget::updateReadCursorFromVisibility()
             if (!postSource->isAuthoritativeRow(index)
                 || !itemVisibility(index).testFlag(ItemVisibility::Bottom)) continue;
             const auto* visible = postSource->postAt(index);
-            if (visible && postSource->isPostPositionAuthoritative(visible->id))
+            if (visible && (!chatArea->inlineThreads() || visible->root_id.isEmpty())
+                && postSource->isPostPositionAuthoritative(visible->id))
                 backend->readReceipts().observeRead(*visible);
         }
     }

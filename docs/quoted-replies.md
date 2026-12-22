@@ -41,7 +41,8 @@ The reply property is orthogonal to Mattermost's `root_id`:
 
 Consequently:
 
-- a quoted reply in a normal channel normally has an empty `root_id`;
+- a quoted reply in a collapsed channel has an empty `root_id`;
+- in a desktop channel with inline threads enabled, the explicit Reply action also selects the starter as the native thread destination. The quote references the selected post, which may be a reply. Closing the thread preview leaves a channel-level quote. Closing the quote leaves the thread target intact. Restoring a draft quote alone does not select a destination;
 - a quoted reply sent from a thread window keeps that thread's `root_id` and also carries `mattermost_qt_reply_to_post_id`;
 - quoted reply handling must never synthesize or replace `root_id` merely to represent the quote.
 

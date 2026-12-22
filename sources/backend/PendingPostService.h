@@ -111,7 +111,7 @@ public:
                            const QJsonObject& metadata = {});
 
     QVector<QString> pendingIds(const QString& channelId,
-                                const QString& rootId) const;
+                                const QString& rootId, bool includeReplies = false) const;
     const PendingPost* pendingPost(const QString& pendingPostId) const;
     BackendPost* snapshot(const QString& pendingPostId) const;
     std::shared_ptr<BackendPost> snapshotLease(

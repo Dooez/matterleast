@@ -198,7 +198,7 @@ bool ComposerDraftSession::schedule(PostCreateService& service, BackendChannel& 
 ComposerDraftSession::Submission ComposerDraftSession::submit(
     PendingPostService& outbox, BackendChannel& channel, DraftEntry entry,
     const QList<PendingAttachment>& attachments, const QString& pendingId,
-    const QJsonObject& metadata)
+    const QJsonObject& metadata, const QString& inlineRoot)
 {
     if (!matches(entry) || !outbox.ownsDrafts(*_drafts) || channel.id != entry.channelId)
         return {{}, QObject::tr("The composer destination has changed.")};
@@ -224,8 +224,9 @@ ComposerDraftSession::Submission ComposerDraftSession::submit(
         return {{}, QObject::tr("The draft has changed. Draft retained.")};
     const QPointer<ComposerDraftSession> guard(this);
     const auto updating = beginUpdate();
-    const auto id = outbox.enqueueMessage(channel, entry.message, attachments, entry.rootId,
-        entry.replyToPostId, pendingId, entry.rootId.isEmpty() ? metadata : QJsonObject{});
+    const QString destination = entry.rootId.isEmpty() ? inlineRoot : entry.rootId;
+    const auto id = outbox.enqueueMessage(channel, entry.message, attachments, destination,
+        entry.replyToPostId, pendingId, destination.isEmpty() ? metadata : QJsonObject{});
     if (id.isEmpty())
         return {{}, QObject::tr("Message could not be queued. Draft retained.")};
 

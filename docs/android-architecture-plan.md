@@ -468,3 +468,9 @@ Start with thread tab pinning and bare-URL punctuation regression fixes; these a
 - [B3 directional reflow](android/b3-quick-long-list.md) uses shared measurement anchors and bounds preview demand to the active viewport plus a directional lead during movement. Device validation pending.
 
 B3 thread reading uses independent lower-edge evidence for the root. The shared account tracker owns session-local parent count adjustments. See [read projections](read-tracking/projections-and-acknowledgement.md). Timeline tests passed in CI. Physical Android verification is pending.
+
+### Desktop inline threads
+
+The A6 source and A7 submission paths accept optional inline replies.
+The opt-in menu and rendering remain in Widgets. Quick and terminal
+continue requesting collapsed channel sources. See the A6 and A7 notes.

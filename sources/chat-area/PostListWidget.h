@@ -40,6 +40,7 @@ class PostListWidget : public LongListWidget
 public:
     explicit PostListWidget(QWidget* parent = nullptr);
     ~PostListWidget() override;
+    static QColor postHoverOverlay(const QPalette& palette);
 
     // One floating action frame is owned by each list, never by its rows.
     void showPostHoverActions(PostWidget& post, bool visible, bool immediate);

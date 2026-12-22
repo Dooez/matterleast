@@ -87,3 +87,25 @@ The server's MaxPostSize is retained in account Storage and shared by the existi
 Quick inline custom emoji now use the active Account's retained EmojiRegistry in the shared Markdown formatter. A formatter-only image property authorizes registry-generated images; all ordinary Markdown images still become validated attachment delegates or alt text. The existing emoji revision notification refreshes visible bubbles and draft preview after lazy resolution. Inline/Jumbo dimensions and local smooth raster paths reuse EmojiPresentation/EmojiRaster; no separate registry or network fetch. Quick smoke covers cold resolution, account isolation, code and raw image URL exclusion, and mixed attachment projection. CI and Android device acceptance pending.
 
 Partial text quotes use the shared QuotedReplyFormat helpers, with no new draft metadata or controller ownership. Quick offers a read-only text selection surface from the existing post action popup (not a change to whole-post long-press selection); the quote action revalidates the exact post and conversation, and the composer checks its own destination before inserting at the cursor. The common permalink projection excludes quote-only references. Physical touch selection and IME focus require device acceptance; shared formatter and forwarding regressions cover the wire text and preview policy.
+
+### Inline reply destination
+
+The desktop editor owns the temporary inline target. QuotedReplyController
+selects it on explicit Reply in inline mode, then sets the structured quote.
+The single-line starter preview appears above the quote and truncates overflow
+with three dots. Its muted label underlines on hover. The label and colored
+icon form one link. “Starting a thread” reveals the starter in the channel.
+“Replying in thread” opens the existing thread without toggling it closed.
+The label follows reply summary changes while composing. Both previews can
+be cancelled independently.
+The attachment action moves to the right while either context is active.
+
+The channel editor keeps its DraftService binding. Its temporary thread target
+is copied at submission and applied only to outbox delivery, independently of
+quoted-post metadata. Successful admission consumes the channel draft and
+clears the preview. Cancellation preserves editor contents. Editing and
+scheduling require cancelling the inline target first. OutboxPostSourceTest
+passed with an existing thread draft and a separate inline submission.
+
+The Qt 6 offscreen composer regression passed for stacked previews, independent
+cancellation, attachment positioning, multiline input and live palette changes.

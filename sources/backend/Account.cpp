@@ -1,4 +1,5 @@
 #include "Account.h"
+#include "options/MLOptions.h"
 
 #include "AccountManager.h"
 #include "backend/AccountIdentity.h"
@@ -269,8 +270,10 @@ DraftService& Account::drafts()
 
 AppNavigationService& Account::navigation()
 {
-    if (!_navigation)
+    if (!_navigation) {
         _navigation = std::make_unique<AppNavigationService>(*_storage, posts());
+        _navigation->inlineThreadsEnabled = [this](const QString& channel) { return inlineThreads(channel); };
+    }
     return *_navigation;
 }
 
@@ -281,8 +284,26 @@ AttachmentService& Account::attachments()
     return *_attachments;
 }
 
+static QString inlineThreadsKey(const QString& account, const QString& channel)
+{
+    return QStringLiteral("inlineThreads/") + QString::fromLatin1(account.toUtf8().toHex())
+        + QLatin1Char('/') + channel;
+}
+
+bool Account::inlineThreads(const QString& channelId) const
+{
+    return MLOptions::instance()->value<bool>(inlineThreadsKey(id(), channelId), false);
+}
+
+void Account::setInlineThreads(const QString& channelId, bool enabled)
+{
+    if (inlineThreads(channelId) == enabled) return;
+    MLOptions::instance()->setValue(inlineThreadsKey(id(), channelId), enabled);
+    emit inlineThreadsChanged(channelId, enabled);
+}
+
 AbstractPostSource* Account::createPostSource(BackendChannel& channel, const QString& rootId,
-                                            QObject& owner)
+                                            QObject& owner, bool includeReplies)
 {
     if (storage() != &channel.storage)
         return nullptr;
@@ -300,7 +321,7 @@ AbstractPostSource* Account::createPostSource(BackendChannel& channel, const QSt
             }
         }
     }
-    auto* source = OutboxPostSource::create(posts(), outbox(), channel, rootId, owner);
+    auto* source = OutboxPostSource::create(posts(), outbox(), channel, rootId, owner, includeReplies);
     source->authoritativeSource()->setRecoveryDemand(false);
     connect(this, &Account::typingReset, source->authoritativeSource(),
             &AbstractPostSource::clearTyping);

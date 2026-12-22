@@ -217,7 +217,12 @@ QColor PostListWidget::hoverHighlightOverlayColor() const
 {
     if (bubbleTheme_)
         return Qt::transparent;
-    QColor highlight = LongListWidget::hoverHighlightOverlayColor();
+    return postHoverOverlay(palette());
+}
+
+QColor PostListWidget::postHoverOverlay(const QPalette& palette)
+{
+    QColor highlight = palette.color(QPalette::Highlight);
     // Keep the theme's selection hue, but use a slightly stronger overlay
     // than ordinary LongList rows without changing message text colors.
     highlight.setAlpha(40);
@@ -391,7 +396,12 @@ void PostListWidget::ensureHoverActions()
     });
     connect(threadButton_, &QPushButton::clicked, this, [this] {
         if (toolbarPost_ && !toolbarPost_->post.isDeleted) {
-            toolbarPost_->openThreadWindow();
+            auto area = toolbarPost_->parentChatArea;
+            const auto& post = toolbarPost_->post;
+            if (area && area->inlineThreads())
+                area->replyInline(post.root_id.isEmpty() ? post.id : post.root_id);
+            else
+                toolbarPost_->openThreadWindow();
         }
     });
     connect(replyButton_, &QPushButton::clicked, this, [this] {
@@ -537,8 +547,11 @@ void PostListWidget::updateToolbarActions()
         return;
     }
     PostWidget& post = *toolbarPost_;
+    const bool mixed = post.parentChatArea && post.parentChatArea->inlineThreads();
+    threadButton_->setToolTip(mixed ? tr("Reply in thread") : tr("Open thread"));
+    threadButton_->setAccessibleName(threadButton_->toolTip());
     threadButton_->setVisible(post.parentChatArea
-        && !post.parentChatArea->isThread && post.post.root_id.isEmpty());
+        && !post.parentChatArea->isThread && (mixed || post.post.root_id.isEmpty()));
     replyButton_->setVisible(bool(post.parentChatArea));
     followButton_->setVisible(!post.post.isDeleted && post.parentChatArea
         && !post.parentChatArea->isThread && post.post.root_id.isEmpty()

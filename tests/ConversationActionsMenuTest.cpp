@@ -21,6 +21,12 @@
 #include <QSystemTrayIcon>
 #include "application/ApplicationRuntime.h"
 #include "chat-area/ChatArea.h"
+#include "graphics/AppearancePalette.h"
+#include <QToolButton>
+#include "chat-area/QuotedReplyController.h"
+#include "chat-area/QuotedPostPreview.h"
+#include "chat-area/outgoing-post/OutgoingPostCreator.h"
+#include "backend/PostProps.h"
 #include "options/MLOptions.h"
 #include <QPushButton>
 #include "SettingsWindow.h"
@@ -185,11 +191,127 @@ private slots:
         QMenu normal(&host);
         ConversationActionsMenu::populate(normal, account, channelId, {}, &host);
         emit normal.aboutToShow();
+        const auto name = QStringLiteral("inlineThreadsAction");
+        QVERIFY(!actionNamed(thread, name));
+        auto* toggle = actionNamed(normal, name);
+        QVERIFY(toggle && toggle->isCheckable() && !toggle->isChecked());
+        ChatArea chat(&account, *channel, QStringLiteral("team"), false);
+        toggle->trigger();
+        QVERIFY(chat.inlineThreads());
+        QVERIFY(!account.inlineThreads(QStringLiteral("channel-b")));
+        QMenu second;
+        ConversationActionsMenu::populate(second, account, channelId, {}, &host);
+        auto* other = actionNamed(second, name);
+        QVERIFY(other && other->isChecked());
+        other->trigger();
+        QVERIFY(!toggle->isChecked() && !chat.inlineThreads());
         copy = actionNamed(normal, QStringLiteral("copyConversationLinkAction"));
         QVERIFY(copy && copy->isEnabled());
         copy->trigger();
         QCOMPARE(QApplication::clipboard()->text(),
                  ConversationReference::webUrl(backend, *channel));
+    }
+
+    void inlineQuoteComposer()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("inline-composer"));
+        auto& [manager, account, session, backend] = fixture;
+        const auto channelId = QStringLiteral("channel-a");
+        const auto rootId = QStringLiteral("root-a");
+        auto* channel = addTeamChannel(backend, channelId);
+        QVERIFY(channel);
+        auto* root = channel->addPost(QJsonObject {
+            {"id", rootId}, {"user_id", "user-a"}, {"channel_id", channelId},
+            {"message", "Starter A"}, {"create_at", 1000}});
+        auto* reply = channel->addPost(QJsonObject {
+            {"id", "reply-a"}, {"root_id", rootId}, {"channel_id", channelId},
+            {"user_id", "user-b"}, {"message", "Reply A"}, {"create_at", 2000}});
+        QVERIFY(root && reply);
+        account.setInlineThreads(channelId, true);
+        ChatArea chat(&account, *channel, QStringLiteral("team"), false);
+        chat.resize(480, 600);
+        chat.show();
+        auto* editor = chat.findChild<OutgoingPostCreator*>();
+        auto* attach = chat.findChild<QWidget*>(QStringLiteral("attachButton"));
+        auto* quote = chat.findChild<QWidget*>(QStringLiteral("composerContextPreviewRow"));
+        QVERIFY(editor && attach && quote);
+        const auto text = QStringLiteral("Draft A\nDraft B");
+        editor->setPlainText(text);
+        auto& controller = QuotedReplyController::instance(chat);
+        controller.begin(*reply);
+        auto* preview = chat.findChild<QWidget*>(QStringLiteral("inlineThreadPreview"));
+        auto* bar = chat.findChild<QWidget*>(QStringLiteral("inlineThreadBar"));
+        QVERIFY(preview && bar);
+        QTRY_VERIFY(preview->isVisible() && quote->isVisible() && bar->isVisible());
+        const auto* excerpt = preview->layout()->itemAt(0)->widget();
+        QVERIFY(excerpt);
+        QCOMPARE(excerpt->accessibleName(), QStringLiteral("Replying in thread Starter A"));
+        auto* link = preview->findChild<QToolButton*>(QStringLiteral("threadPreviewLink"));
+        QVERIFY(link);
+        QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
+        const auto original = root->message;
+        root->message = QStringLiteral("Long starter A ").repeated(80);
+        emit channel->onPostEdited(*root);
+        QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
+        QVERIFY(excerpt->accessibleName().endsWith(root->message.trimmed()));
+        QVERIFY(link->geometry().right() < excerpt->width() - excerpt->fontMetrics().horizontalAdvance(QStringLiteral("...")));
+        root->message = original;
+        emit channel->onPostEdited(*root);
+        QSignalSpy destinations(&account.navigation(), &AppNavigationService::channelRequested);
+        QTest::mouseClick(link, Qt::LeftButton);
+        QCOMPARE(destinations.size(), 1);
+        QCOMPARE(destinations.first().at(0).toString(), channelId);
+        QCOMPARE(destinations.first().at(2).toString(), rootId);
+        root->reply_count = 0;
+        reply->isDeleted = true;
+        emit channel->onPostEdited(*root);
+        QCOMPARE(link->text(), QStringLiteral("Starting a thread"));
+        QSignalSpy started(&account.navigation(), &AppNavigationService::navigationStarted);
+        QTest::mouseClick(link, Qt::LeftButton);
+        QCOMPARE(started.size(), 1);
+        QCOMPARE(destinations.size(), 1);
+        reply->isDeleted = false;
+        root->reply_count = 1;
+        emit channel->onThreadSummaryChanged(*root);
+        QCOMPARE(link->text(), QStringLiteral("Replying in thread"));
+        QCOMPARE(editor->inlineReplyRoot(), rootId);
+        QCOMPARE(editor->property(PostProps::ReplyToPostId).toString(), reply->id);
+        auto* cancel = preview->findChild<QToolButton*>();
+        auto* unquote = quote->findChild<QToolButton*>();
+        QVERIFY(cancel && unquote);
+        QCOMPARE(cancel->text(), unquote->text());
+        const auto pos = [&chat](QWidget* widget) { return widget->mapTo(&chat, QPoint()); };
+        QTRY_VERIFY(pos(preview).y() + preview->height() <= pos(quote).y());
+        QCOMPARE(pos(cancel).x(), pos(unquote).x());
+        QVERIFY(pos(bar).y() <= pos(preview).y());
+        QVERIFY(pos(bar).y() + bar->height() >= pos(editor).y() + editor->height());
+        QVERIFY(pos(attach).x() >= pos(editor).x() + editor->width());
+        for (int value : {245, 25}) {
+            auto palette = chat.palette();
+            palette.setColor(QPalette::Base, QColor(value, value, value));
+            palette.setColor(QPalette::Window, QColor(value, value, value));
+            chat.setPalette(palette);
+            QCOMPARE(bar->palette().color(QPalette::Window), AppearancePalette::threadAccent(rootId, palette));
+            QCOMPARE(editor->viewport()->palette().color(QPalette::Window),
+                     AppearancePalette::threadBackground(rootId, palette));
+            auto* card = quote->findChild<QuotedPostPreview*>();
+            QVERIFY(card && card->width() > 10);
+            const auto pixel = card->grab().toImage().pixelColor(5, 2);
+            QCOMPARE(pixel.red(), pixel.green());
+            QCOMPARE(pixel.green(), pixel.blue());
+        }
+        cancel->click();
+        QVERIFY(preview->isHidden() && bar->isHidden() && quote->isVisible());
+        QVERIFY(editor->inlineReplyRoot().isEmpty());
+        QCOMPARE(editor->viewport()->palette().color(QPalette::Window), chat.palette().color(QPalette::Window));
+        controller.begin(*root);
+        unquote->click();
+        QVERIFY(quote->isHidden() && bar->isVisible());
+        QCOMPARE(editor->inlineReplyRoot(), rootId);
+        chat.replyInline({});
+        QTRY_VERIFY(pos(attach).x() < pos(editor).x());
+        QCOMPARE(editor->toPlainText(), text);
+        account.setInlineThreads(channelId, false);
     }
 
     void desktopNotificationRulesFollowMembershipAndExpire()

@@ -181,3 +181,17 @@ may grow the tail only if a producer delivers the reply before the root metadata
 
 This ordering is thread-specific. The generic base only supplies safe tail resize and exact single-slot
 identity assignment.
+
+## Inline channel history
+
+Desktop channel views opt into inline threads through the shared conversation menu.
+Account stores the local choice by account and channel in MLOptions. Changing it
+replaces the channel source chain in each open desktop view. A visible reply
+falls back to its starter when switching back to collapsed history.
+
+A mixed ChannelPostSource uses total_msg_count as an estimate. Page, cursor,
+recovery and context requests include replies. The hidden flag on reply bodies
+belongs to collapsed history and remains unchanged. OutboxPostSource includes
+all pending roots for the channel while preserving their individual delivery
+destinations. Thread windows retain their own sources and read cursors.
+Only visible roots advance desktop channel read progress in inline mode.

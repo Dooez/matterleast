@@ -14,6 +14,31 @@ namespace Mattermost {
 
 // Shared color roles only. Neither Qt Widgets nor Qt Quick owns this policy.
 struct AppearancePalette {
+    static QColor threadBackground(const QString& root, const QPalette& palette)
+    {
+        const auto accent = threadAccent(root, palette);
+        const auto base = palette.color(QPalette::Window);
+        const auto blend = [](int background, int foreground) {
+            return (background * 237 + foreground * 18 + 127) / 255;
+        };
+        return QColor(blend(base.red(), accent.red()), blend(base.green(), accent.green()),
+                      blend(base.blue(), accent.blue()));
+    }
+
+    static QColor threadAccent(const QString& root, const QPalette& palette)
+    {
+        static constexpr QRgb light[] = {
+            0x2563eb, 0x9333ea, 0x047857, 0xb45309, 0xbe185d, 0x0e7490,
+            0x4f46e5, 0xb91c1c, 0x4d7c0f, 0xc2410c, 0x7e22ce, 0x0f766e};
+        static constexpr QRgb dark[] = {
+            0x93c5fd, 0xd8b4fe, 0x6ee7b7, 0xfcd34d, 0xf9a8d4, 0x67e8f9,
+            0xa5b4fc, 0xfca5a5, 0xbef264, 0xfdba74, 0xe879f9, 0x5eead4};
+        quint32 hash = 2166136261u;
+        for (QChar ch : root) hash = (hash ^ ch.unicode()) * 16777619u;
+        return QColor::fromRgb((palette.color(QPalette::Base).lightness() < 128
+                                    ? dark : light)[hash % 12]);
+    }
+
     QColor window, surface, header, headerText, text, muted, placeholder,
         link, accent, accentText, divider, avatar;
     struct ChatDecoration {

@@ -82,3 +82,11 @@ frame changes do not produce a timeline measurement or source mutation.
 Visibility and application suspension release the subscription. Ordinary text
 retains its existing static renderer. Host smoke tests check real pixels and
 stable geometry; device verification remains required.
+
+### Inline channel rows
+
+The previous channel source assumed every reply was hidden. ChannelPostSource
+now accepts mixed history and retains ownership of indices and exact mutations.
+Widgets owns row indentation, starter excerpts and viewport restoration.
+ChannelPostSourceLiveSyncTest covers mixed HTTP history and duplicate live
+delivery alongside a collapsed source. These cases passed on desktop.

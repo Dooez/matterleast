@@ -114,7 +114,10 @@ public:
                     int count = 0;
                     for (int i = latest; i >= first && count < limit; --i) {
                         order.append(postId(i));
-                        posts.insert(postId(i), rootPost(i));
+                        auto body = rootPost(i);
+                        if (i == 2 && query.queryItemValue(QStringLiteral("collapsedThreads")) == QStringLiteral("false"))
+                            body.insert(QStringLiteral("root_id"), postId(1));
+                        posts.insert(postId(i), body);
                         ++count;
                     }
                     const QByteArray json = QJsonDocument(QJsonObject {
@@ -143,6 +146,26 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
+    }
+
+    void inlineHistoryIncludesReplies()
+    {
+        ChannelServer server;
+        server.latest = 3;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("mixed-history"));
+        auto& [manager, account, session, backend] = fixture;
+        backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        auto json = channelJson(2, timestamp(3));
+        json.insert(QStringLiteral("total_msg_count"), 3);
+        BackendChannel channel(backend.getStorage(), json);
+        ChannelPostSource mixed(account.posts(), channel, nullptr, true);
+        QCOMPARE(mixed.itemCount(), 3);
+        mixed.requestRange(0, 2, AbstractPostSource::RequestReason::Initial, 0);
+        QTRY_VERIFY(mixed.isAvailable(1));
+        QCOMPARE(mixed.postAt(1)->root_id, postId(1));
+        for (int i = 0; i < 3; ++i) QCOMPARE(mixed.postIdAt(i), postId(i + 1));
     }
 
     void recoveredConnectionFetchesMissedRootsInOrder()
@@ -349,6 +372,27 @@ private slots:
         QVERIFY(remapped.isEmpty());
         channel.deletePost(postId(7));
         QCOMPARE(removed.size(), 3);
+    }
+
+    void inlineReplyIsVisibleOnlyInMixedSource()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("channel-inline"));
+        auto& [manager, account, session, backend] = fixture;
+        BackendChannel channel(backend.getStorage(), channelJson(1, timestamp(1)));
+        QVERIFY(channel.addPost(rootPost(1)));
+        ChannelPostSource collapsed(account.posts(), channel);
+        ChannelPostSource mixed(account.posts(), channel, nullptr, true);
+        auto object = rootPost(2);
+        object.insert(QStringLiteral("root_id"), postId(1));
+        BackendPost* reply = channel.addPost(object);
+        QVERIFY(reply && reply->hidden);
+        emit channel.onNewPost(*reply);
+        emit channel.onNewPost(*reply);
+        QCOMPARE(mixed.itemCount(), 2);
+        QCOMPARE(mixed.postIdAt(1), postId(2));
+        QVERIFY(mixed.isAvailable(1));
+        QCOMPARE(collapsed.itemCount(), 1);
+        QCOMPARE(collapsed.indexOfPost(postId(2)), -1);
     }
 
     void residentBackendEventIsNotAppendedTwice()

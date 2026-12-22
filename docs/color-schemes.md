@@ -102,3 +102,13 @@ platform-specific palette rendering still need interactive acceptance.
 The desktop chat header uses a one-pixel divider with the live palette's
 `Mid` role. Splitters respect the configured divider except for dark
 palettes where it is nearly indistinguishable from the window background.
+
+Inline thread accents use a fixed set of twelve light/dark pairs in
+AppearancePalette. A stable FNV-1a hash over the starter ID's UTF-16 code
+units selects the pair. The row bar, symbolic icon, background tint and
+composer preview share that selection. Collisions are expected. Custom
+schemes use the variant matching the Base role without new persisted roles.
+Thread rows and the active input share the same accent blended over Window.
+The full-height composer bar uses the unblended accent. Quote cards paint
+an opaque gray derived from Base and Text so the surrounding tint cannot bleed
+through. Their own gray bar remains visible inside the thread bar.

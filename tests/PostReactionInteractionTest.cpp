@@ -30,6 +30,7 @@
 #include "AccountTestSession.h"
 #include "chat-area/PostListWidget.h"
 #include "chat-area/ChatArea.h"
+#include "graphics/AppearancePalette.h"
 #include "chat-area/post/ThreadSummaryWidget.h"
 #include "options/MLOptions.h"
 #include "Settings.h"
@@ -54,6 +55,56 @@ class PostReactionInteractionTest : public QObject
     Q_OBJECT
 
 private slots:
+    void inlineHoverCoversThreadBarAndBackground()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("inline-hover"));
+        auto& account = fixture.account;
+        auto& storage = fixture.backend.getStorage();
+        QVERIFY(AccountTestSession::seedLoginUser(fixture.backend, {{"id", "user-a"}, {"username", "user_a"}}));
+        auto* channel = storage.addGroupChannel({{"id", "channel-a"}, {"type", "G"}});
+        QVERIFY(channel);
+        QVERIFY(channel->addPost({{"id", "root-a"}, {"channel_id", channel->id},
+            {"user_id", "user-a"}, {"message", "Starter"}, {"create_at", 1}}));
+        auto* reply = channel->addPost({{"id", "reply-a"}, {"channel_id", channel->id},
+            {"user_id", "user-a"}, {"root_id", "root-a"}, {"message", "Reply"}, {"create_at", 2}});
+        QVERIFY(reply);
+        account.setInlineThreads(channel->id, true);
+        const auto restore = qScopeGuard([&] { account.setInlineThreads(channel->id, false); });
+        ChatArea area(&account, *channel, QString(), false);
+        PostWidget widget(account, *reply, nullptr, &area);
+        widget.resize(480, 100);
+        auto* open = widget.findChild<QPushButton*>(QStringLiteral("inlineThreadButton"));
+        QVERIFY(open && open->isEnabled());
+        QSignalSpy requested(&area, &ChatArea::threadToggleRequested);
+        QTest::mouseClick(open, Qt::LeftButton);
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.first().first().toString(), QStringLiteral("root-a"));
+        const auto render = [&] {
+            QImage image(widget.size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            widget.render(&image, QPoint(), QRegion(), QWidget::DrawWindowBackground);
+            return image;
+        };
+        for (int base : {25, 245}) {
+            auto palette = widget.palette();
+            palette.setColor(QPalette::Window, QColor(base, base, base));
+            palette.setColor(QPalette::Base, QColor(base, base, base));
+            palette.setColor(QPalette::Highlight, QColor(185, 95, 60));
+            widget.setPalette(palette);
+            QCOMPARE(open->palette().color(QPalette::ButtonText),
+                     AppearancePalette::threadAccent(reply->root_id, palette));
+            widget.setHovered(false, true);
+            const auto normal = render();
+            widget.setHovered(true, true);
+            const auto hovered = render();
+            QCOMPARE(hovered.pixel(4, 5), normal.pixel(4, 5));
+            QVERIFY(hovered.pixel(7, 5) != normal.pixel(7, 5));
+            QVERIFY(hovered.pixel(12, 5) != normal.pixel(12, 5));
+            widget.setHovered(false, true);
+            QCOMPARE(render(), normal);
+        }
+    }
+
     void stackedReactionsPlaceReplyChipBeforeParticipants()
     {
         auto* option = MLOptions::instance()->optionObject<bool>(CHAT_STACK_REACTIONS, false);

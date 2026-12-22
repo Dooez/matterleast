@@ -325,6 +325,8 @@ private:
     std::function<void()>              pendingCancel_;
     QFrame*                            hoverActions_ = nullptr;
     QWidget*                           reactionQuickBarSlot_ = nullptr;
+    QPushButton*                       inlineThreadButton_ = nullptr;
+    void refreshInlineThreadButton();
     QPushButton*                       threadAffordance_ = nullptr;
     QPushButton*                       reactionAffordance_ = nullptr;
     QPushButton*                       replyAffordance_ = nullptr;

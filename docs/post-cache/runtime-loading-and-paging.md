@@ -203,3 +203,8 @@ demand; the repository knows URLs/physical requests and causal sequencing.
 When a source request finishes, attached logical waiters are released and `LongListWidget` recomputes
 what the *current* viewport still needs. It is intentionally possible for old fast-scroll demand to
 become irrelevant without being executed as a queued transport chain.
+
+Inline channel history shares cached bodies with collapsed history. It skips
+the root-only provisional suffix and never stores a mixed page as a root tail.
+Consequently a new mixed view needs server paging to establish positions.
+Fallback polling includes replies while an inline view watches the channel.

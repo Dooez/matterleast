@@ -24,13 +24,16 @@ constexpr int PollPageSize = 100;
 
 }
 
-void RealtimeFallbackService::watch(QObject& consumer, BackendChannel& channel)
+void RealtimeFallbackService::watch(QObject& consumer, BackendChannel& channel, bool includeReplies)
 {
-    if (watches.value(&consumer).channel == &channel)
+    if (watches.value(&consumer).channel == &channel) {
+        watches[&consumer].includeReplies = includeReplies;
         return;
+    }
     unwatch(&consumer);
     Watch watch;
     watch.channel = &channel;
+    watch.includeReplies = includeReplies;
     watch.destroyed = connect(&consumer, &QObject::destroyed, this,
                               [this, key = &consumer] { unwatch(key); });
     watches.insert(&consumer, watch);
@@ -215,16 +218,23 @@ void RealtimeFallbackService::pollChannel(BackendChannel& source)
         knownPostIds.insert(it.key());
     }
 
-    BackendPost* newestRootPost = nullptr;
+    bool mixed = false;
+    for (const auto& watch : watches) {
+        if (watch.channel == channel && watch.includeReplies) {
+            mixed = true;
+            break;
+        }
+    }
+    BackendPost* newestPost = nullptr;
     for (const auto& handle : channel->posts) {
         BackendPost& post = *handle;
-        if (post.hidden || !post.root_id.isEmpty()) {
+        if (!mixed && (post.hidden || !post.root_id.isEmpty())) {
             continue;
         }
-        if (!newestRootPost
-            || post.create_at > newestRootPost->create_at
-            || (post.create_at == newestRootPost->create_at && post.id > newestRootPost->id)) {
-            newestRootPost = &post;
+        if (!newestPost
+            || post.create_at > newestPost->create_at
+            || (post.create_at == newestPost->create_at && post.id > newestPost->id)) {
+            newestPost = &post;
         }
     }
 
@@ -235,7 +245,7 @@ void RealtimeFallbackService::pollChannel(BackendChannel& source)
     // Without a resident cursor the poll reads page zero, which overlaps
     // ordinary timeline loading. Absence from memory does not make those
     // historical roots live events. Snapshot the edge before the request.
-    const auto bootstrapEdge = newestRootPost ? 0 : channel->last_root_post_at;
+    const auto bootstrapEdge = newestPost ? 0 : (mixed ? channel->last_post_at : channel->last_root_post_at);
     auto deliver = [guard, channelGuard, channelId, knownPostIds, bootstrapEdge](
                        const PostRepository::Page& page) {
         if (!guard) {
@@ -263,11 +273,11 @@ void RealtimeFallbackService::pollChannel(BackendChannel& source)
         }
     };
 
-    if (newestRootPost) {
-        repository.loadChannelAfter(*channel, newestRootPost->id,
-                                    PollPageSize, std::move(deliver));
+    if (newestPost) {
+        repository.loadChannelAfter(*channel, newestPost->id,
+                                    PollPageSize, std::move(deliver), mixed);
     } else {
-        repository.loadChannelPage(*channel, 0, PollPageSize, std::move(deliver));
+        repository.loadChannelPage(*channel, 0, PollPageSize, std::move(deliver), mixed);
     }
 }
 

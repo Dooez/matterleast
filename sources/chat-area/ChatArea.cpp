@@ -18,6 +18,10 @@
  */
 
 #include "ChatArea.h"
+#include "InlineThreadExcerpt.h"
+#include "QuotedReplyController.h"
+#include <QToolButton>
+#include <QPushButton>
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
 #include "backend/Account.h"
@@ -131,6 +135,41 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContex
     ui->listWidget->configure(account_, *this);
     setupHeaderUi();
     setupComposerUi();
+    mixedTimeline = account_.inlineThreads(channel.id);
+    connect(&account_, &Account::inlineThreadsChanged, this, [this](const QString& id, bool enabled) {
+        if (id != this->channel.id || enabled == mixedTimeline) return;
+        mixedTimeline = enabled;
+        account_.posts().setChannelUpdatesRequested(*this, this->channel, session() && isVisible(), enabled);
+        replyInline({});
+        if (!postSource) return;
+        auto* list = ui->listWidget;
+        const bool active = list->source() == postSource;
+        QString anchor;
+        if (active && !list->isAtEnd()) {
+            const int row = list->visibleRange().first;
+            if (row >= 0 && row < postSource->itemCount()) {
+                if (const auto* post = postSource->postAt(row))
+                    anchor = !enabled && !post->root_id.isEmpty() ? post->root_id : post->id;
+            }
+        }
+        if (active) list->setSource(nullptr);
+        delete postSource;
+        postSource = nullptr;
+        if (active) {
+            setupPostSource(nullptr);
+            if (!anchor.isEmpty() && !ensurePostVisible(anchor)) {
+                account_.posts().loadChannelAround(this->channel, anchor,
+                    [this, source = QPointer<AbstractPostSource>(postSource), anchor](const PostRepository::Context& context) {
+                        if (source && context.success && source == postSource
+                            && ensurePinnedPostVisible(anchor, context.postIds,
+                                                       context.reachedOldest, context.reachedNewest))
+                            ensurePostVisible(anchor);
+                    }, true, 0, true, enabled);
+            }
+        }
+    });
+    connect(ui->outgoingPostCreator, &OutgoingPostCreator::inlineReplySent, this,
+            [this](const QString& root) { if (ui->outgoingPostCreator->inlineReplyRoot() == root) replyInline({}); });
     connect(ui->outgoingPostCreator, &OutgoingPostCreator::scheduledEditChanged, this, [this] {
         const auto time = ui->outgoingPostCreator->scheduledEditTime();
         ui->scheduledEditTime->setText(time.isValid()
@@ -802,10 +841,65 @@ void ChatArea::updateUsersButton()
     ui->usersButton->setAccessibleName(tooltip);
 }
 
+void ChatArea::refreshThreadColors()
+{
+    if (!threadBar) return;
+    const auto& inlineTarget = ui->outgoingPostCreator->inlineReplyRoot();
+    const bool active = !inlineTarget.isEmpty();
+    QPalette background;
+    if (active) {
+        background.setColor(QPalette::Window, AppearancePalette::threadBackground(inlineTarget, palette()));
+        QPalette bar;
+        bar.setColor(QPalette::Window, AppearancePalette::threadAccent(inlineTarget, palette()));
+        threadBar->setPalette(bar);
+    }
+    ui->composerInputContainer->setPalette(background);
+    ui->composerInputContainer->setAutoFillBackground(active);
+    threadBar->setVisible(active);
+}
+
+void ChatArea::replyInline(const QString& root)
+{
+    auto* editor = ui->outgoingPostCreator;
+    if (inlinePreview) {
+        inlinePreview->hide();
+        inlinePreview->deleteLater();
+        inlinePreview = nullptr;
+    }
+    editor->setInlineRoot(root);
+    if (!threadBar && !root.isEmpty()) {
+        threadBar = new QWidget(this);
+        threadBar->setObjectName(QStringLiteral("inlineThreadBar"));
+        threadBar->setFixedWidth(3);
+        threadBar->setAutoFillBackground(true);
+        threadBar->setBackgroundRole(QPalette::Window);
+        ui->composerLayout->insertWidget(ui->composerLayout->indexOf(ui->composerInputContainer), threadBar);
+    }
+    refreshThreadColors();
+    QuotedReplyController::instance(*this).syncVisibility();
+    if (root.isEmpty()) return;
+    inlinePreview = new QWidget(ui->composerInputContainer);
+    inlinePreview->setObjectName(QStringLiteral("inlineThreadPreview"));
+    auto* layout = new QHBoxLayout(inlinePreview);
+    layout->setContentsMargins(2, 2, 2, 1);
+    layout->setSpacing(4);
+    layout->addWidget(new InlineThreadExcerpt(account_, channel, root, true, inlinePreview));
+    auto* cancel = QuotedReplyController::addCloseButton(*layout);
+    cancel->setAccessibleName(tr("Cancel thread reply"));
+    cancel->setToolTip(cancel->accessibleName());
+    cancel->setShortcut(QKeySequence(Qt::Key_Escape));
+    connect(cancel, &QToolButton::clicked, this, [this] {
+        replyInline({});
+        ui->outgoingPostCreator->setFocus();
+    });
+    ui->composerInputLayout->insertWidget(0, inlinePreview);
+    editor->setFocus();
+}
+
 void ChatArea::setupPostSource(const ChannelPostTarget* target)
 {
     if (!postSource) {
-        postSource = account_.createPostSource(channel, root_id, *this);
+        postSource = account_.createPostSource(channel, root_id, *this, mixedTimeline);
         if (!postSource)
             return;
         auto* source = postSource->authoritativeSource();
@@ -1173,7 +1267,7 @@ void ChatArea::setSessionViewVisible(Backend* transport, bool visible)
         source->setTypingRequested(transport && visible);
         source->setRecoveryDemand(transport && visible);
     }
-    account_.posts().setChannelUpdatesRequested(*this, channel, transport && visible);
+    account_.posts().setChannelUpdatesRequested(*this, channel, transport && visible, mixedTimeline);
 }
 
 void ChatArea::onActivate(const ChannelPostTarget* target)

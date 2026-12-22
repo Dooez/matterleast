@@ -80,6 +80,8 @@ public:
 	          QPushButton& addEmojiButton,
 	          QPushButton& sendButton);
 	void setRootId(QString id);
+    const QString& inlineReplyRoot() const { return inlineRoot; }
+    void setInlineRoot(const QString& id) { inlineRoot = id; }
 	const QString& rootId() const { return root_id; }
     void restorePersistentDraft(const QString& draftKey = QString());
     void flushPersistentDraft();
@@ -141,6 +143,7 @@ public slots:
     }
 
 signals:
+    void inlineReplySent(const QString& id);
 	void postEditFinished ();
     void previewAttachmentsChanged();
     void scheduledEditChanged();
@@ -234,7 +237,8 @@ private:
 	std::unique_ptr<OutgoingPostData> 	outgoingPostData;
 	bool								sendFailed = false;
 	QBoxLayout* 						attachmentParent = nullptr;
-	QString						root_id;
+	QString inlineRoot;
+    QString root_id;
     QTimer*                             draftSaveTimer = nullptr;
     QTimer*                             rankedEmojiHideTimer = nullptr;
     QTimer*                             rankedEmojiPickerDestroyTimer = nullptr;

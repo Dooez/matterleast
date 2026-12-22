@@ -17,7 +17,7 @@
 namespace Mattermost {
 
 OutboxPostSource* OutboxPostSource::create(PostRepository& repository, PendingPostService& outbox,
-                         BackendChannel& channel, const QString& rootId, QObject& owner)
+                         BackendChannel& channel, const QString& rootId, QObject& owner, bool includeReplies)
 {
     AbstractPostSource* serverSource = nullptr;
     PendingPostService::VisibilityPredicate visible = [](const BackendPost&) { return true; };
@@ -30,13 +30,13 @@ OutboxPostSource* OutboxPostSource::create(PostRepository& repository, PendingPo
             return shouldShowMainTimelinePost(post.type, post.props.toObject(),
                                               self ? self->username : QString());
         };
-        auto* raw = new ChannelPostSource(repository, channel, &owner);
+        auto* raw = new ChannelPostSource(repository, channel, &owner, includeReplies);
         serverSource = new FilteredPostSource(*raw, visible, &owner);
         raw->setParent(serverSource);
     }
     // Delivery and the timeline use the same visibility policy.
     outbox.setVisibilityPredicate(channel.id, rootId, visible);
-    auto* source = new OutboxPostSource(*serverSource, outbox, channel.id, rootId, &owner);
+    auto* source = new OutboxPostSource(*serverSource, outbox, channel.id, rootId, &owner, includeReplies);
     serverSource->setParent(source);
     return source;
 }
@@ -45,14 +45,15 @@ OutboxPostSource::OutboxPostSource(AbstractPostSource& sourceInstance,
                                    PendingPostService& outboxInstance,
                                    QString channelIdInstance,
                                    QString rootIdInstance,
-                                   QObject* parent)
+                                   QObject* parent, bool includeReplies)
     : AbstractPostSource(parent)
     , source(&sourceInstance)
     , outbox(outboxInstance)
     , channelId(std::move(channelIdInstance))
     , rootId(std::move(rootIdInstance))
     , sourceCount(sourceInstance.itemCount())
-    , pendingIds(outboxInstance.pendingIds(channelId, rootId))
+    , mixed(includeReplies)
+    , pendingIds(outboxInstance.pendingIds(channelId, rootId, mixed))
 {
     connect(&sourceInstance, &AbstractPostSource::itemCountChanged,
             this, &OutboxPostSource::handleSourceItemCountChanged);
@@ -432,7 +433,7 @@ bool OutboxPostSource::matchesConversation(
     const QString& changedChannelId,
     const QString& changedRootId) const
 {
-    return changedChannelId == channelId && changedRootId == rootId;
+    return changedChannelId == channelId && (mixed || changedRootId == rootId);
 }
 
 void OutboxPostSource::handlePendingAdded(

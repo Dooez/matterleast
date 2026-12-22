@@ -23,7 +23,7 @@ class ChannelPostSource : public IndexedPostSource
 public:
     explicit ChannelPostSource(PostRepository& repository,
                                BackendChannel& channel,
-                               QObject* parent = nullptr);
+                               QObject* parent = nullptr, bool includeReplies = false);
 
     int ensurePostIndex(const QString& postId) override;
     bool isPostPositionAuthoritative(const QString& postId) const override
@@ -124,6 +124,7 @@ private:
     void appendTransientPost(const BackendPost& post);
 
     PostRepository& repository_;
+    const bool mixed;
 
     const bool hasRootCountEstimate;
     // total_msg_count_root is a message-count estimate, not /posts row count.

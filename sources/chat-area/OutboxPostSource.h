@@ -30,13 +30,13 @@ class OutboxPostSource final : public AbstractPostSource
 public:
     // Compose the existing channel/thread, visibility and outbox layers.
     static OutboxPostSource* create(PostRepository& repository, PendingPostService& outbox,
-                                    BackendChannel& channel, const QString& rootId, QObject& owner);
+                                    BackendChannel& channel, const QString& rootId, QObject& owner, bool includeReplies = false);
 
     OutboxPostSource(AbstractPostSource& source,
                      PendingPostService& outbox,
                      QString channelId,
                      QString rootId,
-                     QObject* parent = nullptr);
+                     QObject* parent = nullptr, bool includeReplies = false);
 
     const QString& rootPostId() const { return rootId; }
     const QString& conversationChannelId() const { return channelId; }
@@ -115,6 +115,7 @@ private:
     PendingPostService& outbox;
     const QString channelId;
     const QString rootId;
+    const bool mixed;
     int sourceCount = 0;
     QVector<QString> pendingIds;
     QVector<PendingRequest> pendingRequests;
