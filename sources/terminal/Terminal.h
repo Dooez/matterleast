@@ -18,9 +18,11 @@ public:
     bool foreground() const;
     void resize();
     void redraw();
+    void setTheme(const QString& theme);
+    void activity(int count, bool title, bool bell);
     QSize size() const;
     void stop();
-    enum class Key { Escape, Tab, Enter, Backspace, Up, Down, Left, Right, Help, Servers, Channels, Search, Hints, NextUnread, Home, Earlier, Later, WheelUp, WheelDown, End, Back, Forward, Submit, Quit };
+    enum class Key { Escape, Tab, Enter, Backspace, Up, Down, Left, Right, Help, Servers, Channels, Switcher, Search, Hints, NextUnread, Home, Earlier, Later, WheelUp, WheelDown, End, Back, Forward, Submit, Quit };
     enum class Style { Normal, Title, Selected, Accent, Warning, Muted, Divider, Active, Section, Brand, Keycap, AuthorOne, AuthorTwo, AuthorThree, AuthorFour };
     struct Span {
         int x, y, columns;
@@ -29,7 +31,8 @@ public:
         bool tail = false;
     };
     using Frame = QVector<Span>;
-    QStringList wrap(const QString& text, int columns) const;
+    QStringList wrap(const QString& text, int columns, bool words = false) const;
+    int cells(const QString& text) const;
     void present(Frame frame, quint64 ticket = 0);
 
 signals:
@@ -38,6 +41,7 @@ signals:
     void pasteRejected();
     void pasted(const QString& text);
     void keyPressed(Key key);
+    void clicked(int x, int y);
     void wheel(Key direction, int x, int y);
     void pasteStarted();
     void focusChanged(bool focused);

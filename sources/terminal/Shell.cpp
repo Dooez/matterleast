@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Shell.h"
+#include "options/MLOptions.h"
 #include "ConversationBrowser.h"
 #include "application/ApplicationRuntime.h"
 #include "backend/Account.h"
@@ -18,6 +19,7 @@ namespace Mattermost {
 Shell::Shell(ApplicationRuntime& app, Terminal& tty)
     : runtime(app), terminal(tty)
 {
+    terminal.setTheme(MLOptions::instance()->value<QString>("terminal/theme", QStringLiteral("auto")));
     connect(&tty, &Terminal::repaintRequested, this, &Shell::refresh);
     connect(&tty, &Terminal::resized, this, [this] {
         if (browser) browser->cancelRead();
@@ -37,6 +39,20 @@ Shell::Shell(ApplicationRuntime& app, Terminal& tty)
                               && page == Page::Channels && terminal.foreground());
     }, Qt::QueuedConnection);
     connect(&tty, &Terminal::keyPressed, this, &Shell::key);
+    connect(&tty, &Terminal::clicked, this, [this](int x, int y) {
+        if (!valid || small() || busy || !retirements.isEmpty() || queued || !terminal.foreground()) return;
+        if (page == Page::Channels && browser) {
+            ++revision;
+            runtime.activity().recordInput();
+            browser->cancelRead();
+            browser->click(x, y);
+        } else if (page == Page::Servers && y >= 2 && y < terminal.size().height() - 4) {
+            if (terminal.size().width() >= 100 && terminal.size().height() >= 18
+                && x >= qBound(24, terminal.size().width() / 4, 38)) return;
+            const int row = qMax(0, selected - terminal.size().height() + 7) + y - 2;
+            if (row < rows.size()) { selected = row; key(Key::Enter); }
+        }
+    });
     connect(&tty, &Terminal::wheel, this, [this](Key direction, int x, int y) {
         if (!valid || small() || busy || !retirements.isEmpty()) return;
         if (page == Page::Channels && browser) {
@@ -57,7 +73,8 @@ Shell::Shell(ApplicationRuntime& app, Terminal& tty)
         if (c == "l") return terminal.redraw();
         if (c == "c") key(Key::Quit);
         if (c == "z") ::raise(SIGTSTP);
-        if (c == "k" || c == "g") key(Key::Search);
+        if (c == "k") key(Key::Switcher);
+        if (c == "g") key(Key::Search);
         if (page == Page::Channels || page == Page::Servers) {
             if (c == "n") key(Key::Down);
             if (c == "p") key(Key::Up);
@@ -245,6 +262,7 @@ void Shell::openChannels()
 {
     initialScreen = false;
     browser = std::make_unique<ConversationBrowser>(runtime.accounts(), terminal);
+    connect(browser.get(), &ConversationBrowser::showServers, this, [this] { key(Key::Servers); }, Qt::QueuedConnection);
     connect(browser.get(), &ConversationBrowser::changed, this, &Shell::refresh);
     page = Page::Channels;
     refresh();
@@ -372,7 +390,7 @@ void Shell::key(Key input)
         if (browser && !browser->flush()) return;
         return cancel();
     }
-    if ((input == Key::Channels || input == Key::Search || input == Key::NextUnread) && page == Page::Servers) {
+    if ((input == Key::Channels || input == Key::Switcher || input == Key::Search || input == Key::NextUnread) && page == Page::Servers) {
         openChannels();
         if (input != Key::Channels) browser->key(input);
         return refresh();

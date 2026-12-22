@@ -10,7 +10,13 @@
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendUser.h"
 #include "navigation/ConversationReference.h"
+#include <algorithm>
 #include <QNetworkReply>
+#include <QFileInfo>
+#include <QMimeDatabase>
+#include <QProcess>
+#include "options/MLOptions.h"
+#include <QTimer>
 #include <QStandardPaths>
 #include <QTextBoundaryFinder>
 
@@ -25,6 +31,14 @@ const WorkspaceLayout::View* viewFor(const WorkspaceLayout& layout, const QStrin
 }
 void ConversationBrowser::setupCommands()
 {
+    auto* settings = MLOptions::instance();
+    preferredSide = settings->value<int>("terminal/sidebar", 0);
+    titleCount = settings->value<bool>("terminal/title", false);
+    notificationMode = settings->value<QString>("terminal/notify", QStringLiteral("off"));
+    const auto keys = settings->value<QVariantMap>("terminal/keys");
+    for (auto it = keys.cbegin(); it != keys.cend(); ++it)
+        bindings.insert(it.key(), it.value().toString());
+    quiet.start();
     connect(&follow, &ThreadFollowModel::changed, this, &ConversationBrowser::changed);
     connect(&follow, &ThreadFollowModel::failed, this, [this] { warn(tr("Subscription failed")); });
     auto update = [this] { if (panel == Panel::Collection) { rebuildChoices(); emit changed(); } };
@@ -43,6 +57,11 @@ Account* ConversationBrowser::commandAccount() const
 void ConversationBrowser::closePanel()
 {
     ++panelGeneration;
+    if (previewProcess) {
+        previewProcess->kill();
+        previewProcess.clear();
+    }
+    previewText.clear();
     panel = Panel::Chat;
     entering = creating = false;
     confirmation.clear();
@@ -60,7 +79,56 @@ void ConversationBrowser::rebuildChoices()
     if (panel == Panel::Chat) return;
     const auto previous = choices.value(choice).key;
     choices.clear();
-    if (panel == Panel::Activity || panel == Panel::Attention) {
+    if (panel == Panel::Switcher) {
+        namespace S = SidebarItem;
+        QSet<QString> seen;
+        QHash<QString, int> priority;
+        if (prompt.isEmpty()) {
+            if (auto* session = manager.viewSession(viewId)) {
+                const auto history = session->snapshot().back;
+                int rank = 0;
+                for (const auto& item : history)
+                    priority.insert(item.accountId + "/" + item.channelId, ++rank);
+            }
+        }
+        QVector<Choice> exact, prefix, other;
+        auto collect = [&](auto&& self, SidebarTreeNode* node) -> void {
+            for (int i = 0; i < node->childCount(); ++i) {
+                auto* item = node->childNode(i);
+                const int kind = item->data(S::KindRole).toInt();
+                if (kind == S::VirtualDestination || item->data(S::ConversationSearchExcludedRole).toBool()) continue;
+                if (kind != S::Channel) {
+                    self(self, item);
+                    continue;
+                }
+                Location target;
+                target.accountId = item->data(S::AccountIdRole).toString();
+                target.teamContextId = item->data(S::TeamIdRole).toString();
+                target.channelId = item->data(S::IdRole).toString();
+                const auto key = target.accountId + "/" + target.channelId;
+                auto* owner = sources.account(target.accountId);
+                if (seen.contains(key) || !owner || !owner->record()) continue;
+                const auto name = item->data(Qt::DisplayRole).toString();
+                const auto label = name + "  ·  " + owner->record()->name;
+                if (!label.contains(prompt, Qt::CaseInsensitive)) continue;
+                seen.insert(key);
+                auto& bucket = name.compare(prompt, Qt::CaseInsensitive) == 0 ? exact :
+                    name.startsWith(prompt, Qt::CaseInsensitive) ? prefix : other;
+                const bool mention = item->data(S::MentionedRole).toBool();
+                const bool unread = item->data(S::UnreadRole).toBool() && !item->data(S::MutedRole).toBool();
+                if (prompt.isEmpty() && !priority.contains(key))
+                    priority.insert(key, mention ? 0 : unread ? -1 : -2);
+                bucket.append(Choice{key, (mention ? "@ " : unread ? "● " : "  ") + label, target});
+            }
+        };
+        collect(collect, model.rootNode());
+        choices = exact + prefix + other;
+        if (prompt.isEmpty()) {
+            std::stable_sort(choices.begin(), choices.end(), [&](const Choice& a, const Choice& b) {
+                return priority.value(a.key) > priority.value(b.key);
+            });
+        }
+    } else if (panel == Panel::Activity || panel == Panel::Attention) {
         const auto projection = panel == Panel::Activity ? queue.projectUnread(filters, {}, nullptr)
                                                          : queue.projectAttention({}, nullptr);
         for (const auto& item : projection.rows) {
@@ -172,7 +240,14 @@ void ConversationBrowser::selectChoice()
 
 void ConversationBrowser::panelText(const QString& value, bool paste)
 {
-    if (!confirmation.isEmpty()) {
+    if (panel == Panel::Switcher) {
+        if (!value.contains('\n') && prompt.size() + value.size() <= 128) {
+            prompt += value;
+            choices.clear();
+            rebuildChoices();
+            choice = 0;
+        }
+    } else if (!confirmation.isEmpty()) {
         if (!paste && value == "y") confirm();
         else confirmation.clear();
     } else if (entering) {
@@ -205,8 +280,16 @@ void ConversationBrowser::panelText(const QString& value, bool paste)
 
 void ConversationBrowser::panelKey(Key input)
 {
+    if (panel == Panel::Preview) return;
     if (!confirmation.isEmpty()) confirmation.clear();
-    else if (entering) {
+    else if (panel == Panel::Switcher && input == Key::Backspace) {
+        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, prompt);
+        finder.toEnd();
+        const int prev = finder.toPreviousBoundary();
+        if (prev >= 0) prompt.truncate(prev);
+        rebuildChoices();
+        choice = 0;
+    } else if (entering) {
         if (input == Key::Backspace) {
             QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, prompt);
             finder.toEnd();
@@ -232,7 +315,18 @@ void ConversationBrowser::paintPanel(Terminal::Frame& frame)
     using Style = Terminal::Style;
     const int w = terminal.size().width(), h = terminal.size().height();
     QString title, hints = tr(" j/k Select  Enter Open  Esc Back");
-    if (panel == Panel::Activity) {
+    if (panel == Panel::Preview) {
+        frame.append({0, 0, w, " " + QFileInfo(lastDownload).fileName(), Style::Title});
+        const auto lines = previewText.split('\n');
+        for (int i = 0; i < lines.size() && i < h - 2; ++i)
+            frame.append({1, i + 1, w - 2, lines[i]});
+        frame.append({0, h - 1, w, tr(" Esc Back"), Style::Title});
+        return;
+    }
+    if (panel == Panel::Switcher) {
+        title = tr("Switch channel") + "  / " + prompt + "▏";
+        hints = tr(" Up/Down Select   Enter Open   Esc Back");
+    } else if (panel == Panel::Activity) {
         title = tr("Activity   1 Threads %1  2 Channels %2  3 Muted %3")
             .arg(filters.following ? "+" : "-").arg(filters.channels ? "+" : "-").arg(filters.muted ? "+" : "-");
         hints += tr("  X Mark filtered read");
@@ -249,11 +343,12 @@ void ConversationBrowser::paintPanel(Terminal::Frame& frame)
     if (entering && panel == Panel::Chat) {
         const QStringList lines{"activity  attention  views  dm NAME", "saved  drafts  mentions  pinned",
             "search TEXT  here TEXT  find TEXT", "next  prev  quote  follow  unread",
-            "react NAME  save  pin  edit  delete", "attach PATH  get N  cancel"};
+            "react NAME  save  pin  edit  delete", "attach PATH  get N  cancel", "retry  open  preview",
+            "theme  sidebar  title  notify  bind"};
         const QStringList sections{tr("Workspace"), tr("Collections"), tr("Search"), tr("Thread"),
-                                   tr("Message"), tr("Files")};
+                                   tr("Message"), tr("Files"), tr("Download"), tr("Settings")};
         const bool wide = w >= 56;
-        const int step = h >= 17 ? 2 : 1;
+        const int step = h >= 19 ? 2 : 1;
         for (int i = 0; i < lines.size() && i < h - 3; ++i) {
             const int y = step + i * step;
             if (wide) frame.append({2, y, 14, sections.at(i), Style::Accent});
@@ -296,11 +391,88 @@ void ConversationBrowser::focusMatch(const QString& id)
     emit changed();
 }
 
+void ConversationBrowser::updateActivity(int count)
+{
+    const bool increased = previousBadge >= 0 && count > previousBadge && quiet.elapsed() >= 2500;
+    previousBadge = count;
+    const bool bell = notificationMode == "bell" || notificationMode == "both";
+    if (titleCount || (bell && increased)) terminal.activity(count, titleCount, increased && bell);
+    if (!increased || notificationMode == "off") return;
+    quiet.restart();
+    if (notificationMode == "desktop" || notificationMode == "both")
+        launch("notify-send", {"-a", "MatterLeast", "MatterLeast", tr("Activity %1").arg(count)});
+}
+
+bool ConversationBrowser::configure(const QString& op, const QString& arg)
+{
+    auto* settings = MLOptions::instance();
+    const auto invalid = [this](const QString& usage) { warn(usage); return true; };
+    if (op == "sidebar") {
+        const int n = arg.toInt();
+        if (arg != "auto" && (n < 22 || n > 60)) return invalid(":sidebar auto | 22..60");
+        preferredSide = n;
+        cancelRead(true);
+        settings->setValue("terminal/sidebar", n);
+    } else if (op == "theme") {
+        if (!QStringList{"auto", "ansi", "mono", "ocean"}.contains(arg))
+            return invalid(":theme auto | ansi | mono | ocean");
+        settings->setValue("terminal/theme", arg);
+        terminal.setTheme(arg);
+    } else if (op == "title") {
+        if (arg != "on" && arg != "off") return invalid(":title on | off");
+        titleCount = arg == "on";
+        settings->setValue("terminal/title", titleCount);
+        terminal.activity(qMax(0, previousBadge), titleCount, false);
+    } else if (op == "notify") {
+        if (!QStringList{"off", "bell", "desktop", "both"}.contains(arg))
+            return invalid(":notify off | bell | desktop | both");
+        if ((arg == "desktop" || arg == "both") && QStandardPaths::findExecutable("notify-send").isEmpty())
+            return invalid(tr("Install notify-send for desktop alerts"));
+        notificationMode = arg;
+        settings->setValue("terminal/notify", arg);
+    } else if (op == "bind") {
+        const auto key = arg.section(' ', 0, 0);
+        const auto action = arg.section(' ', 1).trimmed();
+        if (key.size() != 1 || !key.front().isPrint() || key == ":"
+            || (action != "reset" && (action.size() != 1 || !QStringLiteral("jkhlGfnaAitTqumD?sF/").contains(action))))
+            return invalid(":bind KEY ACTION | reset");
+        if (action == "reset") bindings.remove(key);
+        else bindings.insert(key, action);
+        QVariantMap keys;
+        for (auto it = bindings.cbegin(); it != bindings.cend(); ++it)
+            keys.insert(it.key(), it.value());
+        settings->setValue("terminal/keys", keys);
+    } else return false;
+    status = settings->persistenceHealthy() ? tr("Setting saved") : tr("Cannot save setting");
+    return true;
+}
+
 void ConversationBrowser::runCommand(const QString& line)
 {
     status.clear();
     const auto op = line.section(' ', 0, 0);
     const auto arg = line.section(' ', 1).trimmed();
+    if (configure(op, arg)) return;
+    if (op == "open" || op == "preview" || op == "retry") {
+        if (!reading || !active() || active()->location().accountId != downloadAccount
+            || active()->selectedKey() != downloadPost) return warn(tr("Select the original download first"));
+        if (op == "retry") return fetchFile(downloadIndex);
+        const QFileInfo file(lastDownload);
+        if (download || !file.isFile() || file.isSymLink() || file.isExecutable())
+            return warn(tr("Download unavailable"));
+        const QMimeDatabase db;
+        const auto type = db.mimeTypeForFile(file, QMimeDatabase::MatchContent).name();
+        const bool image = type == "image/jpeg" || type == "image/png" || type == "image/webp" || type == "image/gif";
+        if (db.mimeTypeForFile(file, QMimeDatabase::MatchExtension).name() != type
+            || (!image && type != "application/pdf" && type != "text/plain"))
+            return warn(tr("Unsupported file type"));
+        if (op == "preview") {
+            if (!image || file.size() > 16 * 1024 * 1024) return warn(tr("Preview unavailable"));
+            return previewFile();
+        }
+        if (!launch("xdg-open", {file.absoluteFilePath()})) warn(tr("Cannot open file"));
+        return;
+    }
     if (op == "cancel" && download) { download->abort(); return; }
     if (op == "activity" || op == "attention" || op == "views") {
         panel = op == "views" ? Panel::Views : op == "attention" ? Panel::Attention : Panel::Activity;
@@ -389,12 +561,25 @@ void ConversationBrowser::runCommand(const QString& line)
             });
         return;
     }
-    if (op == "save") backend->setPostSaved(key, !backend->isPostFlagged(key));
-    else if (op == "pin") backend->setPostPinned(key, room->id, !post->is_pinned);
+    if (op == "save") backend->setPostSavedChecked(key, !backend->isPostFlagged(key), actionResult());
+    else if (op == "pin") backend->setPostPinnedChecked(key, room->id, !post->is_pinned, actionResult());
     else if (op == "react" && !arg.isEmpty() && account->emojiRegistry().resolveByName(arg))
-        backend->reactToPost(*post, arg, Backend::ReactionAction::Toggle);
+        backend->reactToPostChecked(*post, arg, Backend::ReactionAction::Toggle, actionResult());
     else return warn(tr("Unknown or unavailable command"));
+}
+
+std::function<void(bool)> ConversationBrowser::actionResult()
+{
+    const QPointer<ConversationBrowser> guard(this);
+    const QPointer<TimelinePane> pane(active());
+    const auto key = pane->selectedKey();
+    const auto generation = ++actionGeneration;
     status = tr("Request sent");
+    return [guard, pane, key, generation](bool ok) {
+        if (guard && pane && guard->actionGeneration == generation && guard->active() == pane.data()
+            && pane->selectedKey() == key && guard->status == tr("Request sent"))
+            guard->warn(ok ? tr("Done") : tr("Action failed"));
+    };
 }
 
 void ConversationBrowser::confirm()
@@ -414,12 +599,53 @@ void ConversationBrowser::confirm()
     if (!backend || manager.isRetiring(backend) || !post || !post->isOwnPost()
         || post->update_at != confirmedRevision || active()->selectedKey() != confirmedKey)
         return warn(tr("Target changed"));
-    backend->deletePost(confirmedKey);
+    backend->deletePostChecked(confirmedKey, actionResult());
+}
+
+bool ConversationBrowser::launch(const QString& program, const QStringList& arguments)
+{
+    QProcess process;
+    process.setProgram(program);
+    process.setArguments(arguments);
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.setStandardOutputFile(QProcess::nullDevice());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    return process.startDetached();
+}
+
+void ConversationBrowser::previewFile()
+{
+    const auto executable = QStandardPaths::findExecutable("chafa");
+    if (executable.isEmpty()) return warn(tr("Install chafa for image previews"));
+    auto* proc = new QProcess(this);
+    previewProcess = proc;
+    panel = Panel::Preview;
+    const auto generation = ++panelGeneration;
+    previewText.clear();
+    proc->setStandardInputFile(QProcess::nullDevice());
+    proc->setStandardErrorFile(QProcess::nullDevice());
+    connect(proc, &QProcess::finished, this, [this, proc, generation](int code, QProcess::ExitStatus exit) {
+        proc->deleteLater();
+        if (generation != panelGeneration || panel != Panel::Preview) return;
+        previewText = code == 0 && exit == QProcess::NormalExit
+            ? QString::fromUtf8(proc->readAllStandardOutput().left(65536)) : tr("Preview unavailable");
+        emit changed();
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, generation](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        proc->deleteLater();
+        if (generation == panelGeneration) { previewText = tr("Preview unavailable"); emit changed(); }
+    });
+    const auto size = terminal.size();
+    proc->start(executable, {"-f", "symbols", "-c", "none", "--animate=off", "-s",
+        QString("%1x%2").arg(qMin(180, size.width() - 2)).arg(qMin(80, size.height() - 2)), lastDownload});
+    QTimer::singleShot(5000, proc, &QProcess::kill);
 }
 
 void ConversationBrowser::fetchFile(int index)
 {
     if (download) return warn(tr("A download is active"));
+    if (!active()) return warn(tr("Open a channel first"));
     auto* owner = commandAccount();
     const auto* post = active()->post(active()->selectedKey());
     if (!post || !owner || index < 1 || index > int(post->files.size())) return warn(tr("Choose a file number"));
@@ -428,12 +654,17 @@ void ConversationBrowser::fetchFile(int index)
     if (dir.isEmpty() || file.id.isEmpty() || AttachmentService::isLocalOnlyFileId(file.id))
         return warn(tr("Download unavailable"));
     const QPointer<ConversationBrowser> guard(this);
+    downloadAccount = owner->id();
+    downloadPost = active()->selectedKey();
+    downloadIndex = index;
+    lastDownload.clear();
     download = owner->attachments().downloadManagedFile(file.id, file.name, file.size, dir,
         [guard](qint64 done, qint64 total) {
             if (guard) guard->warn(tr("Download %1 / %2 bytes").arg(done).arg(total));
         }, [guard](const QString& path, const QString& error) {
             if (!guard) return;
             guard->download.clear();
+            if (error.isEmpty()) guard->lastDownload = path;
             guard->warn(error.isEmpty() ? path : error);
         });
 }

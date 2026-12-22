@@ -152,6 +152,12 @@ class Identity(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
         content = self.rfile.read(length)
+        if self.path.endswith("/pin"):
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"message":"fixture denial"}')
+            return
         if "/channels/members/" in self.path or self.path.endswith("/view"):
             self.server.view_requests.append((self.path, json.loads(content)))
             self.server.read_mark.set()
@@ -257,14 +263,14 @@ def exercise_client(home, mode):
     try:
         wait("Пароль".encode() if mode == "russian" else b"Cannot load" if mode == "invalid" else b"Password")
         assert not termios.tcgetattr(slave)[3] & termios.ECHO
-        if mode in ("login", "cancel", "pending", "switch", "browse", "tall", "send", "read", "open_read", "long_read", "neighbors", "files"):
+        if mode in ("login", "cancel", "pending", "switch", "browse", "tall", "send", "read", "open_read", "split_read", "long_read", "neighbors", "files"):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Identity)
             server.routes = set()
             server.unread = isinstance(mode, str) and mode.endswith("read")
             server.view_requests = []
             server.tall = mode if mode in ("tall", "long_read", "neighbors") else None
             server.drafts = {}
-            server.browse = mode in ("browse", "tall", "send", "read", "open_read", "long_read", "neighbors", "files")
+            server.browse = mode in ("browse", "tall", "send", "read", "open_read", "split_read", "long_read", "neighbors", "files")
             server.sent = []
             server.created = threading.Event()
             server.read_mark = threading.Event()
@@ -278,10 +284,35 @@ def exercise_client(home, mode):
             os.write(master, b"y")
             wait(b"Signing")
             assert server.identity.wait(4)
-            if mode in ("login", "switch", "browse", "tall", "send", "read", "open_read", "long_read", "neighbors", "files"):
+            if mode in ("login", "switch", "browse", "tall", "send", "read", "open_read", "split_read", "long_read", "neighbors", "files"):
                 server.release.set()
                 wait(b"Signed in")
-                if mode == "open_read":
+                if mode == "split_read":
+                    os.write(master, b"\x1bOR")
+                    wait(b"FixtureTown")
+                    os.write(master, b"/fixture\r?")
+                    wait(b"Navigation shortcuts")
+                    os.write(master, b"?")
+                    wait(b"RootBeacon")
+                    os.write(master, b"ti")
+                    wait(b"INSERT")
+
+                    def resident_kib():
+                        for line in Path(f"/proc/{child.pid}/status").read_text().splitlines():
+                            if line.startswith("VmRSS:"):
+                                return int(line.split()[1])
+                        raise AssertionError("missing RSS")
+
+                    baseline = resident_kib()
+                    for _ in range(6):
+                        resize(slave, 30, 176)
+                        wait(b"INSERT")
+                        resize(slave, 24, 80)
+                        wait(b"INSERT")
+                    assert resident_kib() - baseline < 32 * 1024, "resize memory growth exceeded 32 MiB"
+                    assert not server.read_mark.wait(0.35), "background channel marked read"
+                    assert not server.sent
+                elif mode == "open_read":
                     os.write(master, b"\x1bOR")
                     wait(b"FixtureTown")
                     os.write(master, b"/fixture\r")
@@ -363,7 +394,9 @@ def exercise_client(home, mode):
                 elif mode == "tall":
                     os.write(master, b"\x1bOR")
                     wait(b"FixtureTown")
-                    os.write(master, b"?")
+                    os.write(master, b"\x0c")
+                    wait(b"F2 Servers")
+                    os.write(master, b"\x1b[<0;26;24M\x1b[<0;26;24m")
                     wait(b"Navigation shortcuts")
                     resize(slave, 12, 52)
                     wait(b"Scroll")
@@ -411,6 +444,11 @@ def exercise_client(home, mode):
                     # In the thread editor Backspace must delete the extra character.
                     os.write(master, b"iZ\x7f\x1b[200~jki\r\nReply\x1b[201~")
                     wait(b"Reply")
+                    os.write(master, b"\x1b[A!\x7f\x1b[B")
+                    resize(slave, 28, 180)
+                    wait(b"Reply")
+                    resize(slave, 24, 80)
+                    wait(b"Reply")
                     assert not server.sent
                     os.write(master, b"\x1bOS")
                     wait(b"Queued")
@@ -454,12 +492,18 @@ def exercise_client(home, mode):
                     wait(b"FixtureTown")
                     os.write(master, b"\x0c")
                     wait(b"Open a conversation")
-                    os.write(master, b"/fixture\r")
+                    os.write(master, b":sidebar 32\r")
+                    wait(b"Setting saved")
+                    os.write(master, b"\x0b")
+                    wait(b"Switch channel")
+                    os.write(master, b"fixturez\x7f\r")
                     wait(b"RootBeacon")
                     resize(slave, 24, 60)
                     wait(b"RootBeacon")
                     resize(slave, 24, 110)
                     wait(b"Replies 1")
+                    os.write(master, b":pin\r")
+                    wait(b"Action failed")
                     os.write(master, b"f")
                     wait(b"Hints:")
                     os.write(master, "ф".encode())
@@ -471,6 +515,18 @@ def exercise_client(home, mode):
                     frame = transcript[start:]
                     assert b"RootBeacon" in frame and b"ThreadBeacon" in frame
                     assert b"Replies" not in frame
+                    resize(slave, 30, 176)
+                    wait(b"Backspace Back")
+                    start = len(transcript)
+                    os.write(master, b"\x0c")
+                    wait(b"Backspace Back")
+                    frame = transcript[start:]
+                    assert frame.count(b"RootBeacon") == 2, frame.count(b"RootBeacon")
+                    assert b"Replies 1" in frame
+                    assert b"ThreadBeacon" in frame
+                    assert "┬".encode() in frame
+                    resize(slave, 24, 110)
+                    wait(b"Backspace Back")
                     os.write(master, b"\x7f")
                     wait(b"t Thread")  # The channel footer replaces Backspace Back.
                     resize(slave, 8, 39)
@@ -566,7 +622,7 @@ with tempfile.TemporaryDirectory() as home:
     for mode in ("russian", "interactive", signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         exercise_client(home, mode)
 
-for mode in ("login", "cancel", "pending", "invalid", "switch", "browse", "tall", "send", "read", "open_read", "long_read", "neighbors", "files"):
+for mode in ("login", "cancel", "pending", "invalid", "switch", "browse", "tall", "send", "read", "open_read", "split_read", "long_read", "neighbors", "files"):
     with tempfile.TemporaryDirectory() as home:
         config = Path(home) / "config/matterleast-tui/MatterLeastTui-default.conf"
         if mode == "invalid":
