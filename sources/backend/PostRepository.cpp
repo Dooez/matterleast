@@ -687,6 +687,25 @@ QStringList PostRepository::channelHistoryOrder(const QJsonObject& posts, Channe
                                               : PostRepository::chronologicalOrder(posts);
 }
 
+// The posts map may also supply a starter outside the requested page. Keep
+// its body for previews, but only ordered IDs establish channel positions.
+static QJsonObject channelPagePosts(const QJsonObject& response, ChannelHistoryMode mode)
+{
+    const auto posts = response.value(QStringLiteral("posts")).toObject();
+    if (mode == ChannelHistoryMode::Collapsed) return posts;
+
+    const auto order = response.value(QStringLiteral("order")).toArray();
+    if (order.isEmpty() || order.size() == posts.size()) return posts;
+
+    QJsonObject page;
+    for (const QJsonValue& value : order) {
+        const QString id = value.toString();
+        const QJsonValue body = posts.value(id);
+        if (body.isObject()) page.insert(id, body);
+    }
+    return page;
+}
+
 void PostRepository::loadCachedChannelTail(BackendChannel& channel,
                                                int limit,
                                                PageCallback callback, ChannelHistoryMode mode)
@@ -785,7 +804,7 @@ void PostRepository::loadChannelPage(BackendChannel& channel,
             }
 
             guard->ingest(*channelGuard, posts, requestContext.observationSequence);
-            result.postIds = channelHistoryOrder(posts, mode);
+            result.postIds = channelHistoryOrder(channelPagePosts(root, mode), mode);
             if (safePage == 0 && safePerPage >= 10
                 && requestContext.cacheAccount.isValid()) {
                 guard->postCache.storeChannelTailWindow(
@@ -869,7 +888,7 @@ void PostRepository::loadChannelCursor(BackendChannel& channel,
             }
 
             guard->ingest(*channelGuard, posts, requestContext.observationSequence, quietIngest);
-            result.postIds = channelHistoryOrder(posts, mode);
+            result.postIds = channelHistoryOrder(channelPagePosts(root, mode), mode);
             result.postIds.removeAll(cursorPostId);
             result.prevPostId = root.value(QStringLiteral("prev_post_id")).toString();
             result.nextPostId = root.value(QStringLiteral("next_post_id")).toString();

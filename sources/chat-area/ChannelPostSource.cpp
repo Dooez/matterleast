@@ -813,18 +813,14 @@ void ChannelPostSource::requestRange(int first,
         ++tailPageRequests;
         repository_.loadChannelPage(
             channel, 0, fetchCount,
-            [guard, first, last, gated](const PostRepository::Page& result) {
+            [guard, first, last, gated, countAtRequest = itemCount()](const PostRepository::Page& result) {
                 if (!guard) {
                     return;
                 }
                 --guard->tailPageRequests;
                 if (result.success) {
                     guard->startupTailHandled = true;
-                    if (result.postIds.empty()) {
-                        guard->reconcileRootCount(0);
-                    } else {
-                        guard->placePage(0, result.postIds, result.prevPostId);
-                    }
+                    guard->placePage(0, countAtRequest, result.postIds, result.prevPostId);
                 }
                 if (gated) {
                     guard->finishBoundaryRequest();
@@ -867,7 +863,7 @@ void ChannelPostSource::requestRange(int first,
             << "] page=" << page << " perPage=" << ServerPageSize;
         repository_.loadChannelPage(
             channel, page, ServerPageSize,
-            [guard, page, requestedFirst, oldestPage, finishPage](
+            [guard, page, requestedFirst, oldestPage, finishPage, countAtRequest = itemCount()](
                 const PostRepository::Page& result) {
                 if (!guard) {
                     return;
@@ -881,7 +877,7 @@ void ChannelPostSource::requestRange(int first,
                     return;
                 }
 
-                guard->placePage(page, result.postIds, result.prevPostId);
+                guard->placePage(page, countAtRequest, result.postIds, result.prevPostId);
 
                 // For small estimates we deliberately take the normal ten-post
                 // path first. If the estimated oldest page is full, however,
@@ -1148,7 +1144,7 @@ void ChannelPostSource::loadOldestBoundaryPage(int page)
     QPointer<ChannelPostSource> guard(this);
     repository_.loadChannelPage(
         channel, page, ServerPageSize,
-        [guard, page](const PostRepository::Page& result) {
+        [guard, page, countAtRequest = itemCount()](const PostRepository::Page& result) {
             if (!guard || !guard->oldestBoundaryProbeInFlight) {
                 return;
             }
@@ -1193,13 +1189,13 @@ void ChannelPostSource::loadOldestBoundaryPage(int page)
             guard->oldestBoundaryNonEmptyPage = std::max(
                 guard->oldestBoundaryNonEmptyPage, page);
             const int returned = static_cast<int>(result.postIds.size());
+            guard->placePage(page, countAtRequest, result.postIds, result.prevPostId);
+            if (!guard) return;
             if (returned < ServerPageSize) {
-                guard->placePage(page, result.postIds, result.prevPostId);
                 guard->finishOldestBoundaryProbe();
                 return;
             }
 
-            guard->placePage(page, result.postIds, result.prevPostId);
             guard->oldestBoundaryMaterializedFullPage = page;
             if (guard->oldestBoundaryEmptyPage == page + 1) {
                 guard->reconcileRootCount((page + 1) * ServerPageSize);
@@ -2097,16 +2093,12 @@ void ChannelPostSource::validateCachedTail()
     QPointer<ChannelPostSource> guard(this);
     repository_.loadChannelPage(
         channel, 0, ServerPageSize,
-        [guard](const PostRepository::Page& result) {
+        [guard, countAtRequest = itemCount()](const PostRepository::Page& result) {
             if (!guard || !result.success) {
                 return;
             }
             guard->startupTailHandled = true;
-            if (result.postIds.isEmpty()) {
-                guard->reconcileRootCount(0);
-                return;
-            }
-            guard->placePage(0, result.postIds, result.prevPostId);
+            guard->placePage(0, countAtRequest, result.postIds, result.prevPostId);
         }, historyMode);
 }
 
@@ -2168,14 +2160,32 @@ void ChannelPostSource::removeLogicalRange(int first, int count)
     eraseLogicalSlots(first, count);
 }
 
-void ChannelPostSource::placePage(int page, const QStringList& chronologicalIds,
+void ChannelPostSource::placePage(int page, int countAtRequest, const QStringList& chronologicalIds,
                                   const QString& prevPostId)
 {
-    if (!hasRootCountEstimate || postIds.isEmpty() || chronologicalIds.isEmpty()) {
+    if (!hasRootCountEstimate || postIds.isEmpty()) {
         return;
     }
 
     const int returned = static_cast<int>(chronologicalIds.size());
+
+    // A page-zero snapshot can predate live appends. Only inspect the tail
+    // added during this request, stopping at overlap with the server window.
+    int newerRows = page * ServerPageSize;
+    if (page == 0 && itemCount() > countAtRequest) {
+        const auto* newest = chronologicalIds.isEmpty() ? nullptr
+            : channel.postIdToPost.value(chronologicalIds.last());
+        for (int i = itemCount() - 1; i >= countAtRequest; --i) {
+            const auto* live = postAt(i);
+            if (!live || (newest && !isPostChronologicallyAfter(*live, *newest)))
+                break;
+            ++newerRows;
+        }
+    }
+    if (!returned) {
+        if (page == 0) reconcileRootCount(newerRows);
+        return;
+    }
 
     // The predecessor cursor is stronger than the count estimate: reserve
     // its still-unloaded position before publishing/filtering the page. This
@@ -2183,17 +2193,17 @@ void ChannelPostSource::placePage(int page, const QStringList& chronologicalIds,
     // including when the entire response is rejected by a projection. No
     // transport is started until the view actually demands that position.
     if (!prevPostId.isEmpty()) {
-        ensureMinimumRootCount(page * ServerPageSize + returned + 1);
+        ensureMinimumRootCount(newerRows + returned + 1);
     } else if (returned < ServerPageSize) {
-        reconcileRootCount(page * ServerPageSize + returned);
+        reconcileRootCount(newerRows + returned);
     } else {
         // Page zero can be sized to a viewport larger than the absolute-page
         // unit; all returned identities still need their own logical slots.
-        ensureMinimumRootCount(page * ServerPageSize + returned);
+        ensureMinimumRootCount(newerRows + returned);
     }
 
     const int first = std::max(0,
-        static_cast<int>(postIds.size()) - page * ServerPageSize - returned);
+        static_cast<int>(postIds.size()) - newerRows - returned);
 
     const int count = std::min(returned,
                                static_cast<int>(postIds.size()) - first);

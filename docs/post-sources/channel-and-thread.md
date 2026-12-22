@@ -4,6 +4,11 @@
 
 ## Channel source
 
+When a page-zero request overlaps live delivery, the source checks rows added
+while the request was in flight. It places the returned window before any newer
+live suffix and includes that suffix in count repair. Posts already present in
+the response occupy their server positions exactly once.
+
 `ChannelPostSource` maps ordinary channel roots onto oldest-to-newest logical indices. Mattermost
 `/channels/{id}/posts` still provides newest-anchored absolute pages, but absolute page arithmetic is
 no longer the primary path for ordinary scrolling.
@@ -183,6 +188,12 @@ This ordering is thread-specific. The generic base only supplies safe tail resiz
 identity assignment.
 
 ## Inline channel history
+
+For inline pages and cursor responses, the server's `order` array identifies
+the rows that belong to the page. Extra thread starters in `posts` can supply
+previews but cannot occupy a slot or become a paging cursor. The cached newest
+window uses the same membership. Responses without an order retain the
+chronological fallback.
 
 Desktop channel views opt into inline threads through the shared conversation menu.
 Account stores the local choice by account and channel in MLOptions. Changing it

@@ -64,6 +64,7 @@ class ChannelServer final : public QTcpServer
 {
 public:
     int latest = 1;
+    int replyIndex = 2;
     QList<QUrl> requests;
 
     ChannelServer()
@@ -96,6 +97,7 @@ public:
                     requests.push_back(url);
                     const QUrlQuery query(url);
                     int first = 1;
+                    int last = latest;
                     if (query.hasQueryItem(QStringLiteral("after"))) {
                         const QString cursor =
                             query.queryItemValue(QStringLiteral("after"));
@@ -105,6 +107,10 @@ public:
                                 break;
                             }
                         }
+                    } else if (query.hasQueryItem(QStringLiteral("before"))) {
+                        const auto cursor = query.queryItemValue(QStringLiteral("before"));
+                        while (last > 0 && postId(last) != cursor) --last;
+                        --last;
                     } else {
                         first = qMax(1, latest - 9);
                     }
@@ -113,11 +119,13 @@ public:
                     const int limit = query.queryItemValue(
                         QStringLiteral("per_page")).toInt();
                     int count = 0;
-                    for (int i = latest; i >= first && count < limit; --i) {
+                    for (int i = last; i >= first && count < limit; --i) {
                         order.append(postId(i));
                         auto body = rootPost(i);
-                        if (i == 2 && query.queryItemValue(QStringLiteral("collapsedThreads")) == QStringLiteral("false"))
+                        if (i == replyIndex && query.queryItemValue(QStringLiteral("collapsedThreads")) == QStringLiteral("false")) {
                             body.insert(QStringLiteral("root_id"), postId(1));
+                            posts.insert(postId(1), rootPost(1));
+                        }
                         posts.insert(postId(i), body);
                         ++count;
                     }
@@ -217,12 +225,44 @@ private slots:
         auto* live = channel.addPost(reply);
         QVERIFY(live);
         emit channel.onNewPost(*live);
+        // The HTTP snapshot includes the reply but predates this standalone post.
+        auto* standalone = channel.addPost(rootPost(4));
+        QVERIFY(standalone);
+        emit channel.onNewPost(*standalone);
         QTRY_VERIFY(mixed.isAvailable(0));
-        QCOMPARE(mixed.itemCount(), 3);
+        QCOMPARE(mixed.itemCount(), 4);
         QCOMPARE(server.requests.size(), 1);
         QTRY_VERIFY(mixed.isAvailable(1));
         QCOMPARE(mixed.postAt(1)->root_id, postId(1));
-        for (int i = 0; i < 3; ++i) QCOMPARE(mixed.postIdAt(i), postId(i + 1));
+        for (int i = 0; i < 4; ++i) QCOMPARE(mixed.postIdAt(i), postId(i + 1));
+        QCOMPARE(mixed.postAt(3), standalone);
+        QCOMPARE(mixed.indexOfPost(standalone->id), 3);
+    }
+
+    void inlineHistoryKeepsStandalonePostAcrossPageBoundary()
+    {
+        ChannelServer server;
+        server.latest = 12;
+        server.replyIndex = 3;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("inline-pages"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        auto json = channelJson(11, timestamp(12));
+        json.insert(QStringLiteral("total_msg_count"), 12);
+        BackendChannel channel(backend.getStorage(), json);
+        ChannelPostSource source(fixture.account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
+        source.requestRange(2, 11, AbstractPostSource::RequestReason::Initial, 0);
+        QTRY_VERIFY(source.isAvailable(2));
+        // The starter is supplied as context outside the ten ordered rows.
+        QVERIFY(channel.postIdToPost.contains(postId(1)));
+        QVERIFY(source.postIdAt(1).isEmpty());
+        source.requestRange(0, 1, AbstractPostSource::RequestReason::Scroll, 0);
+        QTRY_VERIFY(source.isAvailable(0));
+        QCOMPARE(source.itemCount(), 12);
+        for (int i = 0; i < 12; ++i)
+            QCOMPARE(source.postIdAt(i), postId(i + 1));
     }
 
     void recoveredConnectionFetchesMissedRootsInOrder()
