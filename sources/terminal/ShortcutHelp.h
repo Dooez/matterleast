@@ -24,26 +24,29 @@ public:
         if (key == Key::End) offset = std::numeric_limits<int>::max();
     }
 
-    void paint(Terminal::Frame& frame, QSize size, bool servers)
+private:
+    static QVector<Row> rowsFor(bool servers)
     {
-        using Style = Terminal::Style;
-        const QVector<Row> rows = servers ? QVector<Row>{
-            {"", tr("Servers")},
-            {"j / k", tr("Down / up")},
-            {"Enter", tr("Open channels")},
-            {"a", tr("Add server")},
-            {"e", tr("Sign in again")},
-            {"c", tr("Connect")},
-            {"d", tr("Disconnect")},
-            {"l", tr("Log out")},
-            {"", tr("Sign in")},
-            {"Tab", tr("Next field")},
-            {"F4  Ctrl+S", tr("Sign in")},
-            {"Esc", tr("Back")},
-            {"Ctrl+L", tr("Redraw")},
-            {"Ctrl+Z", tr("Suspend")},
-            {"F10", tr("Quit")}
-        } : QVector<Row>{
+        if (servers) {
+            return {
+                {"", tr("Servers")},
+                {"j / k", tr("Down / up")},
+                {"Enter", tr("Open channels")},
+                {"a", tr("Add server")},
+                {"e", tr("Sign in again")},
+                {"c", tr("Connect")},
+                {"d", tr("Disconnect")},
+                {"l", tr("Log out")},
+                {"", tr("Sign in")},
+                {"Tab", tr("Next field")},
+                {"F4  Ctrl+S", tr("Sign in")},
+                {"Esc", tr("Back")},
+                {"Ctrl+L", tr("Redraw")},
+                {"Ctrl+Z", tr("Suspend")},
+                {"F10", tr("Quit")}
+            };
+        }
+        return {
             {"", tr("Channels")},
             {"j / k", tr("Down / up")},
             {"h / l", tr("Fold / open")},
@@ -77,6 +80,13 @@ public:
             {"Esc", tr("Back")},
             {"F10", tr("Quit")}
         };
+    }
+
+public:
+    void paint(Terminal::Frame& frame, QSize size, bool servers)
+    {
+        using Style = Terminal::Style;
+        const auto rows = rowsFor(servers);
         const int w = size.width(), h = size.height();
         const int columns = w >= 88 ? 2 : 1;
         const int width = w / columns;
