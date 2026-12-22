@@ -791,7 +791,7 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          foreach ($test in 'backend-multi-server-login-test', 'post-drag-selection-test') {
+          foreach ($test in 'backend-multi-server-login-test', 'post-drag-selection-test', 'post-reaction-interaction-test') {
             $log = "build/tests/$test.txt"
             if (Test-Path $log) {
               Get-Content $log
