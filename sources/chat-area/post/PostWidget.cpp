@@ -3282,6 +3282,7 @@ void PostWidget::addThreadButton()
     // The floating toolbar is the action entry point even before the first
     // reply. The persistent summary represents existing thread state only.
     if (!parentChatArea || parentChatArea->isThread
+        || !post.root_id.isEmpty()
         || post.isDeleted || post.reply_count <= 0) {
         if (threadSummary) {
             if (engagementLayout_) {
