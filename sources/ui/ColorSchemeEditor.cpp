@@ -573,7 +573,7 @@ private:
         if (disclosure_->isChecked()) {
             accent = palette_.threads.randomHues
                 ? palette_.threads.accentFor(QStringLiteral("preview"), palette_.widgetPalette())
-                : palette_.threads.accents.isEmpty() ? QColor() : palette_.threads.accents.at(qMin<int>(previewAccent_, palette_.threads.accents.size() - 1));
+                : palette_.threads.accents.isEmpty() ? QColor() : palette_.threads.accents.at(qMin<size_t>(previewAccent_, palette_.threads.accents.size() - 1));
         }
         preview_->setAppearance(palette_, accent);
     }
