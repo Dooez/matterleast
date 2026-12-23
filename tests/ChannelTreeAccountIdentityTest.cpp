@@ -15,6 +15,7 @@
 #include "channel-tree/ChannelItemDelegate.h"
 #include "backend/Backend.h"
 #include "AccountTestSession.h"
+#include "FakeMattermostServer.h"
 #include "backend/ConversationsManager.h"
 #include "backend/DraftService.h"
 #include <QJsonObject>
@@ -50,6 +51,42 @@ class ChannelTreeAccountIdentityTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void visiblePresenceRecoversWithoutOpeningDirectChat()
+    {
+        Test::FakeMattermostServer server("self");
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        server.presenceRows = QJsonArray{QJsonObject{{"user_id", "peer"}, {"status", "away"}},
+                                         QJsonObject{{"user_id", "hidden"}, {"status", "online"}}};
+        SingleAccountTestSession fixture(QStringLiteral("sidebar-presence"));
+        fixture.backend.networkSession().setHost(server.origin());
+        auto& storage = fixture.backend.getStorage();
+        QVERIFY(storage.addUser({{"id", "self"}, {"username", "self"}}, true));
+        ChannelTree tree;
+        QVERIFY(tree.registerAccount(fixture.account));
+        const auto addDirect = [&](const QString& peer) {
+            auto* user = storage.addUser({{"id", peer}, {"username", peer}});
+            user->status = QStringLiteral("offline");
+            auto* dm = storage.addDirectChannel({{"id", "dm-" + peer}, {"type", "D"}, {"name", "self__" + peer}});
+            return tree._sources.insertChannel(fixture.account.id(), {}, *tree.sidebarModel()->rootNode(), *dm);
+        };
+        auto* one = addDirect(QStringLiteral("peer"));
+        auto* hidden = addDirect(QStringLiteral("hidden"));
+        QVERIFY(one && hidden);
+        tree.setNodeHidden(hidden, true);
+        const auto hiddenRevision = storage.getUserById("hidden")->statusRevision;
+        tree.resize(320, 200);
+        tree.show();
+        QTRY_VERIFY(!tree.viewport()->visibleRegion().isEmpty());
+        tree.refreshVisiblePresence();
+        QTRY_COMPARE(one->data(SidebarItem::PresenceRole).toString(), QStringLiteral("away"));
+        QCOMPARE(hidden->data(SidebarItem::PresenceRole).toString(), QStringLiteral("offline"));
+        QCOMPARE(storage.getUserById("hidden")->statusRevision, hiddenRevision);
+        const auto revision = storage.getUserById("peer")->statusRevision;
+        tree.hide();
+        tree.refreshVisiblePresence();
+        QCOMPARE(storage.getUserById("peer")->statusRevision, revision);
+    }
+
     void customStatusTooltipUsesLiveAccountScopedProfile()
     {
         AccountManager manager;

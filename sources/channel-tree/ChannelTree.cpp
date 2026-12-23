@@ -56,6 +56,7 @@
 #include <QSignalBlocker>
 
 #include "backend/Backend.h"
+#include "backend/UserProfileService.h"
 #include "backend/ConversationsManager.h"
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendUser.h"
@@ -177,6 +178,11 @@ ChannelTree::ChannelTree (QWidget* parent)
         }
     });
     _sources.bindActivity(*sidebarModel());
+    // A missed status_change otherwise leaves the badge stale until the DM opens.
+    auto* presenceTimer = new QTimer(this);
+    presenceTimer->setTimerType(Qt::VeryCoarseTimer);
+    connect(presenceTimer, &QTimer::timeout, this, &ChannelTree::refreshVisiblePresence);
+    presenceTimer->start(60000);
     const auto refreshMerged = [this] {
         if (!applyingConversationSearch)
             refreshMergedConversations();
@@ -955,6 +961,36 @@ SidebarTreeNode* ChannelTree::createChannelItem(const QString& accountId, Sideba
     if (item)
         decorateChannelItem(*item, channel);
     return item;
+}
+
+void ChannelTree::refreshVisiblePresence()
+{
+    if (!isVisible() || window()->isMinimized() || viewport()->visibleRegion().isEmpty())
+        return;
+
+    QHash<QString, QStringList> peers;
+    const QRect viewportRect = viewport()->rect();
+    for (auto index = indexAt(viewportRect.topLeft()); index.isValid(); index = indexBelow(index)) {
+        if (visualRect(index).top() > viewportRect.bottom()) break;
+        if (index.data(ItemKindRole).toInt() != ChannelItemKind
+            || index.data(ItemChannelTypeRole).toInt() != BackendChannel::directChannel)
+            continue;
+        const auto id = index.data(ItemAccountIdRole).toString();
+        const auto peer = index.data(SidebarItem::UserIdRole).toString();
+        auto* account = _sources.account(id);
+        if (!account || peer.isEmpty()
+            || account->storage()->channelMembershipUnconfirmed(index.data(ItemIdRole).toString()))
+            continue;
+        peers[id].append(peer);
+    }
+    // The profile service deduplicates favorites and merged rows and rejects
+    // stale replies if a newer WebSocket status arrived during the request.
+    for (auto it = peers.cbegin(); it != peers.cend(); ++it) {
+        auto* account = _sources.account(it.key());
+        auto* session = _sources.backend(it.key());
+        if (account && session && account->backend() == session && account->storage()->loginUser)
+            UserProfileService::instance(*session).ensureStatuses(it.value());
+    }
 }
 
 QString ChannelTree::customStatusToolTip(const QModelIndex& index) const
