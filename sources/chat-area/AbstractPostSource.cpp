@@ -33,17 +33,56 @@ void AbstractPostSource::scheduleRecovery()
     });
 }
 
+QString AbstractPostSource::visibleNeighbourOfHiddenPost(const QString& postId) const
+{
+    if (postId.isEmpty() || indexOfPost(postId) >= 0)
+        return {};
+    const auto* history = authoritativeSource();
+    const int target = history->indexOfPost(postId);
+    if (target < 0)
+        return {};
+
+    // Prefer the next unread candidate, then look back without crossing gaps.
+    for (int step : {1, -1}) {
+        for (int row = target + step; row >= 0 && row < history->itemCount(); row += step) {
+            const auto id = history->postIdAt(row);
+            if (id.isEmpty() || !history->isAvailable(row))
+                break;
+            const int visible = indexOfPost(id);
+            if (visible >= 0 && isAuthoritativeRow(visible) && isAvailable(visible))
+                return id;
+        }
+    }
+    return {};
+}
+
 quint64 AbstractPostSource::unreadCountAfter(quint64 serverCount, const QString& observedPostId,
-                                            const QHash<QString, quint64>& readRoots) const
+                                            const QHash<QString, quint64>& readRoots,
+                                            quint64 channelViewedAt) const
 {
     if (!serverCount)
         return 0;
     const int index = observedPostId.isEmpty() ? -1 : indexOfPost(observedPostId);
     const BackendPost* observed = nullptr;
-    if (index >= 0 && isAuthoritativeRow(index)) {
+    // A real server post may still sit at an estimated index. Its distance
+    // to the tail changes when the navigation window grows. Keep the server
+    // span and deduct only contiguous local progress until placement is exact.
+    if (index >= 0 && isAuthoritativeRow(index) && isPostPositionAuthoritative(observedPostId)) {
         const int remaining = std::max(0, authoritativeItemCount() - index - 1);
         serverCount = std::min(serverCount, static_cast<quint64>(remaining));
         observed = postAt(index);
+    } else if (channelViewedAt && index >= 0 && isAuthoritativeRow(index)) {
+        // Walk only the resident run ending at the viewport cursor. Never
+        // count holes or infer distance across separately placed windows.
+        for (int row = index; row >= 0 && serverCount; --row) {
+            const auto* post = postAt(row);
+            if (!post || post->create_at <= channelViewedAt
+                || isPostPositionAuthoritative(post->id))
+                break;
+            if (post->root_id.isEmpty() && !post->isDeleted && !post->isOwnPost()
+                && !readRoots.contains(post->id))
+                --serverCount;
+        }
     }
     // Never deduct a root already covered by the viewport cursor.
     for (auto it = readRoots.cbegin(); serverCount && it != readRoots.cend(); ++it) {

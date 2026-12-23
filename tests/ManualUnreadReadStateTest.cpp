@@ -11,6 +11,7 @@
 #include "backend/types/BackendPost.h"
 #include "backend/types/BackendTeam.h"
 #include "chat-area/ChatLogWidget.h"
+#include "channel-tree/FollowingNavigation.h"
 
 using namespace Mattermost;
 
@@ -132,6 +133,73 @@ class ManualUnreadReadStateTest : public QObject
     Q_OBJECT
 
 private slots:
+    void estimatedPositionDoesNotCapUnreadSpan()
+    {
+        class Window : public SparseFixtureSource
+        {
+        public:
+            Window() : SparseFixtureSource(3) {}
+            int itemCount() const override { return count; }
+            bool isPostPositionAuthoritative(const QString&) const override { return exact; }
+            int count = 20;
+            bool exact = false;
+        } source;
+
+        const auto id = QStringLiteral("3");
+        for (int count : {20, 4, 20}) {
+            source.count = count;
+            QCOMPARE(source.unreadCountAfter(55, id), quint64(55));
+            QCOMPARE(source.unreadCountAfter(55, id, {{QStringLiteral("read"), 100}}), quint64(54));
+        }
+        QCOMPARE(source.unreadCountAfter(39, id), quint64(39));
+        source.exact = true;
+        QCOMPARE(source.unreadCountAfter(39, id), quint64(16));
+        source.count = 4;
+        QCOMPARE(source.unreadCountAfter(39, id), quint64(0));
+    }
+
+    void provisionalWindowDeductsOnlyUnacknowledgedProgress()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("partial-progress"));
+        auto* channel = makeChannel(fixture.backend);
+        QVERIFY(channel);
+        class Window : public SparseFixtureSource
+        {
+        public:
+            Window() : SparseFixtureSource(2) {}
+            bool isPostPositionAuthoritative(const QString&) const override { return false; }
+            bool isAvailable(int row) const override { return posts.value(row) != nullptr; }
+            BackendPost* postAt(int row) const override { return posts.value(row); }
+            QString postIdAt(int row) const override { return postAt(row) ? postAt(row)->id : QString(); }
+            int indexOfPost(const QString& id) const override {
+                for (int i = 0; i < posts.size(); ++i)
+                    if (posts.at(i) && posts.at(i)->id == id) return i;
+                return -1;
+            }
+            QVector<BackendPost*> posts;
+        } source;
+        for (int i = 1; i <= 3; ++i) {
+            auto* post = channel->addPost(postJson(QString::number(i), 100 * i));
+            QVERIFY(post);
+            source.posts.append(post);
+        }
+        const auto cursor = QStringLiteral("3");
+        QCOMPARE(source.unreadCountAfter(55, cursor, {}, 100), quint64(53));
+        QCOMPARE(source.unreadCountAfter(54, cursor, {}, 200), quint64(53));
+        QCOMPARE(source.unreadCountAfter(55, cursor, {{QStringLiteral("2"), 200}}, 100), quint64(53));
+        source.posts[1] = nullptr;
+        QCOMPARE(source.unreadCountAfter(55, cursor, {}, 50), quint64(54));
+    }
+
+    void activityChannelRejectsStaleUnreadResponseWithoutFollowingEntry()
+    {
+        const auto id = QStringLiteral("target");
+        QVERIFY(isStaleChannelUnreadTarget(3000, 100, nullptr, id));
+        QVERIFY(isStaleChannelUnreadTarget(3000, 3000, nullptr, id));
+        QVERIFY(!isStaleChannelUnreadTarget(3000, 3001, nullptr, id));
+        QVERIFY(!isStaleChannelUnreadTarget(99, 100, nullptr, id));
+    }
+
     void equalCardinalitySourceReplacementDiscardsOldAvailabilityAndWidgets()
     {
         SparseFixtureSource first(0);

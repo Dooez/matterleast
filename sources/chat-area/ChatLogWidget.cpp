@@ -74,7 +74,6 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
     readProgressTimer_->setObjectName(
         QStringLiteral("unreadProgressSyncTimer"));
     readProgressTimer_->setSingleShot(true);
-    readProgressTimer_->setInterval(1500);
     connect(readProgressTimer_, &QTimer::timeout,
             this, &ChatLogWidget::flushReadProgress);
     // Layout, deferred materialization and navigation can move the scrollbar
@@ -294,7 +293,6 @@ void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
     // A reused list must not accept a late completion from its old source.
     _attentionFlashLifetime = std::make_unique<AttentionFlashLifetime>();
     unreadBoundaryPostId_.clear();
-    unreadNavigationTarget_.clear();
     unreadBoundaryEntryPending_ = true;
     manualUnreadGate_.clear();
     unreadEdgeShortcut_.reset();
@@ -579,13 +577,6 @@ void ChatLogWidget::highlightPost(const QString& postId, bool focusPost)
     if (!postSource || postId.isEmpty()) {
         return;
     }
-    if (postId == unreadNavigationTarget_) {
-        // Ordinary unread entry uses just the fixed boundary.
-        if (pendingHighlightPostId == postId)
-            pendingHighlightPostId.clear();
-        return;
-    }
-
     const int index = postSource->indexOfPost(postId);
     if (index >= 0 && !postSource->isAuthoritativeRow(index)) {
         return;
@@ -686,7 +677,6 @@ bool ChatLogWidget::event(QEvent* event)
     // new entry, nor is a spontaneous window-system hide (e.g. minimize).
     if (event->type() == QEvent::Hide && !event->spontaneous()) {
         unreadBoundaryEntryPending_ = true;
-        unreadNavigationTarget_.clear();
         setUnreadBoundaryPost({});
     } else if (event->type() == QEvent::Show && !event->spontaneous()) {
         scheduleReadCursorUpdate();
@@ -713,8 +703,11 @@ uint64_t ChatLogWidget::unreadEdgeCount(bool span) const
         : conversations_->channelUnreadSpan(
               chatArea->getChannel(), true);
 
-    if (!span && !chatArea->isThread)
-        return postSource->unreadCountAfter(count, observedReadPostId_, conversations_->readRoots(channelId));
+    if (!chatArea->isThread) {
+        return postSource->unreadCountAfter(count, observedReadPostId_,
+            span ? QHash<QString, quint64>{} : conversations_->readRoots(channelId),
+            conversations_->channelLastViewedTime(channelId));
+    }
     return postSource->unreadCountAfter(count, observedReadPostId_);
 }
 
@@ -844,19 +837,11 @@ bool ChatLogWidget::lockNavigationToPost(const QString& postId,
     navigationQuietPeriodMs = std::max(0, quietPeriodMs);
     navigationLockPending = true;
     navigationRecenterPending = false;
-    unreadNavigationTarget_.clear();
+    // Activity has already resolved the unread ID. A count-derived row can
+    // differ after filtering or sparse placement. Keep both cues on that ID.
     if (markUnreadEntry && postSource->isAuthoritativeRow(index)) {
-        if (unreadBoundaryEntryPending_ && index == firstUnreadEdgeIndex()) {
-            unreadBoundaryEntryPending_ = false;
-            setUnreadBoundaryPost(postId);
-        }
-        // Snapshot the exception at lock time. Visibility may consume the
-        // manual marker before the reply widget is ready to animate.
-        const bool markedReply = chatArea && chatArea->isThread && following_
-            && postId != chatArea->root_id
-            && following_->manualUnreadPostId(chatArea->getChannel().id, chatArea->root_id) == postId;
-        if (postId == unreadBoundaryPostId_ && !markedReply)
-            unreadNavigationTarget_ = postId;
+        unreadBoundaryEntryPending_ = false;
+        setUnreadBoundaryPost(postId);
     }
 
     // First move the correct logical identity into the materialization window.
@@ -1144,13 +1129,18 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     const int first = firstUnreadEdgeIndex();
     unreadEdgeShortcut_.observeFirstUnread(*postSource, first, readIndex,
         first >= 0 && itemVisibility(first).testFlag(ItemVisibility::Bottom));
-    if (readPost->create_at > observedReadAt_
-        || (readPost->create_at == observedReadAt_ && readPost->id > observedReadPostId_)) {
+    const bool advanced = readPost->create_at > observedReadAt_
+        || (readPost->create_at == observedReadAt_ && readPost->id > observedReadPostId_);
+    if (advanced) {
         observedReadAt_ = readPost->create_at;
         observedReadPostId_ = readPost->id;
     }
     refreshUnreadEdgeBadge();
-    queueReadProgress(*readPost, readIndex);
+    // Layout and page arrivals can report the same bottom edge repeatedly.
+    // Debounce actual progress, but allow a retry when the next row arrives.
+    if (advanced || !readProgressTimer_->isActive()
+        || readIndex >= postSource->authoritativeItemCount() - 1)
+        queueReadProgress(*readPost, readIndex);
 
     BackendChannel& channel = chatArea->getChannel();
     auto& followingModel = (*following_);
@@ -1165,7 +1155,11 @@ void ChatLogWidget::updateReadCursorFromVisibility()
         << " post=" << readPost->id
         << " createAt=" << readPost->create_at
         << " index=" << readIndex
-        << " sourceTailRead=" << sourceTailRead;
+        << " sourceTailRead=" << sourceTailRead
+        << " exact=" << postSource->isPostPositionAuthoritative(readPost->id)
+        << " viewedAt=" << sidebar.channelLastViewedTime(channel.id)
+        << " unreadSpan=" << sidebar.channelUnreadSpan(channel, true)
+        << " badge=" << property("mattermostOverlayBottomBadgeText").toString();
 
     followingModel.observeVisiblePost(sidebar, channel,
         chatArea->isThread ? chatArea->root_id : QString(), *readPost, sourceTailRead,
@@ -1192,7 +1186,7 @@ void ChatLogWidget::queueReadProgress(const BackendPost& post, int index)
     }
     if (!manualUnreadGate_.active() && !readProgressInFlight_
         && unreadEdgeCount() && post.create_at > readProgressSentAt_)
-        readProgressTimer_->start();
+        readProgressTimer_->start(1500);
 }
 
 void ChatLogWidget::flushReadProgress()
@@ -1234,7 +1228,7 @@ void ChatLogWidget::flushReadProgress()
         }
         if (guard->postSource && !guard->isAtEnd()
             && (!success || guard->observedReadAt_ > timestamp))
-            guard->readProgressTimer_->start(3000);
+            guard->readProgressTimer_->start(success ? 1500 : 3000);
     };
 
     QString nextUnreadPostId;
