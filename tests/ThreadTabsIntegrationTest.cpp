@@ -209,7 +209,7 @@ public:
             object.insert("message", QStringLiteral("Line A\n\n").repeated(80));
         if (!unreadRootTarget.isEmpty()) {
             object.insert("user_id", "peer");
-            if (index == 6 || index == 8) {
+            if (channelPostId(index) == unreadRootTarget || index == 8) {
                 object.insert("reply_count", 3);
                 object.insert("last_reply_at", object.value("create_at").toVariant().toLongLong() + 3);
             }
@@ -1300,7 +1300,8 @@ private slots:
         Server server;
         server.crtMentionFixture = true;
         server.channelRootCount = 23;
-        server.unreadRootTarget = channelPostId(6);
+        // Deliberately disagree with the count-derived boundary (post 6).
+        server.unreadRootTarget = channelPostId(5);
         QVERIFY(server.listen(QHostAddress::LocalHost));
         SingleAccountTestSession fixture(QStringLiteral("activity-channel-position"));
         seedUnreadChannel(server, fixture, false);
@@ -1358,6 +1359,20 @@ private slots:
         QTRY_VERIFY(log->findPost(server.unreadRootTarget)
             && log->itemVisibility(log->source()->indexOfPost(server.unreadRootTarget))
                 .testFlag(LongListWidget::ItemVisibility::Body));
+        // The unread divider must not suppress the explicit Activity cue.
+        const auto targetFlashing = [&] {
+            auto* row = log->findPost(server.unreadRootTarget);
+            auto* animation = row ? row->findChild<QVariantAnimation*>(
+                QString(), Qt::FindDirectChildrenOnly) : nullptr;
+            return animation && animation->state() == QAbstractAnimation::Running;
+        };
+        QTRY_VERIFY(targetFlashing());
+        const auto targetHasDivider = [&] {
+            auto* row = log->findPost(server.unreadRootTarget);
+            auto* divider = row ? row->findChild<QWidget*>(QStringLiteral("postUnreadBoundary")) : nullptr;
+            return divider && !divider->isHidden();
+        };
+        QTRY_VERIFY(targetHasDivider());
         // Wait for real viewport read progress, leaving unseen roots unread.
         const auto unreadBadge = [log] {
             return log->property("mattermostOverlayBottomBadgeText").toString().toInt();
@@ -4650,6 +4665,15 @@ private slots:
         area.highlightPostWhenReady(target);
         QTRY_VERIFY(flashing());
         QVERIFY(hasBoundary(target));
+        auto* animation = list->findPost(target)->findChild<QVariantAnimation*>(
+            QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(animation);
+        const auto keys = animation->keyValues();
+        QCOMPARE(int(keys.size()), 3);
+        QCOMPARE(keys.first().second.toInt(), 0);
+        QVERIFY(keys.at(1).second.toInt() > 0);
+        QCOMPARE(keys.last().second.toInt(), 0);
+        QVERIFY(animation->duration() <= 1000);
         QCOMPARE(following.manualUnreadPostId(channel->id, rootId(thread)), target);
     }
 
