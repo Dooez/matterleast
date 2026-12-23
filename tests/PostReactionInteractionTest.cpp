@@ -16,6 +16,9 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QImage>
+#include "backend/ThreadFollowService.h"
+#include <QPainter>
+#include <QStyleOption>
 #include <QLabel>
 #include <QLayout>
 #include <QScopeGuard>
@@ -41,6 +44,7 @@
 #include "chat-area/post/ThreadSummaryWidget.h"
 #include "options/MLOptions.h"
 #include "Settings.h"
+#include "chat-area/post/PostTimestampPresentation.h"
 #include "ui/IconUtils.h"
 #include "ui/ThemeIconWidgets.h"
 #include "chat-area/post/ReactionChipStyle.h"
@@ -113,8 +117,8 @@ private slots:
         auto* reply = channel->addPost({{"id", "reply-a"}, {"channel_id", channel->id},
             {"user_id", "user-a"}, {"root_id", "root-a"}, {"message", "Reply"}, {"create_at", 2}});
         QVERIFY(reply);
-        account.setInlineThreads(channel->id, true);
-        const auto restore = qScopeGuard([&] { account.setInlineThreads(channel->id, false); });
+        account.setThreadMode(channel->id, ThreadDisplayMode::Inline);
+        const auto restore = qScopeGuard([&] { account.setThreadMode(channel->id, ThreadDisplayMode::Classic); });
         QVERIFY(account.inlineThreads(channel->id));
         ChatArea area(&account, *channel, QString(), false);
         QVERIFY(area.inlineThreads());
@@ -219,7 +223,10 @@ private slots:
         auto& storage = backend.getStorage();
         QVERIFY(AccountTestSession::seedLoginUser(backend, {{"id", "user-a"}, {"username", "user_a"}}));
         QVERIFY(storage.addUser({{"id", "user-b"}, {"username", "user_b"}}));
-        auto* channel = storage.addGroupChannel({{"id", "channel-a"}, {"type", "G"}});
+        auto* team = storage.addTeam({{"id", "team-a"}, {"name", "team-a"}, {"display_name", "Team A"}});
+        QVERIFY(team);
+        auto* channel = storage.addTeamChannel(*team, {{"id", "channel-a"}, {"type", "O"},
+                                                       {"team_id", "team-a"}, {"name", "channel-a"}});
         QVERIFY(channel);
         auto* root = channel->addPost({
             {"id", "root-a"}, {"channel_id", channel->id}, {"user_id", "user-a"},
@@ -236,16 +243,21 @@ private slots:
         auto* chip = summary->openThreadControl();
         auto* row = static_cast<QWidget*>(summary)->layout();
         QVERIFY(chip && row);
-        QCOMPARE(row->count(), 3);
+        QCOMPARE(row->count(), 4);
         QCOMPARE(row->itemAt(2)->widget(), chip);
+        auto* bell = summary->findChild<QPushButton*>("threadSummaryFollowButton");
+        QVERIFY(bell);
+        QCOMPARE(row->itemAt(3)->widget(), bell);
+        QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
         auto* firstParticipant = row->itemAt(0)->widget();
         auto* secondParticipant = row->itemAt(1)->widget();
 
         option->setValue(true);
-        QCOMPARE(row->count(), 3);
+        QCOMPARE(row->count(), 4);
         QCOMPARE(row->itemAt(0)->widget(), chip);
-        QCOMPARE(row->itemAt(1)->widget(), firstParticipant);
-        QCOMPARE(row->itemAt(2)->widget(), secondParticipant);
+        QCOMPARE(row->itemAt(1)->widget(), bell);
+        QCOMPARE(row->itemAt(2)->widget(), firstParticipant);
+        QCOMPARE(row->itemAt(3)->widget(), secondParticipant);
 
         auto* reactions = widget.findChild<PostReactionList*>();
         QVERIFY(reactions);
@@ -261,17 +273,69 @@ private slots:
         QCOMPARE(chip->sizeHint().width(), reactionChip->sizeHint().width());
         QCOMPARE(chip->height(), reactionChip->height());
 
+        const auto fillAlpha = [](QWidget* control, bool hovered) {
+            QImage image(control->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QStyleOption style;
+            style.initFrom(control);
+            style.state.setFlag(QStyle::State_MouseOver, hovered);
+            QPainter painter(&image);
+            control->style()->drawPrimitive(QStyle::PE_Widget, &style, &painter, control);
+            painter.end();
+            return image.pixelColor(image.rect().center()).alpha();
+        };
+        QCOMPARE(fillAlpha(chip, false), 0);
+        QVERIFY(fillAlpha(chip, true) > 0);
+        QVERIFY(fillAlpha(reactionChip, false) > 0);
+
         // Live participant updates must preserve the chosen order.
         summary->refresh();
-        QCOMPARE(row->count(), 3);
+        QCOMPARE(row->count(), 4);
         QCOMPARE(row->itemAt(0)->widget(), chip);
+        QCOMPARE(row->itemAt(1)->widget(), bell);
+        QVERIFY(bell->isVisible());
+        QVERIFY(!bell->geometry().intersects(chip->geometry()));
+        auto* showTime = MLOptions::instance()->optionObject(SHOW_LAST_REPLY_TIME, false);
+        auto* relative = MLOptions::instance()->optionObject(THREAD_RELATIVE_TIMESTAMPS, THREAD_RELATIVE_TIMESTAMPS_DEFAULT);
+        const auto oldShow = showTime->value();
+        const auto oldRelative = relative->value();
+        const auto restoreTime = qScopeGuard([&] {
+            showTime->setValue(oldShow);
+            relative->setValue(oldRelative);
+        });
+        showTime->setValue(true);
+        QVERIFY(!chip->findChild<QLabel*>("threadLastReplyTime"));
+        relative->setValue(false);
+        root->last_reply_at = QDateTime::currentMSecsSinceEpoch() - 120000;
+        emit channel->onThreadSummaryChanged(*root);
+        auto* time = chip->findChild<QLabel*>("threadLastReplyTime");
+        QVERIFY(time && time->isVisible());
+        QCOMPARE(time->text(), PostTimestampPresentation::absoluteTime(root->last_reply_at));
+        relative->setValue(true);
+        QApplication::processEvents();
+        QCOMPARE(time->text(), PostTimestampPresentation::threadRelativeTime(
+            root->last_reply_at, QDateTime::currentMSecsSinceEpoch(), QLocale::system()));
+        auto* count = chip->findChild<QLabel*>("threadSummaryCount");
+        QVERIFY(count && !count->geometry().intersects(time->geometry()));
+        QVERIFY(chip->rect().contains(time->geometry()));
         QSignalSpy opened(&area, &ChatArea::threadToggleRequested);
+        auto& service = ThreadFollowService::instance(backend);
+        service.applyServerFollowingState("team-a", root->id, true);
+        QTRY_VERIFY(bell->isEnabled());
+        QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell-filled"));
+        QVERIFY(!bell->property(ThemeIconSubtextProperty).toBool());
+        service.applyServerFollowingState("team-a", root->id, false);
+        QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
+        QVERIFY(bell->property(ThemeIconSubtextProperty).toBool());
+        QCOMPARE(opened.size(), 0);
         QTest::mouseClick(chip, Qt::LeftButton);
         QCOMPARE(opened.size(), 1);
         QCOMPARE(opened.first().at(0).toString(), root->id);
+        showTime->setValue(false);
+        QVERIFY(time->isHidden());
 
         option->setValue(false);
-        QCOMPARE(row->count(), 3);
+        QCOMPARE(row->count(), 4);
         QCOMPARE(row->itemAt(2)->widget(), chip);
     }
 
@@ -506,6 +570,7 @@ private slots:
         QPalette first = restore.original;
         first.setColor(QPalette::WindowText, Qt::white);
         first.setColor(QPalette::ButtonText, Qt::white);
+        first.setColor(QPalette::PlaceholderText, QColor(180, 190, 200));
         first.setColor(QPalette::Base, QColor(30, 30, 30));
         first.setColor(QPalette::Highlight, QColor(210, 90, 60));
         qApp->setPalette(first);
@@ -547,6 +612,8 @@ private slots:
             return false;
         };
         QVERIFY(bellHasColor(Qt::white));
+        follow->setProperty(ThemeIconSubtextProperty, true);
+        QVERIFY(bellHasColor(first.color(QPalette::PlaceholderText)));
         auto* reply = toolbar->findChild<QPushButton*>(QStringLiteral("postReplyButton"));
         QVERIFY(reply);
         QVERIFY(reply->isHidden()); // No composer in this standalone fixture.
@@ -570,11 +637,14 @@ private slots:
         QPalette second = restore.original;
         second.setColor(QPalette::WindowText, Qt::black);
         second.setColor(QPalette::ButtonText, Qt::black);
+        second.setColor(QPalette::PlaceholderText, QColor(70, 80, 90));
         second.setColor(QPalette::Base, QColor(250, 250, 250));
         second.setColor(QPalette::Highlight, QColor(30, 110, 210));
         qApp->setPalette(second);
         QApplication::processEvents();
         checkSavedIcon();
+        QVERIFY(bellHasColor(second.color(QPalette::PlaceholderText)));
+        follow->setProperty(ThemeIconSubtextProperty, false);
         QVERIFY(bellHasColor(Qt::black));
 
         QCOMPARE(list.viewport()->findChild<QFrame*>(

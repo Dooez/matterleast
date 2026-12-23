@@ -68,20 +68,24 @@ inline void updateMetrics(QWidget* widget,
     widget->setMaximumHeight(height);
 }
 
-inline QString styleSheet(const QString& objectName)
+enum class Background { Always, OnHover };
+
+inline QString styleSheet(const QString& objectName, Background background)
 {
     return QStringLiteral(
         "QWidget#%1 {"
         " border: 1px solid rgba(128, 128, 128, 130);"
         " border-radius: 4px;"
-        " background-color: rgba(128, 128, 128, 26);"
+        " background-color: %2;"
         " }"
         "QWidget#%1:hover {"
         " background-color: rgba(128, 128, 128, 36);"
-        " }").arg(objectName);
+        " }").arg(objectName, background == Background::OnHover
+            ? QStringLiteral("transparent") : QStringLiteral("rgba(128, 128, 128, 26)"));
 }
 
-inline void apply(QWidget* widget, QHBoxLayout* layout, const QString& objectName)
+inline void apply(QWidget* widget, QHBoxLayout* layout, const QString& objectName,
+                  Background background = Background::Always)
 {
     if (!widget || !layout) {
         return;
@@ -90,7 +94,7 @@ inline void apply(QWidget* widget, QHBoxLayout* layout, const QString& objectNam
     widget->setAttribute(Qt::WA_StyledBackground, true);
     widget->setCursor(Qt::PointingHandCursor);
     widget->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    widget->setStyleSheet(styleSheet(objectName));
+    widget->setStyleSheet(styleSheet(objectName, background));
     layout->setContentsMargins(4, TopMargin, 4, BottomMargin);
     layout->setSpacing(2);
     updateMetrics(widget, layout, widget->font());

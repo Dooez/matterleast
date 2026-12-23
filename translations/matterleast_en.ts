@@ -4,7 +4,43 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
+        <source>Show last reply time next to reply count</source>
+        <translation>Show last reply time next to reply count</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Classic</translation>
+    </message>
+    <message>
+        <source>Inline threads</source>
+        <translation>Inline threads</translation>
+    </message>
+    <message>
+        <source>Latest response</source>
+        <translation>Latest response</translation>
+    </message>
+    <message>
+        <source>Default thread mode for channels</source>
+        <translation>Default thread mode for channels</translation>
+    </message>
+    <message>
+        <source>Default thread mode for direct messages</source>
+        <translation>Default thread mode for direct messages</translation>
+    </message>
+    <message>
+        <source>Default thread mode for group messages</source>
+        <translation>Default thread mode for group messages</translation>
+    </message>
+    <message>
+        <source>Thread reorder interval (0 to disable throttling)</source>
+        <translation>Thread reorder interval (0 to disable throttling)</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="311"/>
         <source>Activity</source>
         <translation>Activity</translation>
     </message>
@@ -7631,8 +7667,32 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="317"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="318"/>
+        <source>Thread subscription</source>
+        <translation>Thread subscription</translation>
+    </message>
+    <message>
+        <source>Checking thread subscription…</source>
+        <translation>Checking thread subscription…</translation>
+    </message>
+    <message>
+        <source>Thread subscription unavailable</source>
+        <translation>Thread subscription unavailable</translation>
+    </message>
+    <message>
+        <source>Follow thread</source>
+        <translation>Follow thread</translation>
+    </message>
+    <message>
+        <source>Unfollow thread</source>
+        <translation>Unfollow thread</translation>
+    </message>
+    <message>
+        <source>Could not change thread subscription.</source>
+        <translation>Could not change thread subscription.</translation>
+    </message>
+    <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="257"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="258"/>
         <source>Select message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10378,6 +10438,26 @@ Option 3
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Thread display mode</source>
+        <translation>Thread display mode</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Classic</translation>
+    </message>
+    <message>
+        <source>Inline threads</source>
+        <translation>Inline threads</translation>
+    </message>
+    <message>
+        <source>Latest response</source>
+        <translation>Latest response</translation>
+    </message>
+    <message>
+        <source>Use default (%1)</source>
+        <translation>Use default (%1)</translation>
+    </message>
     <message>
         <location filename="../sources/SettingsWindowPlugins.cpp" line="161"/>
         <source>

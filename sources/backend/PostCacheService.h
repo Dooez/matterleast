@@ -82,6 +82,8 @@ public:
                     ReadCallback callback);
 
     /** Persist provenance for an authoritative newest main-channel window. */
+    void activityWindow(const QString& server, const QString& userId, const QString& channelId,
+                        QJsonObject write, ReadCallback read);
     void storeChannelTailWindow(const QString& server,
                                 const QString& userId,
                                 const QString& channelId,

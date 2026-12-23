@@ -4,7 +4,43 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
+        <source>Show last reply time next to reply count</source>
+        <translation>Показывать время последнего ответа рядом с числом ответов</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Классический</translation>
+    </message>
+    <message>
+        <source>Inline threads</source>
+        <translation>Обсуждения в ленте</translation>
+    </message>
+    <message>
+        <source>Latest response</source>
+        <translation>По последнему ответу</translation>
+    </message>
+    <message>
+        <source>Default thread mode for channels</source>
+        <translation>Режим обсуждений в каналах по умолчанию</translation>
+    </message>
+    <message>
+        <source>Default thread mode for direct messages</source>
+        <translation>Режим обсуждений в личных сообщениях по умолчанию</translation>
+    </message>
+    <message>
+        <source>Default thread mode for group messages</source>
+        <translation>Режим обсуждений в групповых сообщениях по умолчанию</translation>
+    </message>
+    <message>
+        <source>Thread reorder interval (0 to disable throttling)</source>
+        <translation>Интервал пересортировки обсуждений (0 — без задержки)</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> мс</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="311"/>
         <source>Activity</source>
         <translation>Активность</translation>
     </message>
@@ -7855,8 +7891,32 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="317"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="318"/>
+        <source>Thread subscription</source>
+        <translation>Подписка на обсуждение</translation>
+    </message>
+    <message>
+        <source>Checking thread subscription…</source>
+        <translation>Проверка подписки на обсуждение…</translation>
+    </message>
+    <message>
+        <source>Thread subscription unavailable</source>
+        <translation>Подписка на обсуждение недоступна</translation>
+    </message>
+    <message>
+        <source>Follow thread</source>
+        <translation>Подписаться на обсуждение</translation>
+    </message>
+    <message>
+        <source>Unfollow thread</source>
+        <translation>Отписаться от обсуждения</translation>
+    </message>
+    <message>
+        <source>Could not change thread subscription.</source>
+        <translation>Не удалось изменить подписку на обсуждение.</translation>
+    </message>
+    <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="257"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="258"/>
         <source>Select message</source>
         <translation>Выбрать сообщение</translation>
     </message>
@@ -10637,8 +10697,26 @@ Option 3
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="214"/>
-        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="265"/>
+        <source>Thread display mode</source>
+        <translation>Режим отображения обсуждений</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Классический</translation>
+    </message>
+    <message>
+        <source>Inline threads</source>
+        <translation>Обсуждения в ленте</translation>
+    </message>
+    <message>
+        <source>Latest response</source>
+        <translation>По последнему ответу</translation>
+    </message>
+    <message>
+        <source>Use default (%1)</source>
+        <translation>По умолчанию (%1)</translation>
+    </message>
+    <message>
         <source>Notifications</source>
         <translation>Уведомления</translation>
     </message>

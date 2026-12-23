@@ -346,7 +346,8 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
     const QPalette::ColorGroup group = isEnabled() || toolbarAction
         ? QPalette::Active : QPalette::Disabled;
     const bool checkedToolbarAction = toolbarAction && isChecked();
-    QColor color = currentPalette.color(group, QPalette::ButtonText);
+    const bool subtext = property(ThemeIconSubtextProperty).toBool();
+    QColor color = currentPalette.color(group, subtext ? QPalette::PlaceholderText : QPalette::ButtonText);
     if (checkedToolbarAction) {
         color = currentPalette.color(QPalette::HighlightedText);
     } else if (isChecked() && isEnabled()) {
@@ -355,7 +356,7 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
     if (toolbarAction) {
         // Checked toolbar toggles use a persistent, contrasting selection
         // background. Mouse focus must not look like another checked toggle.
-        color.setAlphaF(isEnabled() ? 1.0 : 0.35);
+        color.setAlphaF((subtext ? color.alphaF() : 1.0) * (isEnabled() ? 1.0 : 0.35));
         if (checkedToolbarAction || (isEnabled() && (underMouse() || isDown()))) {
             QColor background = currentPalette.color(QPalette::Highlight);
             background.setAlphaF(checkedToolbarAction

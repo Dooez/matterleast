@@ -12,12 +12,13 @@
 #include "ChannelPostSource.h"
 #include "ThreadPostSource.h"
 #include "FilteredPostSource.h"
+#include "LatestResponsePostSource_p.h"
 #include "PostFilterPolicy.h"
 
 namespace Mattermost {
 
 OutboxPostSource* OutboxPostSource::create(PostRepository& repository, PendingPostService& outbox,
-                         BackendChannel& channel, const QString& rootId, QObject& owner, ChannelHistoryMode mode)
+                         BackendChannel& channel, const QString& rootId, QObject& owner, ChannelHistoryMode mode, bool latest)
 {
     AbstractPostSource* serverSource = nullptr;
     PendingPostService::VisibilityPredicate visible = [](const BackendPost&) { return true; };
@@ -31,8 +32,14 @@ OutboxPostSource* OutboxPostSource::create(PostRepository& repository, PendingPo
                                               self ? self->username : QString());
         };
         auto* raw = new ChannelPostSource(repository, channel, &owner, mode);
-        serverSource = new FilteredPostSource(*raw, visible, &owner);
-        raw->setParent(serverSource);
+        AbstractPostSource* projected = raw;
+        if (latest) {
+            projected = new LatestResponsePostSource(*raw, repository, channel);
+            raw->setParent(projected);
+            mode = ChannelHistoryMode::Collapsed;
+        }
+        serverSource = new FilteredPostSource(*projected, visible, &owner);
+        projected->setParent(serverSource);
     }
     // Delivery and the timeline use the same visibility policy.
     outbox.setVisibilityPredicate(channel.id, rootId, visible);

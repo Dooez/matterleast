@@ -1,10 +1,40 @@
 #include "IndexedPostSource.h"
+#include "backend/PostRepository.h"
+#include "backend/types/BackendPost.h"
 
 #include <algorithm>
 
 #include "backend/types/BackendChannel.h"
 
 namespace Mattermost {
+
+// Keep a bounded contiguous suffix as normal scrolling fills adjacent pages.
+// Never infer chronology from the channel's unordered resident body cache.
+void IndexedPostSource::trackCachedTail(PostRepository& repository, const QString& rootId,
+                                        ChannelHistoryMode mode)
+{
+    const int limit = !rootId.isEmpty() ? ThreadCacheWindowSize
+        : mode == ChannelHistoryMode::Inline ? InlineCacheWindowSize : ClassicCacheWindowSize;
+    auto* timer = new QTimer(this);
+    timer->setSingleShot(true);
+    connect(this, &AbstractPostSource::rangeAvailable, timer, [this, timer, limit](int, int last) {
+        if (last >= itemCount() - limit && !timer->isActive()) timer->start(150);
+    });
+    connect(timer, &QTimer::timeout, this, [this, &repository, rootId, limit, mode] {
+        if (!channelGuard || !recoveryRequested()) return;
+        const int last = itemCount() - 1;
+        if (last < 0 || !isAvailable(last)) return;
+        const auto* newest = postAt(last);
+        if (!newest || (rootId.isEmpty() && newest->create_at != channelHistoryEdge(channel, mode))) return;
+        QStringList ids;
+        for (int i = last; i >= 0 && ids.size() < limit; --i) {
+            const auto id = postIdAt(i);
+            if (id.isEmpty() || id == rootId || !isPostPositionAuthoritative(id)) break;
+            ids.prepend(id);
+        }
+        repository.storeConfirmedTail(channel.id, rootId, ids, mode);
+    });
+}
 
 IndexedPostSource::IndexedPostSource(BackendChannel& channelInstance, QObject* parent)
     : AbstractPostSource(parent)

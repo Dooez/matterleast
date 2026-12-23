@@ -239,6 +239,7 @@ private:
     void handleThreadMiddleClick();
     void beginQuotedReply();
     QString postThreadFollowTeam() const;
+    ThreadFollowModel* threadFollowModel();
     void addThreadFollowAction(QMenu& menu);
     void showThreadFollowMenu(const QPoint& globalPos);
     static QPushButton* createThreadFollowButton(QWidget* parent);

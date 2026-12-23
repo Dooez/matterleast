@@ -149,6 +149,9 @@ Account::Account(const QString& id, AccountManager& manager)
     , _manager(manager)
     , _storage(std::make_shared<Storage>())
 {
+    for (const char* key : {ChannelModeKey, DirectModeKey, GroupModeKey})
+        connect(MLOptions::instance()->optionObject(key, 0), &MLOptionObject::changed,
+                this, [this] { emit threadModeChanged({}); });
     _retryTimer.setSingleShot(true);
     connect(&_retryTimer, &QTimer::timeout, this, &Account::retryNow);
     _sidebarCacheTimer.setSingleShot(true);
@@ -279,6 +282,9 @@ AppNavigationService& Account::navigation()
 {
     if (!_navigation) {
         _navigation = std::make_unique<AppNavigationService>(*_storage, posts());
+        _navigation->latestResponseEnabled = [this](const QString& channel) {
+            return threadMode(channel) == ThreadDisplayMode::LatestResponse;
+        };
         _navigation->inlineThreadsEnabled = [this](const QString& channel) { return inlineThreads(channel); };
     }
     return *_navigation;
@@ -299,18 +305,42 @@ static QString inlineThreadsKey(const QString& account, const QString& channel)
 
 bool Account::inlineThreads(const QString& channelId) const
 {
-    return MLOptions::instance()->value<bool>(inlineThreadsKey(id(), channelId), false);
+    return threadMode(channelId) == ThreadDisplayMode::Inline;
 }
 
-void Account::setInlineThreads(const QString& channelId, bool enabled)
+ThreadDisplayMode Account::defaultThreadMode(const QString& channelId) const
 {
-    if (inlineThreads(channelId) == enabled) return;
-    MLOptions::instance()->setValue(inlineThreadsKey(id(), channelId), enabled);
-    emit inlineThreadsChanged(channelId, enabled);
+    const auto* channel = storage()->getChannelById(channelId);
+    const auto key = channel && channel->type == BackendChannel::directChannel ? DirectModeKey
+        : channel && channel->type == BackendChannel::groupChannel ? GroupModeKey : ChannelModeKey;
+    const int mode = MLOptions::instance()->value<int>(key, 0);
+    return mode >= 0 && mode <= 2 ? ThreadDisplayMode(mode) : ThreadDisplayMode::Classic;
+}
+
+ThreadDisplayMode Account::threadOverride(const QString& channelId) const
+{
+    const auto key = inlineThreadsKey(id(), channelId);
+    auto* options = MLOptions::instance();
+    const int mode = options->value<int>(key + "/mode",
+        options->contains(key) ? int(options->value<bool>(key, false)) : -1);
+    return mode >= 0 && mode <= 2 ? ThreadDisplayMode(mode) : ThreadDisplayMode::Default;
+}
+
+ThreadDisplayMode Account::threadMode(const QString& channelId) const
+{
+    const auto mode = threadOverride(channelId);
+    return mode == ThreadDisplayMode::Default ? defaultThreadMode(channelId) : mode;
+}
+
+void Account::setThreadMode(const QString& channelId, ThreadDisplayMode mode)
+{
+    if (threadOverride(channelId) == mode) return;
+    MLOptions::instance()->setValue(inlineThreadsKey(id(), channelId) + "/mode", int(mode));
+    emit threadModeChanged(channelId);
 }
 
 AbstractPostSource* Account::createPostSource(BackendChannel& channel, const QString& rootId,
-                                            QObject& owner, ChannelHistoryMode mode)
+                                            QObject& owner, ChannelHistoryMode mode, bool latest)
 {
     if (storage() != &channel.storage)
         return nullptr;
@@ -328,7 +358,7 @@ AbstractPostSource* Account::createPostSource(BackendChannel& channel, const QSt
             }
         }
     }
-    auto* source = OutboxPostSource::create(posts(), outbox(), channel, rootId, owner, mode);
+    auto* source = OutboxPostSource::create(posts(), outbox(), channel, rootId, owner, mode, latest);
     source->authoritativeSource()->setRecoveryDemand(false);
     connect(this, &Account::typingReset, source->authoritativeSource(),
             &AbstractPostSource::clearTyping);

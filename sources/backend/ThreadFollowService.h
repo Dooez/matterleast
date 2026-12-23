@@ -20,6 +20,8 @@
 #include <optional>
 
 #include <QObject>
+#include <QCache>
+#include <QHash>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -78,6 +80,7 @@ public:
     void applyServerFollowingState(const QString& teamId,
                                    const QString& threadId,
                                    bool following);
+    void acceptFollowingSnapshot(const QVector<ThreadSummary>& threads);
     void queryFollowingThreads(ThreadListCallback callback);
     void queryUnreadThreads(ThreadListCallback callback);
     void querySubscriptionHistory(ThreadListCallback callback);
@@ -124,6 +127,17 @@ private:
     Backend& _backend;
     HTTPConnector _httpConnector;
     QSet<QString> _pendingUpdates;
+    using MembershipCallback = std::function<void(std::optional<bool>)>;
+    struct Membership { bool following; qint64 expires; };
+    QCache<QString, Membership> _memberships{512};
+    QSet<QString> _snapshotRoots;
+    struct Lookup {
+        quint64 generation = 0;
+        QVector<MembershipCallback> callbacks;
+    };
+    quint64 _lookupGeneration = 0;
+    QHash<QString, Lookup> _lookups;
+    void resolveMembership(const QString& root, std::optional<bool> state);
 };
 
 } // namespace Mattermost

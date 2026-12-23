@@ -75,6 +75,12 @@ ThreadFollowService::ThreadFollowService(Backend& sourceBackend)
     , _backend(sourceBackend)
     , _httpConnector(&sourceBackend.networkSession())
 {
+    connect(&_backend, &Backend::onRealtimeRecovered, this, [this] {
+        _memberships.clear();
+        _snapshotRoots.clear();
+        const auto pending = _lookups.keys();
+        for (const auto& root : pending) resolveMembership(root, std::nullopt);
+    });
     // A GET for an unfollowed thread is expected to fail because the server's
     // GetThreadForUser path only exposes following memberships. Keep those
     // expected 4xx responses local instead of surfacing them as global errors.
@@ -123,29 +129,63 @@ void ThreadFollowService::queryThread(const QString& teamId,
         }));
 }
 
+void ThreadFollowService::acceptFollowingSnapshot(const QVector<ThreadSummary>& threads)
+{
+    // Absence from a paginated list does not establish non-membership.
+    _snapshotRoots.clear();
+    for (const auto& thread : threads) {
+        if (thread.id.isEmpty()) continue;
+        _snapshotRoots.insert(thread.id);
+        _memberships.remove(thread.id);
+        if (_lookups.contains(thread.id)) resolveMembership(thread.id, true);
+    }
+}
+
+void ThreadFollowService::resolveMembership(const QString& root, std::optional<bool> state)
+{
+    if (state.has_value()) {
+        _memberships.insert(root, new Membership{*state, QDateTime::currentMSecsSinceEpoch() + 60000});
+        if (!*state) _snapshotRoots.remove(root);
+    }
+    const auto callbacks = _lookups.take(root).callbacks;
+    for (const auto& callback : callbacks)
+        if (callback) callback(state);
+}
+
 void ThreadFollowService::queryFollowing(const QString& teamId,
                                          const QString& threadId,
                                          std::function<void(std::optional<bool>)> callback)
 {
-    queryThread(teamId, threadId,
-        [callback = std::move(callback)](const ThreadState& state) {
-            if (!callback)
-                return;
-            if (state.available || state.notFound)
-                callback(state.available);
-            else
-                callback(std::nullopt);
-        });
+    if (_snapshotRoots.contains(threadId)) {
+        if (callback) callback(true);
+        return;
+    }
+    if (const auto* cached = _memberships.object(threadId);
+        cached && cached->expires > QDateTime::currentMSecsSinceEpoch()) {
+        if (callback) callback(cached->following);
+        return;
+    }
+    auto& waiting = _lookups[threadId];
+    waiting.callbacks.append(std::move(callback));
+    if (waiting.callbacks.size() > 1) return;
+    waiting.generation = ++_lookupGeneration;
+    queryThread(teamId, threadId, [this, threadId, generation = waiting.generation](const ThreadState& state) {
+        // A server event can resolve the request before the GET completes.
+        const auto it = _lookups.constFind(threadId);
+        if (it == _lookups.cend() || it->generation != generation) return;
+        resolveMembership(threadId, state.available || state.notFound
+            ? std::optional<bool>(state.available) : std::nullopt);
+    });
 }
 
 void ThreadFollowService::refreshFollowing(const QString& teamId,
                                            const QString& threadId)
 {
-    queryFollowing(teamId, threadId,
-        [this, teamId, threadId](std::optional<bool> following) {
-            if (following)
-                emit followingChanged(teamId, threadId, *following);
-        });
+    // Explicit server invalidations must bypass cached membership.
+    queryThread(teamId, threadId, [this, teamId, threadId](const ThreadState& state) {
+        if (state.available || state.notFound)
+            applyServerFollowingState(teamId, threadId, state.available);
+    });
 }
 
 void ThreadFollowService::applyServerFollowingState(const QString& teamId,
@@ -157,6 +197,7 @@ void ThreadFollowService::applyServerFollowingState(const QString& teamId,
     emit subscriptionChanged(threadId, following);
     if (teamId.isEmpty())
         return;
+    resolveMembership(threadId, following);
     emit followingChanged(teamId, threadId, following);
 }
 

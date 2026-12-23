@@ -25,6 +25,7 @@
 class QEvent;
 class QHBoxLayout;
 class QLabel;
+class QTimer;
 
 namespace Mattermost {
 
@@ -40,7 +41,7 @@ class ThreadSummaryWidget final : public QWidget
 public:
 
     ThreadSummaryWidget(Backend* session, BackendChannel& channel, BackendPost& rootPost,
-                        QWidget* parent = nullptr, Account* account = nullptr);
+                        QWidget* followButton, QWidget* parent, Account* account);
     void setSession(Backend* session);
     void retirePresentation();
     QWidget* openThreadControl() const { return chip; }
@@ -49,6 +50,7 @@ public:
 signals:
     void clicked();
     void middleClicked();
+    void subscriptionVisible();
 
 public slots:
     void refresh();
@@ -58,8 +60,11 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    void positionControls();
     void applyPresentationFont();
     void refreshTheme();
+    void refreshReplyTime();
+    void requestMissingReplyTime();
     void rebuildParticipantAvatars();
     void watchUser(const BackendUser* user);
 
@@ -68,12 +73,17 @@ private:
     QPointer<BackendChannel> channel;
     QString rootId;
     bool retired_ = false;
+    bool subscriptionRequested_ = false;
+    qint64 requestedReplyCount_ = 0;
     bool replyChipFirst_ = false;
     QHBoxLayout* layout = nullptr;
     QWidget* chip = nullptr;
+    QWidget* followButton = nullptr;
     QHBoxLayout* chipLayout = nullptr;
     QLabel* chipIcon = nullptr;
     QLabel* chipCount = nullptr;
+    QLabel* replyTime = nullptr;
+    QTimer* replyTimer = nullptr;
 };
 
 } // namespace Mattermost

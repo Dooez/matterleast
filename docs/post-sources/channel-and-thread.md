@@ -187,6 +187,39 @@ may grow the tail only if a producer delivers the reply before the root metadata
 This ordering is thread-specific. The generic base only supplies safe tail resize and exact single-slot
 identity assignment.
 
+## Missing reply times
+
+In all three display modes, recovery applies to public and private channels, direct and group
+messages, and Personal (the self-DM). When a starter has a reply count
+but lacks a last reply time, the optional desktop timestamp uses followed-thread metadata
+or a complete resident set of replies. If neither is available, a visible summary requests
+one newest reply through the repository's coalesced read-only thread endpoint. This lookup
+does not insert posts, move read cursors or establish paging boundaries. A late result cannot
+replace a newer timestamp or apply to a different starter instance or changed reply count.
+An unchanged count without a timestamp preserves the displayed time across partial refreshes.
+Recovery runs only when the setting is enabled and the control stays visible for 150 ms.
+Failed lookups can retry on renewed visibility or realtime recovery. Latest response applies
+recovered activity through its usual reorder cooldown.
+
+## Latest response
+
+Latest response uses the mixed channel history for discovery and recovery. Its projection sits
+between ChannelPostSource and FilteredPostSource. Outbox and automatic reply navigation retain
+Classic behavior. Only a confirmed channel root can advance the channel read cursor. The newest
+root timestamp determines whether a visible root reaches the chronological end.
+
+Each starter appears once. Activity uses the newest known reply or starter creation time, with
+starter creation time and ID breaking ties. The projection requests older mixed pages through
+the wrapped source and never uses displayed starter positions as transport coordinates.
+Starter bodies are shared with the channel. A missing body can be looked up in SQLite without
+starting an HTTP request. At most four concurrent starter lookups run per active projection.
+
+The first live reorder happens immediately and starts a cooldown (1000 ms by default).
+Replies during a cooldown accumulate without extending it. At expiry, any resulting reorder
+starts another cooldown. Zero disables throttling. A real permutation publishes
+one identity remap for the changed interval. The desktop list preserves bottom intent or uses a
+visible neighbor when the reading anchor moves forward. Explicit viewport locks retain priority.
+
 ## Inline channel history
 
 For inline pages and cursor responses, the server's `order` array identifies
@@ -195,8 +228,10 @@ previews but cannot occupy a slot or become a paging cursor. The cached newest
 window uses the same membership. Responses without an order retain the
 chronological fallback.
 
-Desktop channel views opt into inline threads through the shared conversation menu.
-Account stores the local choice by account and channel in MLOptions. Changing it
+The desktop conversation menu selects Classic, Inline threads, Latest response or Use default.
+Account resolves local overrides by account and channel before applying the separate channel,
+direct and group message defaults. All three initially use Classic. A stored inline boolean remains
+an explicit choice until the user selects a new mode or returns to inheritance. Changing it
 replaces the channel source chain in each open desktop view. A visible reply
 falls back to its starter when switching back to collapsed history.
 

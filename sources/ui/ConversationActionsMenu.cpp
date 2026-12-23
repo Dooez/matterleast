@@ -19,6 +19,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenu>
+#include <QActionGroup>
 #include <QMessageBox>
 #include <QPointer>
 
@@ -325,17 +326,27 @@ void ConversationActionsMenu::populate(
             ? getChannel(*backendPtr, channelId) : nullptr;
     };
     if (!thread) {
-        auto* action = menu.addAction(QObject::tr("Inline threads"));
-        action->setCheckable(true);
-        action->setObjectName(QStringLiteral("inlineThreadsAction"));
-        action->setChecked(account.inlineThreads(channelId));
-        QObject::connect(action, &QAction::triggered, &account, [owner, channelId, activeChannel](bool checked) {
-            if (activeChannel()) owner->setInlineThreads(channelId, checked);
-        });
-        QObject::connect(&account, &Account::inlineThreadsChanged, action,
-            [action, channelId](const QString& id, bool enabled) {
-                if (id == channelId) action->setChecked(enabled);
+        auto* modes = menu.addMenu(QObject::tr("Thread display mode"));
+        auto* group = new QActionGroup(modes);
+        const QStringList labels{QObject::tr("Classic"), QObject::tr("Inline threads"),
+                                 QObject::tr("Latest response")};
+        for (int i = -1; i < labels.size(); ++i) {
+            auto* action = modes->addAction(QString());
+            group->addAction(action);
+            action->setCheckable(true);
+            action->setObjectName(QStringLiteral("threadMode%1").arg(i));
+            const auto refresh = [owner, action, channelId, labels, i](const QString& id) {
+                if (!owner || (!id.isEmpty() && id != channelId)) return;
+                action->setText(i < 0 ? QObject::tr("Use default (%1)").arg(
+                    labels.at(int(owner->defaultThreadMode(channelId)))) : labels.at(i));
+                action->setChecked(owner->threadOverride(channelId) == ThreadDisplayMode(i));
+            };
+            refresh({});
+            QObject::connect(&account, &Account::threadModeChanged, action, refresh);
+            QObject::connect(action, &QAction::triggered, &account, [owner, channelId, activeChannel, i] {
+                if (activeChannel()) owner->setThreadMode(channelId, ThreadDisplayMode(i));
             });
+        }
     }
     const auto conversationModel = [owner, backendPtr]() -> ConversationsManager* {
         return owner && backendPtr && owner->backend() == backendPtr.data()

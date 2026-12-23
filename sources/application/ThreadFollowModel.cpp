@@ -48,6 +48,10 @@ void ThreadFollowModel::bind(Backend* session, const QString& team, const QStrin
     _loading = true;
     _scope = new QObject(this);
     connect(session, &Backend::sessionEnding, _scope, [this] { clear(); });
+    connect(session, &Backend::onRealtimeRecovered, _scope, [this, team, root] {
+        _known = _loading = false;
+        bind(_session, team, root);
+    }, Qt::QueuedConnection);
     connect(session, &QObject::destroyed, _scope, [this] { clear(); });
     auto& service = ThreadFollowService::instance(*session);
     connect(&service, &ThreadFollowService::followUpdateChanged, _scope, [this](const QString& root) {

@@ -42,6 +42,7 @@ public:
     virtual void resyncAfterReconnect() {}
     // Keep recovery demand and dirty state with the logical source, not a view.
     void setRecoveryDemand(bool requested);
+    bool recoveryRequested() const { return recoveryDemand_; }
     void requestRecovery();
 
     // Only channel/thread sources own transient conversation activity.
@@ -178,6 +179,7 @@ protected:
     void mappingChanged(int first, int last) { emit layoutChanged(first, last); }
 
 signals:
+    void recoveryDemandChanged(bool active);
     void itemCountChanged(int count);
     void typingChanged();
 

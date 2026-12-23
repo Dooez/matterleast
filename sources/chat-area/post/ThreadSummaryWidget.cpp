@@ -21,6 +21,8 @@
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
 #include "backend/Account.h"
+#include "backend/FollowingModel.h"
+#include "backend/PostRepository.h"
 
 #include <algorithm>
 
@@ -35,7 +37,12 @@
 #include <QPointer>
 #include <QSet>
 
+#include <QTimer>
+
+#include "PostTimestampPresentation.h"
 #include "ReactionChipStyle.h"
+#include "Settings.h"
+#include "options/MLOptions.h"
 #include "backend/Backend.h"
 #include "backend/Storage.h"
 #include "backend/UserProfileService.h"
@@ -57,24 +64,27 @@ constexpr int MaxParticipantAvatars = 5;
 } // namespace
 
 ThreadSummaryWidget::ThreadSummaryWidget(Backend* backend, BackendChannel& channel,
-                                         BackendPost& rootPost, QWidget* parent, Account* account)
+                                         BackendPost& rootPost, QWidget* subscription,
+                                         QWidget* parent, Account* account)
     : QWidget(parent)
     , _account(account)
-    , backend(backend)
     , channel(&channel)
     , rootId(rootPost.id)
     , layout(new QHBoxLayout(this))
     , chip(new QWidget(this))
+    , followButton(subscription)
     , chipLayout(new QHBoxLayout(chip))
 {
     setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
 
-    ReactionChipStyle::apply(chip, chipLayout, QStringLiteral("threadReactionChip"));
+    ReactionChipStyle::apply(chip, chipLayout, QStringLiteral("threadReactionChip"),
+                             ReactionChipStyle::Background::OnHover);
     chip->setToolTip(tr("Open thread"));
     chip->setAccessibleName(tr("Open thread"));
     chip->installEventFilter(this);
+    followButton->installEventFilter(this);
 
     chipIcon = new QLabel(chip);
     chipIcon->setObjectName(QStringLiteral("threadSummaryIcon"));
@@ -88,6 +98,12 @@ ThreadSummaryWidget::ThreadSummaryWidget(Backend* backend, BackendChannel& chann
     chipCount->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     chipCount->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     chipLayout->addWidget(chipCount, 0, Qt::AlignVCenter);
+
+    auto* options = MLOptions::instance();
+    connect(options->optionObject(SHOW_LAST_REPLY_TIME, false), &MLOptionObject::changed,
+            this, &ThreadSummaryWidget::refreshReplyTime);
+    connect(options->optionObject(THREAD_RELATIVE_TIMESTAMPS, THREAD_RELATIVE_TIMESTAMPS_DEFAULT),
+            &MLOptionObject::changed, this, &ThreadSummaryWidget::refreshReplyTime);
 
     applyPresentationFont();
 
@@ -104,7 +120,8 @@ ThreadSummaryWidget::ThreadSummaryWidget(Backend* backend, BackendChannel& chann
         }
     });
 
-    refresh();
+    if (backend) setSession(backend);
+    else refresh();
 }
 
 void ThreadSummaryWidget::setReplyChipFirst(bool first)
@@ -114,19 +131,60 @@ void ThreadSummaryWidget::setReplyChipFirst(bool first)
 
     replyChipFirst_ = first;
     layout->removeWidget(chip);
-    layout->insertWidget(first ? 0 : layout->count(), chip, 0, Qt::AlignVCenter);
+    layout->removeWidget(followButton);
+    positionControls();
     updateGeometry();
+}
+
+void ThreadSummaryWidget::positionControls()
+{
+    const int index = replyChipFirst_ ? 0 : layout->count();
+    layout->insertWidget(index, chip, 0, Qt::AlignVCenter);
+    layout->insertWidget(index + 1, followButton, 0, Qt::AlignVCenter);
 }
 
 void ThreadSummaryWidget::setSession(Backend* session)
 {
     if (retired_ || backend == session) return;
+    if (backend) disconnect(backend, &Backend::onRealtimeRecovered, this, nullptr);
     backend = session;
+    if (backend) {
+        connect(backend, &Backend::onRealtimeRecovered, this, [this] {
+            if (retired_ || !requestedReplyCount_) return;
+            requestedReplyCount_ = 0;
+            chip->update();
+        });
+    }
+    requestedReplyCount_ = 0;
+    subscriptionRequested_ = false;
+    followButton->update();
     refresh();
 }
 
 bool ThreadSummaryWidget::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == followButton && event && event->type() == QEvent::Hide)
+        subscriptionRequested_ = false;
+    // Long lists materialize a buffer outside the viewport. Only resolve bells
+    // that stay on screen long enough to be useful during scrolling.
+    if (watched == followButton && event && event->type() == QEvent::Paint
+        && backend && !retired_ && !subscriptionRequested_) {
+        subscriptionRequested_ = true;
+        QTimer::singleShot(120, this, [this] {
+            if (!backend || retired_ || followButton->visibleRegion().isEmpty()) {
+                subscriptionRequested_ = false;
+                return;
+            }
+            emit subscriptionVisible();
+        });
+    }
+    if (watched == chip && event && event->type() == QEvent::Hide) requestedReplyCount_ = 0;
+    if (watched == chip && event && event->type() == QEvent::Paint && !requestedReplyCount_)
+        requestMissingReplyTime();
+    if (watched == chip && event && replyTime) {
+        if (event->type() == QEvent::Hide && replyTimer) replyTimer->stop();
+        if (event->type() == QEvent::Show) refreshReplyTime();
+    }
     if (watched == chip && event && event->type() == QEvent::MouseButtonRelease) {
         auto* mouseEvent = static_cast<QMouseEvent*>(event);
         if (mouseEvent->button() == Qt::MiddleButton) {
@@ -144,6 +202,7 @@ bool ThreadSummaryWidget::eventFilter(QObject* watched, QEvent* event)
 void ThreadSummaryWidget::retirePresentation()
 {
     retired_ = true;
+    if (replyTimer) replyTimer->stop();
     backend.clear();
     channel.clear();
     hide();
@@ -161,7 +220,74 @@ void ThreadSummaryWidget::refresh()
         chipCount->clear();
         chipCount->hide();
     }
+    refreshReplyTime();
     refreshTheme();
+    chip->adjustSize();
+    updateGeometry();
+}
+
+void ThreadSummaryWidget::requestMissingReplyTime()
+{
+    if (retired_ || !_account || !channel || !backend) return;
+    const auto* root = channel->postIdToPost.value(rootId);
+    if (!root || root->reply_count <= 0 || root->last_reply_at || requestedReplyCount_ == root->reply_count)
+        return;
+    if (!MLOptions::instance()->value<bool>(SHOW_LAST_REPLY_TIME, false)) return;
+    requestedReplyCount_ = root->reply_count;
+    QTimer::singleShot(150, this, [this, count = requestedReplyCount_] {
+        if (requestedReplyCount_ != count) return;
+        if (retired_ || !_account || !backend || !channel || chip->visibleRegion().isEmpty()
+            || !MLOptions::instance()->value<bool>(SHOW_LAST_REPLY_TIME, false)) {
+            requestedReplyCount_ = 0;
+            return;
+        }
+        auto* starter = channel->postIdToPost.value(rootId);
+        if (!starter || starter->last_reply_at || starter->reply_count <= 0) return;
+        const auto* entry = _account->following().findEntry(channel->id, rootId);
+        _account->posts().ensureLastReplyTime(*channel, rootId,
+            entry && !entry->synthetic ? entry->lastReplyAt : 0);
+    });
+}
+
+void ThreadSummaryWidget::refreshReplyTime()
+{
+    if (replyTimer) replyTimer->stop();
+    if (retired_) return;
+    const auto* root = channel ? channel->postIdToPost.value(rootId) : nullptr;
+    const auto* options = MLOptions::instance();
+    const bool enabled = options->value<bool>(SHOW_LAST_REPLY_TIME, false);
+    if (!enabled || !root || root->last_reply_at) requestedReplyCount_ = 0;
+    else if (chip->isVisible()) requestMissingReplyTime();
+    if (!root || root->reply_count <= 0 || !root->last_reply_at || !enabled) {
+        if (!replyTime || replyTime->isHidden()) return;
+        replyTime->hide();
+    } else {
+        if (!replyTime) {
+            replyTime = new QLabel(chip);
+            replyTime->setObjectName(QStringLiteral("threadLastReplyTime"));
+            replyTime->setAttribute(Qt::WA_TransparentForMouseEvents);
+            replyTime->setContentsMargins(4, 0, 0, 0);
+            replyTime->setFont(chipCount->font());
+            replyTime->setPalette(chipCount->palette());
+            chipLayout->addWidget(replyTime, 0, Qt::AlignVCenter);
+        }
+        const auto timestamp = static_cast<qint64>(root->last_reply_at);
+        const auto locale = QLocale::system();
+        if (options->value<bool>(THREAD_RELATIVE_TIMESTAMPS, THREAD_RELATIVE_TIMESTAMPS_DEFAULT)) {
+            const auto now = QDateTime::currentMSecsSinceEpoch();
+            replyTime->setText(PostTimestampPresentation::threadRelativeTime(timestamp, now, locale));
+            if (!replyTimer) {
+                replyTimer = new QTimer(this);
+                replyTimer->setSingleShot(true);
+                connect(replyTimer, &QTimer::timeout, this, &ThreadSummaryWidget::refreshReplyTime);
+            }
+            if (chip->isVisible())
+                replyTimer->start(PostTimestampPresentation::threadRefreshIntervalMs(timestamp, now));
+        } else {
+            replyTime->setText(PostTimestampPresentation::absoluteTime(timestamp, locale));
+        }
+        replyTime->show();
+    }
     chip->adjustSize();
     updateGeometry();
 }
@@ -192,6 +318,7 @@ void ThreadSummaryWidget::applyPresentationFont()
     const int boxExtent = ReactionChipStyle::iconBoxExtent(font());
     chipIcon->setFixedSize(boxExtent, boxExtent);
     chipCount->setFont(ReactionChipStyle::countFont(font()));
+    if (replyTime) replyTime->setFont(chipCount->font());
     chipCount->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     ReactionChipStyle::updateMetrics(chip, chipLayout, font());
     refreshTheme();
@@ -207,6 +334,7 @@ void ThreadSummaryWidget::refreshTheme()
 
     const QPalette currentPalette = qApp ? qApp->palette() : palette();
     chipCount->setPalette(currentPalette);
+    if (replyTime) replyTime->setPalette(currentPalette);
 
     const QColor iconColor = currentPalette.color(QPalette::WindowText);
     const int extent = ReactionChipStyle::iconExtent(font());
@@ -224,7 +352,7 @@ void ThreadSummaryWidget::rebuildParticipantAvatars()
     while (layout->count() > 0) {
         QLayoutItem* item = layout->takeAt(0);
         QWidget* widget = item ? item->widget() : nullptr;
-        if (widget && widget != chip) {
+        if (widget && widget != chip && widget != followButton) {
             widget->hide();
             widget->setEnabled(false);
             widget->deleteLater();
@@ -293,7 +421,7 @@ void ThreadSummaryWidget::rebuildParticipantAvatars()
         layout->addWidget(avatar, 0, Qt::AlignVCenter);
     }
 
-    layout->insertWidget(replyChipFirst_ ? 0 : layout->count(), chip, 0, Qt::AlignVCenter);
+    positionControls();
 
     if (backend && !missingUserIds.isEmpty()) {
         QPointer<ThreadSummaryWidget> guard(this);

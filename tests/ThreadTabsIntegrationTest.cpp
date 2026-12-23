@@ -60,6 +60,7 @@
 #include "backend/FollowingModel.h"
 #include "backend/ThreadFollowService.h"
 #include "application/ThreadFollowModel.h"
+#include "ui/ThemeIconWidgets.h"
 #include "backend/ConversationsManager.h"
 #include "channel-tree/SidebarUnreadPreview.h"
 #include "backend/PostRepository.h"
@@ -238,6 +239,7 @@ public:
     bool failUnreadThreadSnapshot = false;
     bool emptyThreadSnapshot = false;
     int threadMembershipStatus = 404;
+    int membershipRequests = 0;
     bool rejectFollowMutation = false;
     QList<QByteArray> followMutations;
     bool malformedCategorySnapshot = false;
@@ -379,6 +381,7 @@ public:
                         }
                     } else if (threadSnapshotFixture
                                && url.path() == "/api/v4/users/user/teams/team/threads/" + rootId(101)) {
+                        ++membershipRequests;
                         if (threadMembershipStatus == 404)
                             status = "404 Not Found";
                         else if (threadMembershipStatus == 500)
@@ -2780,6 +2783,145 @@ private slots:
         QCOMPARE(server.cleanupLookups.size(), 4);
     }
 
+    void summaryMissingReplyTime_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("resident");
+        QTest::newRow("personal") << QString("D") << QStringLiteral("user__user") << false;
+        QTest::newRow("direct") << QString("D") << QStringLiteral("peer__user") << false;
+        QTest::newRow("resident") << QString("D") << QStringLiteral("peer__user") << true;
+        QTest::newRow("public") << QString("O") << QStringLiteral("channel-a") << false;
+        QTest::newRow("private") << QString("P") << QStringLiteral("channel-b") << false;
+        QTest::newRow("group") << QString("G") << QStringLiteral("group-a") << false;
+        QTest::newRow("public-resident") << QString("O") << QStringLiteral("channel-c") << true;
+    }
+
+    void summaryMissingReplyTime()
+    {
+        QFETCH(QString, type);
+        QFETCH(QString, name);
+        QFETCH(bool, resident);
+        Server server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("direct-summary"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        auto& storage = backend.getStorage();
+        QVERIFY(AccountTestSession::seedLoginUser(backend, {{"id", "user"}, {"username", "user-a"}}));
+        QVERIFY(storage.addUser({{"id", "peer"}, {"username", "user-b"}}));
+        BackendChannel* channel = nullptr;
+        QJsonObject json{{"id", "channel"}, {"type", type}, {"name", name}};
+        if (type == "D") channel = storage.addDirectChannel(json);
+        else if (type == "G") channel = storage.addGroupChannel(json);
+        else {
+            auto* team = storage.addTeam({{"id", "team"}, {"name", "team"}});
+            QVERIFY(team);
+            json.insert("team_id", "team");
+            channel = storage.addTeamChannel(*team, json);
+        }
+        QVERIFY(channel);
+        auto body = post(101);
+        if (type == "P") body.insert("last_reply_at", 0);
+        else body.remove("last_reply_at");
+        auto* root = channel->addPost(body);
+        QVERIFY(root);
+        if (resident) {
+            for (int i = 1; i <= 3; ++i) {
+                const auto reply = post(101, i);
+                channel->mergePostContext({replyId(101, i)}, {{replyId(101, i), reply}});
+            }
+        }
+        auto* options = MLOptions::instance();
+        const bool oldTime = options->value<bool>(SHOW_LAST_REPLY_TIME, false);
+        const bool oldFormat = options->value<bool>(THREAD_RELATIVE_TIMESTAMPS, true);
+        const auto restore = qScopeGuard([&] {
+            options->setValue(SHOW_LAST_REPLY_TIME, oldTime);
+            options->setValue(THREAD_RELATIVE_TIMESTAMPS, oldFormat);
+        });
+        options->setValue(SHOW_LAST_REPLY_TIME, false);
+        options->setValue(THREAD_RELATIVE_TIMESTAMPS, false);
+        ChatArea area(&fixture.account, *channel, {}, false);
+        PostWidget widget(fixture.account, *root, nullptr, &area);
+        widget.resize(480, 240);
+        widget.show();
+        QTest::qWait(200);
+        QVERIFY(server.threadLookups.isEmpty());
+        options->setValue(SHOW_LAST_REPLY_TIME, true);
+        const auto expected = post(101, 3).value("create_at").toVariant().toULongLong();
+        QTRY_COMPARE(root->last_reply_at, expected);
+        auto* label = widget.findChild<QLabel*>("threadLastReplyTime");
+        QVERIFY(label && label->isVisible());
+        QCOMPARE(label->text(), PostTimestampPresentation::absoluteTime(expected));
+        QCOMPARE(server.returnedReplies, resident ? 0 : 1);
+        QCOMPARE(server.threadLookups.size(), resident ? 0 : 1);
+        QCOMPARE(channel->postIdToPost.size(), resident ? 4 : 1);
+        channel->mergePostContext({rootId(101)}, {{rootId(101), body}});
+        QCOMPARE(root->last_reply_at, expected);
+
+        if (type == "O" && !resident) {
+            // No usable tail. Repaints alone must not cause a retry loop.
+            server.replyCount = 0;
+            root->last_reply_at = 0;
+            emit channel->onThreadSummaryChanged(*root);
+            QTRY_COMPARE(server.threadLookups.size(), 2);
+            widget.update();
+            QTest::qWait(250);
+            QCOMPARE(server.threadLookups.size(), 2);
+            QCOMPARE(root->last_reply_at, uint64_t(0));
+
+            // A newer live reply wins over the delayed recovery response.
+            server.replyCount = 3;
+            server.delayMs = 200;
+            emit backend.onRealtimeRecovered();
+            QTRY_COMPARE(server.threadLookups.size(), 3);
+            QVERIFY(channel->addPost(post(101, 4)));
+            QTest::qWait(300);
+            QCOMPARE(root->last_reply_at, expected + 1);
+            QVERIFY(label->isVisible());
+        }
+    }
+
+    void summaryBellResolvesAndTogglesWithoutMenu()
+    {
+        Server server;
+        server.threadSnapshotFixture = true;
+        server.emptyThreadSnapshot = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("summary-bell"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        auto& storage = backend.getStorage();
+        QVERIFY(AccountTestSession::seedLoginUser(backend, {{"id", "user"}, {"username", "user-a"}}));
+        QVERIFY(storage.addTeam({{"id", "team"}, {"name", "team"}}));
+        auto* channel = storage.addGroupChannel({{"id", "channel"}, {"type", "G"}});
+        QVERIFY(channel);
+        auto* root = channel->addPost(post(101));
+        QVERIFY(root);
+        ChatArea area(&fixture.account, *channel, QStringLiteral("team"), false);
+        PostWidget widget(fixture.account, *root, nullptr, &area);
+        auto* bell = widget.findChild<QPushButton*>("threadSummaryFollowButton");
+        QVERIFY(bell);
+        QVERIFY(!bell->isEnabled());
+        widget.resize(480, 240);
+        widget.show();
+        QTRY_VERIFY(bell->isEnabled());
+        QCOMPARE(server.membershipRequests, 1);
+        QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
+        QVERIFY(bell->property(ThemeIconSubtextProperty).toBool());
+        QTest::mouseClick(bell, Qt::LeftButton);
+        QVERIFY(!bell->isEnabled());
+        QTRY_VERIFY(bell->isEnabled());
+        QCOMPARE(server.followMutations, QList<QByteArray>{"PUT"});
+        QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell-filled"));
+        QVERIFY(!bell->property(ThemeIconSubtextProperty).toBool());
+        QTest::mouseClick(bell, Qt::LeftButton);
+        QTRY_VERIFY(bell->isEnabled());
+        QCOMPARE(server.followMutations, (QList<QByteArray>{"PUT", "DELETE"}));
+        QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
+        QCOMPARE(server.membershipRequests, 1);
+    }
+
     void failedThreadSnapshotDoesNotDiscardUnreadState()
     {
         Server server;
@@ -2835,6 +2977,7 @@ private slots:
         postMenu.bind(session.get(), "team", rootId(101));
         QTRY_VERIFY(header.canToggle() && postMenu.canToggle());
         QVERIFY(!header.following() && !postMenu.following());
+        QCOMPARE(server.membershipRequests, 2); // Failed lookup, then one shared retry.
 
         postMenu.toggle();
         QVERIFY(!header.canToggle() && !postMenu.canToggle());
@@ -4408,7 +4551,7 @@ private slots:
         reply.insert("root_id", id);
         auto* cachedReply = channel->addPost(reply);
         QVERIFY(cachedReply && cachedReply->root_id == id);
-        account.setInlineThreads(channel->id, true);
+        account.setThreadMode(channel->id, ThreadDisplayMode::Inline);
         navigation.openPost(channelPostId(13));
         QTRY_COMPARE(requests.size(), 1);
         QCOMPARE(requests.first().at(1).toString(), channelPostId(13));
@@ -4416,7 +4559,7 @@ private slots:
         navigation.openThread(channel->id, id);
         QTRY_COMPARE(requests.size(), 1);
         QCOMPARE(requests.takeFirst().at(2).toString(), id);
-        account.setInlineThreads(channel->id, false);
+        account.setThreadMode(channel->id, ThreadDisplayMode::Classic);
     }
 
     void unreadBoundaryResetsWhenThreadIsReentered()

@@ -191,7 +191,7 @@ public:
      * logical index and geometry change. If filtering changes cardinality during
      * a genuine remap, pass the new count to commit it in the same transaction.
      */
-    void reconcileItemLayout(int first, int last, int count = -1);
+    void reconcileItemLayout(int first, int last, int count = -1, bool preferStableNeighbor = false);
 
     QWidget* itemWidget(int index) const;
     QVector<int> materializedIndices() const;

@@ -73,6 +73,7 @@ ChannelPostSource::ChannelPostSource(PostRepository& repository,
     , hasRootCountEstimate(historyMode == ChannelHistoryMode::Inline || channelInstance.has_total_msg_count_root)
 {
     bindTypingContext({});
+    trackCachedTail(repository_, {}, historyMode);
     if (hasRootCountEstimate) {
         // A zero message counter is still only an estimate: a channel may
         // contain count-excluded system roots. Keep one unavailable bootstrap
@@ -1917,7 +1918,7 @@ void ChannelPostSource::hydrateCachedTail()
     if (startupTailHandled) return;
     QPointer<ChannelPostSource> guard(this);
     repository.loadCachedChannelTail(
-        channel, ServerPageSize,
+        channel, historyMode == ChannelHistoryMode::Inline ? InlineCacheWindowSize : ClassicCacheWindowSize,
         [guard](const PostRepository::Page& result) {
             if (!guard || guard->startupTailHandled) {
                 return;
@@ -2253,13 +2254,14 @@ void ChannelPostSource::placePage(int page, int countAtRequest, const QStringLis
         }
     }
 
-    for (const QString& id : pageIds) {
-        provisionalPostIds.remove(id);
-    }
+    bool confirmed = false;
+    for (const QString& id : pageIds)
+        confirmed |= provisionalPostIds.remove(id);
 
-    // Re-fetching an already known page is deliberately a no-op. The shared
-    // publisher emits nothing unless the identity mapping actually changed.
-    publishExactWindow(assignExactWindow(first, pageIds));
+    const auto mutation = assignExactWindow(first, pageIds);
+    publishExactWindow(mutation);
+    if (confirmed && !mutation.mappingChanged)
+        emit windowConfirmed(first, first + pageIds.size() - 1);
 }
 
 void ChannelPostSource::prependDiscovered(const QStringList& chronologicalIds)

@@ -277,6 +277,14 @@ Thread follow membership is server-owned. MatterLeast must not assume that posti
 a reply always enables following because the server can disable
 `ThreadAutoFollow`.
 
+Desktop thread summaries show a filled bell for following and a secondary-text outline for
+unfollowed threads. A click toggles the subscription directly. Unknown and pending states
+disable the action. The bell resolves membership after 120 ms of viewport exposure.
+A confirmed Following snapshot establishes positive membership only, because the normal list
+is paginated. Other roots share in-flight lookups in the session's ThreadFollowService and
+reuse up to 512 direct results for one minute. Realtime recovery clears these cached results.
+A failed lookup supplies no membership decision.
+
 After a confirmed websocket `posted` event for the logged-in user's thread
 reply, `ThreadFollowService` re-queries the thread membership and publishes the
 authoritative result through `followingChanged`. This point is intentionally

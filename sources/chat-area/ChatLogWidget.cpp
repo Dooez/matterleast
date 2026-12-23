@@ -119,7 +119,10 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
         if (!postSource || first < 0 || first > lead || !postSource->canRequestBeforeFirst()) {
             return;
         }
-        postSource->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
+        if (chatArea && chatArea->latestResponse())
+            postSource->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 0);
+        else
+            postSource->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
     });
 
     connect(this, &LongListWidget::materializedRangeChanged, this,
@@ -713,6 +716,15 @@ uint64_t ChatLogWidget::unreadEdgeCount(bool span) const
         : conversations_->channelUnreadSpan(
               chatArea->getChannel(), true);
 
+    if (chatArea->latestResponse()) {
+        if (observedReadAt_ && observedReadAt_ == chatArea->getChannel().last_root_post_at) return 0;
+        if (!span) {
+            const auto roots = conversations_->readRoots(channelId);
+            for (auto it = roots.cbegin(); it != roots.cend() && count; ++it)
+                if (it.value() > observedReadAt_) --count;
+        }
+        return count;
+    }
     if (!span && !chatArea->isThread)
         return postSource->unreadCountAfter(count, observedReadPostId_, conversations_->readRoots(channelId));
     return postSource->unreadCountAfter(count, observedReadPostId_);
@@ -741,6 +753,24 @@ int ChatLogWidget::firstUnreadEdgeIndex() const
     }
     const auto roots = chatArea && !chatArea->isThread && conversations_
         ? conversations_->readRoots(chatArea->getChannel().id) : QHash<QString, quint64>{};
+    if (chatArea && chatArea->latestResponse()) {
+        const auto count = unreadEdgeCount(true);
+        if (!count) return -1;
+        const int explicitRow = postSource->indexOfPost(firstUnreadPostId);
+        if (explicitRow >= 0 && !roots.contains(firstUnreadPostId)) return explicitRow;
+        QVector<int> candidates;
+        for (int i : postSource->availableIndices()) {
+            auto* post = postSource->postAt(i);
+            if (post && postSource->isAuthoritativeRow(i) && postSource->isPostPositionAuthoritative(post->id)
+                && post->create_at > observedReadAt_) candidates.append(i);
+        }
+        std::sort(candidates.begin(), candidates.end(), [this](int a, int b) {
+            return AbstractPostSource::isPostChronologicallyAfter(*postSource->postAt(a), *postSource->postAt(b));
+        });
+        for (int i = int(std::min<quint64>(count, candidates.size())) - 1; i >= 0; --i)
+            if (!roots.contains(postSource->postIdAt(candidates.at(i)))) return candidates.at(i);
+        return -1;
+    }
     return postSource->firstUnreadIndex(unreadEdgeCount(true), observedReadPostId_, firstUnreadPostId, roots);
 }
 
@@ -953,12 +983,13 @@ void ChatLogWidget::captureUnreadEntryBoundary()
             || readThrough.isEmpty())) {
         readThrough = entry->readThroughPostId;
     }
-    const auto count = postSource->unreadCountAfter(unreadEdgeCount(true), readThrough);
+    const auto count = chatArea->latestResponse() ? unreadEdgeCount(true)
+        : postSource->unreadCountAfter(unreadEdgeCount(true), readThrough);
     if (!count) {
         unreadBoundaryEntryPending_ = false;
         return;
     }
-    const int index = postSource->firstUnreadIndex(
+    const int index = chatArea->latestResponse() ? firstUnreadEdgeIndex() : postSource->firstUnreadIndex(
         count, readThrough, entry ? entry->firstUnreadPostId : QString(),
         chatArea->isThread ? QHash<QString, quint64>{} : conversations_->readRoots(chatArea->getChannel().id));
     if (index < 0 || !postSource->isAuthoritativeRow(index))
@@ -1062,6 +1093,8 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     int readIndex = -1;
     BackendPost* readPost = postSource->newestAuthoritativePost(
         materializedIndices(), [this](int index) {
+            if (chatArea->latestResponse()
+                && !postSource->isPostPositionAuthoritative(postSource->postIdAt(index))) return false;
             if (chatArea->inlineThreads()) {
                 const auto* post = postSource->postAt(index);
                 if (!post || !post->root_id.isEmpty()) return false;
@@ -1156,7 +1189,9 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     auto& followingModel = (*following_);
     auto& sidebar = (*conversations_);
     const int authoritativeCount = postSource->authoritativeItemCount();
-    const bool sourceTailRead = readIndex == authoritativeCount - 1;
+    const bool sourceTailRead = chatArea->latestResponse()
+        ? readPost->create_at == channel.last_root_post_at
+        : readIndex == authoritativeCount - 1;
     qCDebug(lcTimelineTrace).nospace()
         << "READ_CURSOR list=" << static_cast<const void*>(this)
         << " source=" << sourceName(postSource)
@@ -1186,7 +1221,8 @@ void ChatLogWidget::queueReadProgress(const BackendPost& post, int index)
 {
     if (!following_ || !conversations_ || !chatArea || !postSource)
         return;
-    if (index >= postSource->authoritativeItemCount() - 1) {
+    if (chatArea->latestResponse() ? post.create_at == chatArea->getChannel().last_root_post_at
+                                   : index >= postSource->authoritativeItemCount() - 1) {
         readProgressTimer_->stop(); // Full read owns the authoritative tail.
         return;
     }
@@ -1203,7 +1239,8 @@ void ChatLogWidget::flushReadProgress()
         return;
     const int index = postSource->indexOfPost(observedReadPostId_);
     if (index < 0 || !postSource->isAuthoritativeRow(index)
-        || index >= postSource->authoritativeItemCount() - 1)
+        || (chatArea->latestResponse() ? observedReadAt_ == chatArea->getChannel().last_root_post_at
+                                       : index >= postSource->authoritativeItemCount() - 1))
         return;
 
     const QString channelId = chatArea->getChannel().id;
@@ -1223,7 +1260,10 @@ void ChatLogWidget::flushReadProgress()
                 const auto* source = guard->postSource.data();
                 const int tail = source->authoritativeItemCount() - 1;
                 const auto& id = guard->observedReadPostId_;
-                const bool repairTail = tail >= 0 && !id.isEmpty()
+                const bool repairTail = guard->chatArea->latestResponse()
+                    ? guard->observedReadAt_ == guard->chatArea->getChannel().last_root_post_at
+                        && source->isPostPositionAuthoritative(id)
+                    : tail >= 0 && !id.isEmpty()
                     && source->isAuthoritativeRow(tail) && source->postIdAt(tail) == id
                     && source->isPostPositionAuthoritative(id);
                 guard->following_->reconcileReadCheckpoint(*guard->conversations_,
@@ -1741,7 +1781,7 @@ void ChatLogWidget::reconnectSource()
             << "SOURCE_LAYOUT_CHANGED list=" << static_cast<const void*>(this)
             << " source=" << sourceName(postSource)
             << " range=[" << first << ',' << last << ']';
-        reconcileItemLayout(first, last, postSource->itemCount());
+        reconcileItemLayout(first, last, postSource->itemCount(), chatArea && chatArea->latestResponse());
         reconcileUnreadTarget(true);
         restoreNavigationTarget();
         scheduleAuthorRunRefresh();

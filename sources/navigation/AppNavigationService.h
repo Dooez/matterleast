@@ -28,6 +28,7 @@ public:
     AppNavigationService(Storage& storage, PostRepository& repository, QObject* parent = nullptr);
     void setBackend(Backend* session);
     std::function<bool(const QString&)> inlineThreadsEnabled;
+    std::function<bool(const QString&)> latestResponseEnabled;
     void detachBackend(Backend& session);
     using ExistingDestinationActivator =
         std::function<bool(const QString&, const QString&, bool)>;

@@ -88,11 +88,23 @@ not mapped as the current suffix. `last_post_at` is not sufficient because a thr
 general channel activity without changing the root-post timeline. Older server payloads that omit
 `last_root_post_at` use the existing compatibility fallback in `BackendChannel`.
 
-Inline history uses the same provisional startup path with a separate ordered window of up to ten
-roots and replies from page zero. Its freshness check uses `last_post_at` because a reply can be
+Classic, Inline and thread reply windows have independent limits of 50 identities each.
+Network page sizes remain independent. A confirmed contiguous suffix can grow as cursor pages
+arrive. Short refreshes preserve older membership only at a known overlap. Opening a conversation
+does not fetch additional pages to fill these windows.
+
+Inline history uses the same provisional startup path with a separate ordered window of
+roots and replies. Its freshness check uses `last_post_at` because a reply can be
 the newest row. A starter outside that window is unnecessary for placement. Both modes share cached
 bodies and eviction policy. A missing or stale window leaves placement to server paging. Fallback
 polling includes replies while an inline view watches the channel.
+
+Latest response also keeps up to 20 distinct starter IDs and activity timestamps in the
+account-scoped tail table. Discriminator 2 identifies projection metadata and never participates
+in chronological cursor selection. The activity edge must match the channel's last_post_at.
+A partial snapshot is useful even if every recent reply belongs to one thread. Bodies share the
+ordinary post cache. The snapshot alone cannot authorize read receipts. Normal mixed page-zero
+validation still runs and supplies the fallback when projection metadata is unavailable.
 
 An HTTP fallback poll without a resident root cursor also reads page zero. When the channel
 has a known newest root timestamp at dispatch, roots at or before that timestamp are history.

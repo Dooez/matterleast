@@ -9,7 +9,9 @@ namespace Mattermost {
 
 void AbstractPostSource::setRecoveryDemand(bool requested)
 {
+    const bool changed = recoveryDemand_ != requested;
     recoveryDemand_ = requested;
+    if (changed) emit recoveryDemandChanged(requested);
     scheduleRecovery();
 }
 

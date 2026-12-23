@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -17,6 +18,7 @@
 #include "backend/types/BackendLoginData.h"
 #include "backend/types/BackendPost.h"
 #include "chat-area/ChannelPostSource.h"
+#include "chat-area/LatestResponsePostSource_p.h"
 #include "chat-area/FilteredPostSource.h"
 
 using namespace Mattermost;
@@ -466,6 +468,71 @@ private slots:
         QVERIFY(remapped.isEmpty());
         channel.deletePost(postId(7));
         QCOMPARE(removed.size(), 3);
+    }
+
+    void latestResponseDiscoversOldStarterFromMixedTail()
+    {
+        ChannelServer server;
+        server.latest = server.replyIndex = 15;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("activity-tail"));
+        fixture.backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(15, timestamp(15)));
+        ChannelPostSource mixed(fixture.account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
+        LatestResponsePostSource source(mixed, fixture.account.posts(), channel);
+        QTRY_COMPARE(source.itemCount(), 10);
+        QCOMPARE(source.postIdAt(9), postId(1));
+        QCOMPARE(source.postAt(9), channel.postIdToPost.value(postId(1)));
+        QCOMPARE(server.requests.size(), 1);
+        QVERIFY(source.canRequestBeforeFirst());
+        source.requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 1);
+        QTRY_COMPARE(source.itemCount(), 14);
+        QCOMPARE(source.postIdAt(13), postId(1));
+        QCOMPARE(source.postIdAt(0), postId(2));
+        QCOMPARE(server.requests.size(), 2);
+    }
+
+    void latestResponseCoalescesReplies()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("activity-order"));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(0, 0));
+        ChannelPostSource mixed(fixture.account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
+        LatestResponsePostSource source(mixed, fixture.account.posts(), channel);
+        auto* options = MLOptions::instance();
+        const auto previous = options->value<int>(ReorderKey, 1000);
+        const auto restore = qScopeGuard([&] { options->setValue(ReorderKey, previous); });
+        options->setValue(ReorderKey, 100);
+        const auto send = [&](int n, int starter) {
+            auto post = rootPost(n);
+            if (starter) post.insert("root_id", postId(starter));
+            auto* body = channel.addPost(post);
+            emit channel.onNewPost(*body);
+        };
+        send(1, 0);
+        send(2, 0);
+        QSignalSpy moved(&source, &AbstractPostSource::layoutChanged);
+        send(3, 1);
+        QCOMPARE(source.postIdAt(1), postId(1));
+        QCOMPARE(moved.size(), 1);
+        send(4, 2);
+        send(5, 2);
+        QCOMPARE(source.itemCount(), 2);
+        QCOMPARE(source.postIdAt(1), postId(1));
+        QCOMPARE(moved.size(), 1);
+        QTRY_COMPARE(source.postIdAt(1), postId(2));
+        QCOMPARE(moved.size(), 2);
+        send(6, 1);
+        QCOMPARE(moved.size(), 2);
+        QTRY_COMPARE(source.indexOfPost(postId(2)), 0);
+        QCOMPARE(moved.size(), 3);
+        QCOMPARE(source.indexOfPost(postId(3)), -1);
+        auto* starter = channel.postIdToPost.value(postId(2));
+        starter->last_reply_at = 0;
+        fixture.account.posts().ensureLastReplyTime(channel, starter->id, timestamp(7));
+        QCOMPARE(moved.size(), 3);
+        QTRY_COMPARE(source.postIdAt(1), postId(2));
+        QCOMPARE(moved.size(), 4);
     }
 
     void inlineReplyIsVisibleOnlyInMixedSource()

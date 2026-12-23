@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "navigation/ThreadNavigationOptions.h"
+#include "backend/ChannelHistoryMode.h"
 #include "ApplicationSettings.h"
 #include "MLOptions.h"
 #include "Settings.h"
@@ -84,10 +85,23 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
              QVariantMap{{"title", QCoreApplication::translate("ApplicationSettings", "System language")}, {"value", QStringLiteral("system")}},
              QVariantMap{{"title", QStringLiteral("English")}, {"value", QStringLiteral("en")}},
              QVariantMap{{"title", QStringLiteral("Русский")}, {"value", QStringLiteral("ru")}}}}});
+    if (features.desktop) {
+        const QVariantList modes{
+            QVariantMap{{"title", tr(QT_TRANSLATE_NOOP("ApplicationSettings", "Classic"))}, {"value", 0}},
+            QVariantMap{{"title", tr(QT_TRANSLATE_NOOP("ApplicationSettings", "Inline threads"))}, {"value", 1}},
+            QVariantMap{{"title", tr(QT_TRANSLATE_NOOP("ApplicationSettings", "Latest response"))}, {"value", 2}}};
+        add(ChannelModeKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Default thread mode for channels"), "choice", 0, {{"choices", modes}});
+        add(DirectModeKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Default thread mode for direct messages"), "choice", 0, {{"choices", modes}});
+        add(GroupModeKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Default thread mode for group messages"), "choice", 0, {{"choices", modes}});
+        integer(ReorderKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Thread reorder interval (0 to disable throttling)"), 1000, 0, 60000, " ms");
+    }
     add(THREAD_RELATIVE_TIMESTAMPS, QT_TRANSLATE_NOOP("ApplicationSettings", "Time in threads"), "choice", THREAD_RELATIVE_TIMESTAMPS_DEFAULT,
         {{"objectName", "threadTimestampFormat"}, {"choices", QVariantList{
             QVariantMap{{"title", QCoreApplication::translate("ApplicationSettings", "Relative (e.g. 5 minutes ago)")}, {"value", true}},
             QVariantMap{{"title", QCoreApplication::translate("ApplicationSettings", "Clock time (same as channels)")}, {"value", false}}}}});
+    if (features.desktop)
+        add(SHOW_LAST_REPLY_TIME, QT_TRANSLATE_NOOP("ApplicationSettings", "Show last reply time next to reply count"),
+            "boolean", false, {{"objectName", "showLastReplyTime"}});
     section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"), QT_TRANSLATE_NOOP("ApplicationSettings", "Emoji"),
         "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));
     add(EMOJI_ANIMATION_MODE, QT_TRANSLATE_NOOP("ApplicationSettings", "Animate emoji"), "choice",

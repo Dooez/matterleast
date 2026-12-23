@@ -2102,12 +2102,8 @@ QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
     return button;
 }
 
-void PostWidget::addThreadFollowAction(QMenu& menu)
+ThreadFollowModel* PostWidget::threadFollowModel()
 {
-    const auto team = postThreadFollowTeam();
-    if (team.isEmpty())
-        return;
-    const auto root = post.root_id.isEmpty() ? post.id : post.root_id;
     if (!postThreadFollow_) {
         postThreadFollow_ = new ThreadFollowModel;
         postThreadFollow_->setParent(this);
@@ -2118,7 +2114,16 @@ void PostWidget::addThreadFollowAction(QMenu& menu)
             warning->open();
         });
     }
-    auto* model = postThreadFollow_;
+    return postThreadFollow_;
+}
+
+void PostWidget::addThreadFollowAction(QMenu& menu)
+{
+    const auto team = postThreadFollowTeam();
+    if (team.isEmpty())
+        return;
+    const auto root = post.root_id.isEmpty() ? post.id : post.root_id;
+    auto* model = threadFollowModel();
     QAction* action = menu.addAction(QString());
     action->setObjectName(QStringLiteral("postThreadFollowAction"));
     const auto refresh = [action, model] {
@@ -3324,8 +3329,37 @@ void PostWidget::addThreadButton()
     }
 
     if (!threadSummary) {
+        auto* bell = createThreadFollowButton(this);
+        bell->setObjectName(QStringLiteral("threadSummaryFollowButton"));
         threadSummary = new ThreadSummaryWidget(
-            session(), parentChatArea->getChannel(), post, this, _account.data());
+            session(), parentChatArea->getChannel(), post, bell, this, _account.data());
+        auto* model = threadFollowModel();
+        const auto updateBell = [this, bell, model] {
+            const bool available = !postThreadFollowTeam().isEmpty();
+            const auto label = model->loading() ? tr("Checking thread subscription…")
+                : !available || !model->known() ? tr("Thread subscription unavailable")
+                : model->following() ? tr("Unfollow thread") : tr("Follow thread");
+            bell->setProperty(ThemeIconResourceProperty, model->following()
+                ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
+            bell->setProperty(ThemeIconSubtextProperty, !model->following());
+            bell->setProperty(ThemeIconBusyProperty, model->loading());
+            bell->setToolTip(label);
+            bell->setAccessibleName(label);
+            bell->setEnabled(available && model->canToggle());
+            bell->update();
+        };
+        connect(model, &ThreadFollowModel::changed, bell, updateBell);
+        connect(this, &PostWidget::networkActionsChanged, bell, updateBell);
+        updateBell();
+        connect(threadSummary, &ThreadSummaryWidget::subscriptionVisible, this, [this, model] {
+            model->bind(session(), postThreadFollowTeam(), post.id);
+        });
+        connect(bell, &QPushButton::clicked, this, [this, model] {
+            const auto team = postThreadFollowTeam();
+            if (team.isEmpty()) return;
+            model->bind(session(), team, post.id);
+            model->toggle();
+        });
         if (!chatFont_.family().isEmpty()) {
             threadSummary->setFont(chatFont_);
         }

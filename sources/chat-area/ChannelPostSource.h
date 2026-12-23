@@ -57,6 +57,9 @@ public:
     /** Reconcile the server tail without resetting the current viewport. */
     void resyncAfterReconnect() override;
 
+signals:
+    void windowConfirmed(int first, int last);
+
 private:
     // Absolute page fallback and boundary discovery use ten-post units. Normal
     // sequential scrolling is cursor-based and newest-edge bootstrap is sized

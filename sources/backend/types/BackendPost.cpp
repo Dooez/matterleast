@@ -239,7 +239,13 @@ bool BackendPost::refreshFromJson (const QJsonObject& jsonObject, const Storage&
 		normalized.insert(QStringLiteral("_mmqt_current_user_mentioned"), currentUserMentioned);
 	}
 
+	// A count-only refresh must not erase the known reply time. Keep the
+	// server deduplication watermark tied to the fields actually supplied.
 	BackendPost refreshed(normalized, storage);
+	if (root_id.isEmpty() && refreshed.reply_count > 0 && refreshed.reply_count == reply_count
+		&& !refreshed.last_reply_at) {
+		refreshed.last_reply_at = last_reply_at;
+	}
 	if (!refreshed.root_id.isEmpty()) {
 		refreshed.hidden = true;
 	}
