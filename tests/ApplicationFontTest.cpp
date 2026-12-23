@@ -189,9 +189,16 @@ private slots:
             QCOMPARE(tabs->tabText(0), QStringLiteral("General"));
             QCOMPARE(tabs->tabText(1), QStringLiteral("Fonts"));
             QCOMPARE(tabs->tabText(2), QStringLiteral("Themes"));
-            auto* emoji = tabs->widget(0)->findChild<QGroupBox*>();
+            QGroupBox* emoji = nullptr;
+            QGroupBox* threads = nullptr;
+            for (auto* group : tabs->widget(0)->findChildren<QGroupBox*>()) {
+                if (group->title() == QStringLiteral("Emoji")) emoji = group;
+                if (group->title() == QStringLiteral("Thread display")) threads = group;
+            }
+            QVERIFY(threads);
+            QVERIFY(threads->findChild<QComboBox*>(QStringLiteral("threadTimestampFormat")));
+            QVERIFY(threads->findChild<QCheckBox*>(QStringLiteral("showLastReplyTime")));
             QVERIFY(emoji);
-            QCOMPARE(emoji->title(), QStringLiteral("Emoji"));
             QVERIFY(emoji->findChild<QCheckBox*>(QStringLiteral("renderClassicSmileys")));
             QVERIFY(emoji->findChild<QComboBox*>(QString::fromLatin1(EMOJI_ANIMATION_MODE)));
             QVERIFY(tabs->widget(0)->findChild<QComboBox*>(QStringLiteral("interfaceLanguage")));
