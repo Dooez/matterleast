@@ -4716,7 +4716,11 @@
 <context>
     <name>Mattermost::ChatLogWidget</name>
     <message>
-        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2080"/>
+        <source>Loading older messages</source>
+        <translation>Loading older messages</translation>
+    </message>
+    <message>
+        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2052"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>

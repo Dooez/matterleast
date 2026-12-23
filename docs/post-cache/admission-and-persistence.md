@@ -233,6 +233,9 @@ Persistent limits are global across the SQLite file unless stated otherwise:
 - LRU eviction by `last_access` among still-eligible rows;
 - 5% hysteresis after crossing a global limit to avoid one-row eviction churn.
 
+Each write batch checks eligibility once per distinct channel at a shared timestamp.
+The result expires with the batch so later writes observe changes in channel usage.
+
 Row limits are enforced during writes, not only at application shutdown.
 
 SQLite uses:

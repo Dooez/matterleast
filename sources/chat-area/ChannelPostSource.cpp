@@ -250,6 +250,16 @@ void ChannelPostSource::requestRange(int first,
                                      quint64 generation)
 {
     Q_UNUSED(generation)
+    requestRangeImpl(first, last, reason, 0);
+}
+
+void ChannelPostSource::requestBeforeCursor(int anchor, int count, RequestReason reason)
+{
+    requestRangeImpl(std::max(0, anchor - count), anchor - 1, reason, count);
+}
+
+void ChannelPostSource::requestRangeImpl(int first, int last, RequestReason reason, int beforeCount)
+{
     if (!channelGuard || !repository_.online()) {
         emit rangeRequestFinished(first, last);
         return;
@@ -279,7 +289,8 @@ void ChannelPostSource::requestRange(int first,
     // system roots returned by /posts can make it too small. Large top-edge
     // seeks start 3% inside that estimate and repair the oldest boundary in
     // either direction before ordinary page placement resumes.
-    if (requestedFirst == 0 && !oldestBoundaryFastPathTried
+    const bool cursorWalk = beforeCount > 0 && isAuthoritativePost(postIdAt(requestedLast + 1));
+    if (!cursorWalk && requestedFirst == 0 && !oldestBoundaryFastPathTried
         && initialBoundaryProbePages() > 1) {
         oldestBoundaryFastPathTried = true;
         QPointer<ChannelPostSource> guard(this);
@@ -294,9 +305,11 @@ void ChannelPostSource::requestRange(int first,
     // Select one contiguous unavailable run. If random navigation left an
     // authoritative island inside this viewport demand, the next sync will ask
     // for the other side after this physical request completes.
-    int firstMissing = -1;
-    int lastMissing = -1;
-    for (int index = requestedFirst; index <= requestedLast; ++index) {
+    // Cached provisional bodies can be visible without proving adjacency.
+    // An explicit cursor walk confirms them even when every body is resident.
+    int firstMissing = cursorWalk ? requestedFirst : -1;
+    int lastMissing = cursorWalk ? requestedLast : -1;
+    for (int index = requestedFirst; !cursorWalk && index <= requestedLast; ++index) {
         if (isAvailable(index)) {
             if (firstMissing >= 0) {
                 break;
@@ -564,7 +577,7 @@ void ChannelPostSource::requestRange(int first,
     // falls back to approximate absolute pages forever. Walk from any exact
     // resident neighbour; if that cursor response reaches an identity from the
     // provisional island, the overlap itself proves the island's exact mapping.
-    if (firstMissing > 0 && isCursorReadyIndex(firstMissing - 1)) {
+    if (!cursorWalk && firstMissing > 0 && isCursorReadyIndex(firstMissing - 1)) {
         const int anchorIndex = firstMissing - 1;
         const QString anchorId = postIds.at(anchorIndex);
         const int fetchCount = std::max(ServerPageSize, missingCount);
@@ -676,10 +689,10 @@ void ChannelPostSource::requestRange(int first,
     }
 
     if (lastMissing + 1 < static_cast<int>(postIds.size())
-        && isCursorReadyIndex(lastMissing + 1)) {
+        && (cursorWalk || isCursorReadyIndex(lastMissing + 1))) {
         const int anchorIndex = lastMissing + 1;
         const QString anchorId = postIds.at(anchorIndex);
-        const int fetchCount = std::max(ServerPageSize, missingCount);
+        const int fetchCount = cursorWalk ? beforeCount : std::max(ServerPageSize, missingCount);
         const bool gated = exactPagingAllowed && reason != RequestReason::Seek
             && !boundaryRequestGate.isActive();
         if (gated) {
@@ -778,8 +791,10 @@ void ChannelPostSource::requestRange(int first,
                     }
 
                     if (safeToPublish && pageFirst >= 0) {
-                        guard->publishExactWindow(guard->assignExactWindow(
-                            pageFirst, result.postIds));
+                        if (guard->provisionalWindow.isValid())
+                            guard->publishExactWindow(guard->assignExactWindow(pageFirst, result.postIds));
+                        else
+                            guard->publishConfirmedWindow(pageFirst, result.postIds);
                     }
                 }
                 if (gated) {
@@ -2254,6 +2269,11 @@ void ChannelPostSource::placePage(int page, int countAtRequest, const QStringLis
         }
     }
 
+    publishConfirmedWindow(first, pageIds);
+}
+
+void ChannelPostSource::publishConfirmedWindow(int first, const QStringList& pageIds)
+{
     bool confirmed = false;
     for (const QString& id : pageIds)
         confirmed |= provisionalPostIds.remove(id);

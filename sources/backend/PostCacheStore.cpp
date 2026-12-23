@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QLoggingCategory>
@@ -386,6 +387,7 @@ int PostCacheStore::storePosts(const QJsonObject& postsObject)
     }
 
     const qint64 timestamp = nowMs();
+    QHash<QString, bool> channelEligibility;
     QJsonObject eligiblePosts;
     for (auto it = postsObject.constBegin(); it != postsObject.constEnd(); ++it) {
         if (!it->isObject()) {
@@ -394,8 +396,12 @@ int PostCacheStore::storePosts(const QJsonObject& postsObject)
         const QJsonObject post = it->toObject();
         const QString postId = post.value(QStringLiteral("id")).toString(it.key());
         const QString channelId = post.value(QStringLiteral("channel_id")).toString();
-        if (postId.isEmpty() || channelId.isEmpty()
-            || !isChannelEligible(channelId, timestamp)) {
+        if (postId.isEmpty() || channelId.isEmpty()) continue;
+        auto eligible = channelEligibility.find(channelId);
+        if (eligible == channelEligibility.end()) {
+            eligible = channelEligibility.insert(channelId, isChannelEligible(channelId, timestamp));
+        }
+        if (!eligible.value()) {
             continue;
         }
         eligiblePosts.insert(postId, post);

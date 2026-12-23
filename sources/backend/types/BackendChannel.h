@@ -25,6 +25,8 @@
 #pragma once
 
 #include <QVariant>
+#include <unordered_map>
+#include <unordered_set>
 #include "BackendPost.h"
 #include "BackendChannelMember.h"
 #include "BackendChannelProperties.h"
@@ -81,6 +83,9 @@ public:
 	void addMember (const Storage& storage, const QJsonObject& jsonObject);
 
 	BackendPost* addPost (const QJsonObject& postObject);
+
+    /** Keep reply identities across eviction so a replay cannot increment the count twice. */
+    const std::unordered_set<QString>& replyIds(const QString& rootId) const;
 
 	/** A resident body can be evicted only when the channel is its sole owner. */
 	bool canEvictPostBody(const QString& postId) const;
@@ -172,7 +177,8 @@ signals:
 	void onUserAdded (const BackendUser& user);
 	void onUserRemoved (const BackendUser& user);
 private:
-	void addPost (const QJsonObject& postObject, std::list<std::shared_ptr<BackendPost>>::iterator position, ChannelNewPostsChunk& currentChunk, QVector<QPair<QString, QString>>& rootLinks);
+	void addPost (const QJsonObject& postObject, std::list<std::shared_ptr<BackendPost>>::iterator position, ChannelNewPostsChunk& currentChunk);
+    std::unordered_map<QString, std::unordered_set<QString>> replyIdsByRoot_;
 	BackendPost* findPostById (QString postID);
 public:
 	const Storage&					storage;
@@ -211,8 +217,6 @@ public:
     QSet<QString>			missingRootPostIds;
     std::list<std::shared_ptr<BackendPost>>			posts;
     std::list<std::shared_ptr<BackendPost>> pinnedPosts;
-
-    QVector<QPair<QString, QString>> rootIdAndPostList;
 };
 
 } /* namespace Mattermost */

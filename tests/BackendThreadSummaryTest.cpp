@@ -74,7 +74,14 @@ private slots:
         QCOMPARE(root->reply_count, int64_t(3));
         QCOMPARE(root->last_reply_at, uint64_t(replyTime(3)));
 
-        // Idempotent identity admission must not count the same event twice.
+        // Neither live nor historical identities should be counted again after eviction.
+        QVERIFY(channel.evictPostBody(replyId(3)));
+        QVERIFY(channel.addPost(reply(3)));
+        QVERIFY(channel.evictPostBody(replyId(2)));
+        channel.mergePostContext(QJsonArray {replyId(2)}, QJsonObject {{replyId(2), reply(2)}});
+        QVERIFY(channel.evictPostBody(replyId(2)));
+        QVERIFY(channel.addPost(reply(2)));
+        QCOMPARE(int(channel.replyIds(QStringLiteral("root")).size()), 2);
         QVERIFY(channel.addPost(reply(3)));
         QCOMPARE(root->reply_count, int64_t(3));
     }

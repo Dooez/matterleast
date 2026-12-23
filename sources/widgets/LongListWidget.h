@@ -448,6 +448,7 @@ private:
     qreal wheelRemainder = 0;
     QTimer momentumAnimation;
     ScrollMomentum::Time momentumStart = 0;
+    ScrollMomentum::Time lastMomentumFrame = 0;
     ScrollMomentum momentum;
     ScrollMomentum::Time lastPixelTime = 0;
     ScrollMomentum::Time requestStarted = 0;

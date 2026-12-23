@@ -285,6 +285,16 @@ private slots:
         up();
         QCOMPARE(bar->value(), bottom);
         QTRY_COMPARE(bar->value(), bottom - 240);
+
+        // High-rate wheel events must leave animation frames time to run.
+        // Observe movement before stopping the input, not just the final offset.
+        const int beforeBurst = bar->value();
+        QTimer burst;
+        burst.setTimerType(Qt::PreciseTimer);
+        connect(&burst, &QTimer::timeout, &list, up);
+        burst.start(1);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->value() < beforeBurst, 1000);
+        burst.stop();
         up();
         list.scrollToEnd();
         QTest::qWait(250);

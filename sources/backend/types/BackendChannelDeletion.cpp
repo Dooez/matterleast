@@ -47,9 +47,8 @@ void BackendChannel::deletePost(QString postId)
                     // Only a partial starter can have known replies without a count.
                     // Resolve that ambiguity on deletion, never during row painting.
                     rootPost->has_thread = false;
-                    for (auto it = rootIdAndPostList.crbegin(); it != rootIdAndPostList.crend(); ++it) {
-                        if (it->first != rootPost->id) continue;
-                        const auto* reply = postIdToPost.value(it->second);
+                    for (const auto& replyId : replyIds(rootPost->id)) {
+                        const auto* reply = postIdToPost.value(replyId);
                         if (reply && !reply->isDeleted) {
                             rootPost->has_thread = true;
                             break;

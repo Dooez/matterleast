@@ -211,6 +211,20 @@ root timestamp determines whether a visible root reaches the chronological end.
 Each starter appears once. Activity uses the newest known reply or starter creation time, with
 starter creation time and ID breaking ties. The projection requests older mixed pages through
 the wrapped source and never uses displayed starter positions as transport coordinates.
+Upward wheel steps prefetch within two screens (15–100 rows) and can renew demand even
+when the viewport cannot move. Repeated steps share the active walk without queuing a
+second walk. Each demand walks mixed pages of 100 posts
+until 30 distinct new older starters have resident bodies accepted by the main timeline
+filter. Replies to known threads, unresolved placeholders and concurrent live arrivals
+do not count. Stop at the oldest boundary, loss of active demand or lack of cursor
+progress. No fixed page count can guarantee visible results in a reply-heavy channel.
+Use the oldest confirmed mixed identity as the cursor. Cached positions do not establish
+adjacency, and the estimated remaining slot count must not limit the cursor page size.
+Compare cursor identities because short pages and count repairs can change the span.
+Publish a contiguous history prepend as one insertion, independent of the live reorder cooldown.
+The desktop list shows a delayed loading overlay for the whole walk. It is a viewport
+child with no logical index, scroll height or read-tracking effect.
+
 Starter bodies are shared with the channel. A missing body can be looked up in SQLite without
 starting an HTTP request. At most four concurrent starter lookups run per active projection.
 

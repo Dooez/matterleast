@@ -85,8 +85,9 @@ LongListWidget::LongListWidget(QWidget* parent)
     // Apply relative increments so a layout correction during a fling is retained.
     momentumAnimation.setTimerType(Qt::PreciseTimer);
     connect(&momentumAnimation, &QTimer::timeout, this, [this] {
-        const auto elapsed = ScrollMomentum::nowMs() - momentumStart;
-        const int step = momentum.advance(double(elapsed) / ScrollMomentum::DurationMs);
+        lastMomentumFrame = ScrollMomentum::nowMs();
+        const auto elapsed = lastMomentumFrame - momentumStart;
+        const int step = momentum.advance(double(elapsed) / ScrollMomentum::DurationMs, lastMomentumFrame);
         if (elapsed >= ScrollMomentum::DurationMs)
             momentumAnimation.stop();
         if (!step) return;
@@ -1260,11 +1261,16 @@ void LongListWidget::animateScrollStep(int delta)
         const auto next = scrollPlan();
         if (next.screens > 1 && (next.direction != previous.direction || next.screens > previous.screens))
             scheduleSync(RequestReason::Scroll);
-        auto* handle = window()->windowHandle();
-        auto* display = handle ? handle->screen() : nullptr;
-        const qreal hz = display ? display->refreshRate() : 0;
-        momentumStart = ScrollMomentum::nowMs();
-        momentumAnimation.start(qMax(1, qRound(1000.0 / (hz > 1 ? hz : 60.0))));
+        // Rebase accumulated travel at the last frame. Restarting the timer
+        // or its time origin on every notch can starve a continuous wheel.
+        if (!momentumAnimation.isActive()) {
+            auto* handle = window()->windowHandle();
+            auto* display = handle ? handle->screen() : nullptr;
+            const qreal hz = display ? display->refreshRate() : 0;
+            lastMomentumFrame = ScrollMomentum::nowMs();
+            momentumAnimation.start(qMax(1, qRound(1000.0 / (hz > 1 ? hz : 60.0))));
+        }
+        momentumStart = lastMomentumFrame;
     } else if (delta) {
         // Outward input at an unmoving boundary is a demand, not a change
         // of the geometric anchor or an active fling.
@@ -1742,7 +1748,6 @@ void LongListWidget::noteUserScrollStarted(bool preserveMomentum)
 {
     cancelResizeRetention();
     if (preserveMomentum) {
-        momentumAnimation.stop();
         scrollAnimation.stop();
     } else {
         stopScrollAnimation();

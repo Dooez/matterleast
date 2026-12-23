@@ -1193,9 +1193,8 @@ void PostRepository::ensureLastReplyTime(BackendChannel& channel, const QString&
     // directly only when all counted replies are present.
     uint64_t newest = 0;
     int count = 0;
-    for (const auto& link : std::as_const(channel.rootIdAndPostList)) {
-        if (link.first != rootId) continue;
-        const auto* reply = channel.postIdToPost.value(link.second);
+    for (const auto& replyId : channel.replyIds(rootId)) {
+        const auto* reply = channel.postIdToPost.value(replyId);
         if (!reply || reply->isDeleted || reply->delete_at || reply->root_id != rootId) continue;
         newest = std::max(newest, reply->create_at);
         ++count;

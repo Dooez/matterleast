@@ -34,7 +34,7 @@ OutboxPostSource* OutboxPostSource::create(PostRepository& repository, PendingPo
         auto* raw = new ChannelPostSource(repository, channel, &owner, mode);
         AbstractPostSource* projected = raw;
         if (latest) {
-            projected = new LatestResponsePostSource(*raw, repository, channel);
+            projected = new LatestResponsePostSource(*raw, repository, channel, visible);
             raw->setParent(projected);
             mode = ChannelHistoryMode::Collapsed;
         }

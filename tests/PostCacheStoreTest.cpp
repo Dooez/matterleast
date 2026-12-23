@@ -339,10 +339,14 @@ void PostCacheStoreTest::admitsOnlyRecentlyOpenedChannels()
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QVERIFY(cache.recordChannelOpened(QStringLiteral("hot-channel"), now));
-    QJsonObject hotPosts;
+    QJsonObject hotPosts = posts;
     insertPost(hotPosts, makePost(QStringLiteral("hot"), QStringLiteral("hot-channel"),
                                   QString(), 2));
-    QCOMPARE(cache.storePosts(hotPosts), 1);
+    insertPost(hotPosts, makePost(QStringLiteral("hot-b"), QStringLiteral("hot-channel"),
+                                  QString(), 3));
+    QCOMPARE(cache.storePosts(hotPosts), 2);
+    QVERIFY(cache.loadPost(QStringLiteral("cold")).isEmpty());
+    QVERIFY(!cache.loadPost(QStringLiteral("hot-b")).isEmpty());
     QVERIFY(!cache.loadPost(QStringLiteral("hot")).isEmpty());
 
     // A deliberately old visit may seed metadata, but it must not admit data.

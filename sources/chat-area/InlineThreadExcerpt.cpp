@@ -127,9 +127,8 @@ private:
         // A reply can be loaded before its starter or its server summary.
         const auto* known = channel_.postIdToPost.value(knownReply_);
         if (known && !known->isDeleted) return true;
-        for (const auto& relation : std::as_const(channel_.rootIdAndPostList)) {
-            if (relation.first != root_) continue;
-            const auto* post = channel_.postIdToPost.value(relation.second);
+        for (const auto& replyId : channel_.replyIds(root_)) {
+            const auto* post = channel_.postIdToPost.value(replyId);
             if (post && !post->isDeleted) {
                 knownReply_ = post->id;
                 return true;

@@ -10,6 +10,8 @@
 #include <QSet>
 #include <QTimer>
 #include <algorithm>
+#include <functional>
+#include <utility>
 
 namespace Mattermost {
 
@@ -20,7 +22,7 @@ class LatestResponsePostSource final : public AbstractPostSource {
         quint64 created = 0;
         QString witness;
     };
-    AbstractPostSource& raw;
+    ChannelPostSource& raw;
     PostRepository& repository;
     BackendChannel& channel;
     QHash<QString, Entry> entries;
@@ -32,9 +34,11 @@ class LatestResponsePostSource final : public AbstractPostSource {
         QSet<QString> missing;
     };
     QVector<Demand> requests;
-    int rowsBeforePage = 0;
-    int extraPages = 0;
-    quint64 pageGeneration = 0;
+    static constexpr int MixedPageSize = 100;
+    static constexpr int StarterTarget = 30;
+    std::function<bool(const BackendPost&)> visible;
+    QString pageCursor;
+    QSet<QString> readyStarters, missingStarters;
     QTimer reorder, save;
     QString oldest;
     int pendingFirst = -1, pendingLast = -1;
@@ -53,15 +57,26 @@ class LatestResponsePostSource final : public AbstractPostSource {
         for (int i = first; i < rows.size(); ++i)
             positions[rows.at(i)] = i;
     }
+    void publishInsertion(int first, int count) {
+        indexFrom(first);
+        emit itemsInserted(first, count);
+        const int end = first + count;
+        for (int i = first; i < end;) {
+            if (!isAvailable(i)) {
+                ++i;
+                continue;
+            }
+            const int start = i++;
+            while (i < end && isAvailable(i)) ++i;
+            emit rangeAvailable(start, i - 1);
+        }
+    }
     void insert(const QString& id) {
         const int i = std::lower_bound(rows.cbegin(), rows.cend(), id,
                                        [this](const QString& a, const QString& b) { return less(a, b); }) -
                       rows.cbegin();
         rows.insert(i, id);
-        indexFrom(i);
-        emit itemsInserted(i, 1);
-        if (isAvailable(i))
-            emit rangeAvailable(i, i);
+        publishInsertion(i, 1);
     }
     void flush(bool live = false) {
         if (!raw.recoveryRequested() || dirty.isEmpty() || reorder.isActive())
@@ -106,11 +121,24 @@ class LatestResponsePostSource final : public AbstractPostSource {
         }
         save.start();
     }
+    void trackStarter(const QString& id, const BackendPost* root) {
+        if (!root)
+            missingStarters.insert(id);
+        else if (!visible || visible(*root))
+            readyStarters.insert(id);
+    }
     void ingest(int first, int last) {
+        const int cursorIndex = pageCursor.isEmpty() ? -1 : raw.indexOfPost(pageCursor);
         const bool live = first == last && last == raw.itemCount() - 1 && validated;
+        QStringList added;
         for (int i = last; i >= first; --i) {
             const auto* post = raw.postAt(i);
-            if (!post || (post->isDeleted && !post->root_id.isEmpty()))
+            if (!post)
+                continue;
+            const int edge = raw.indexOfPost(oldest);
+            if ((edge < 0 || i < edge) && raw.isPostPositionAuthoritative(post->id))
+                oldest = post->id;
+            if (post->isDeleted && !post->root_id.isEmpty())
                 continue;
             const auto id = post->root_id.isEmpty() ? post->id : post->root_id;
             const auto* root = channel.postIdToPost.value(id);
@@ -127,24 +155,40 @@ class LatestResponsePostSource final : public AbstractPostSource {
             }
             if (i == raw.itemCount() - 1 && raw.isPostPositionAuthoritative(post->id))
                 validated = true;
-            if (oldest.isEmpty() || raw.indexOfPost(oldest) < 0 || i < raw.indexOfPost(oldest))
-                oldest = post->id;
             if (fresh) {
-                if (dirty.isEmpty())
-                    insert(id);
-                else {
-                    rows.append(id);
-                    positions[id] = rows.size() - 1;
-                    dirty.insert(id);
-                    emit itemsInserted(rows.size() - 1, 1);
-                    if (root)
-                        emit rangeAvailable(rows.size() - 1, rows.size() - 1);
-                }
+                added.append(id);
+                // Only count roots discovered before this request's cursor.
+                // Live appends and existing threads cannot satisfy older demand.
+                if (i < cursorIndex && raw.isPostPositionAuthoritative(post->id))
+                    trackStarter(id, root);
             } else if (changed) {
                 dirty.insert(id);
-            } else if (root && !live) {
-                const int row = indexOfPost(id);
-                emit rangeAvailable(row, row);
+            }
+        }
+
+        // Publish the usual history prepend as one edit. In particular, finish
+        // choosing the mixed cursor before any synchronous viewport demand.
+        if (!added.isEmpty()) {
+            std::sort(added.begin(), added.end(),
+                      [this](const QString& a, const QString& b) { return less(a, b); });
+            const int count = added.size();
+            // During a live cooldown, only the clean subsequence must
+            // remain sorted. A history prepend need not wait for the timer.
+            const auto clean = std::find_if(rows.cbegin(), rows.cend(),
+                [this](const QString& id) { return !dirty.contains(id); });
+            if (rows.isEmpty() || (clean != rows.cend() && less(added.last(), *clean))) {
+                added.append(rows);
+                rows.swap(added);
+                publishInsertion(0, count);
+            } else if (dirty.isEmpty()) {
+                for (const auto& id : std::as_const(added))
+                    insert(id);
+            } else {
+                const int start = rows.size();
+                rows.append(added);
+                for (const auto& id : std::as_const(added))
+                    dirty.insert(id);
+                publishInsertion(start, count);
             }
         }
         flush(live);
@@ -208,8 +252,9 @@ class LatestResponsePostSource final : public AbstractPostSource {
     }
 
   public:
-    LatestResponsePostSource(ChannelPostSource& source, PostRepository& repo, BackendChannel& c)
-        : raw(source), repository(repo), channel(c) {
+    LatestResponsePostSource(ChannelPostSource& source, PostRepository& repo, BackendChannel& c,
+                             std::function<bool(const BackendPost&)> predicate = {})
+        : raw(source), repository(repo), channel(c), visible(std::move(predicate)) {
         reorder.setSingleShot(true);
         save.setSingleShot(true);
         save.setInterval(150);
@@ -227,25 +272,29 @@ class LatestResponsePostSource final : public AbstractPostSource {
             } else
                 reorder.stop();
         });
+        connect(&raw, &AbstractPostSource::itemsRemoved, this, [this](int first, int) {
+            if (!oldest.isEmpty() && raw.indexOfPost(oldest) < 0)
+                oldest = raw.postIdAt(first);
+        });
         connect(&raw, &AbstractPostSource::rangeRequestFinished, this, [this](int a, int b) {
-            if (a == pendingFirst && b == pendingLast) {
-                pendingFirst = pendingLast = -1;
-                // A busy thread can consume a full page without adding a row.
-                // Continue only on actual cursor progress, with a bounded budget.
-                const int next = raw.indexOfPost(oldest);
-                if (itemCount() == rowsBeforePage && next > 0 && next <= a && extraPages > 0 &&
-                    raw.recoveryRequested()) {
-                    --extraPages;
-                    QTimer::singleShot(0, this, [this] {
-                        if (raw.recoveryRequested() && canRequestBeforeFirst())
-                            fetchEarlier(RequestReason::Scroll, pageGeneration);
-                        else
-                            emit beforeFirstRequestFinished();
-                    });
-                    return;
-                }
-                emit beforeFirstRequestFinished();
+            if (a != pendingFirst || b != pendingLast || pendingFirst < 0)
+                return;
+            pendingFirst = pendingLast = -1;
+            // A short page or prefix repair can advance by less than the
+            // requested span. Compare cursor identities, not estimated slots.
+            const int next = raw.indexOfPost(oldest);
+            if (next > 0 && next < raw.indexOfPost(pageCursor) &&
+                readyStarters.size() < StarterTarget && raw.recoveryRequested()) {
+                QTimer::singleShot(0, this, [this] {
+                    if (raw.recoveryRequested() && raw.indexOfPost(oldest) > 0 &&
+                        readyStarters.size() < StarterTarget)
+                        fetchEarlier(RequestReason::Scroll);
+                    else
+                        finishEarlier();
+                });
+                return;
             }
+            finishEarlier();
         });
         connect(&raw, &AbstractPostSource::bodyAvailabilityChanged, this,
                 [this](int first, int last, bool present) {
@@ -260,6 +309,10 @@ class LatestResponsePostSource final : public AbstractPostSource {
                             const auto* post = postAt(i);
                             if (post)
                                 entries[id].created = post->create_at;
+                            if (missingStarters.remove(id))
+                                trackStarter(id, post);
+                        } else if (readyStarters.remove(id)) {
+                            missingStarters.insert(id);
                         }
                         emit bodyAvailabilityChanged(i, i, available);
                     }
@@ -284,10 +337,10 @@ class LatestResponsePostSource final : public AbstractPostSource {
                     return;
                 entry.activity = entry.created;
                 entry.witness = p->root_id;
-                for (const auto& link : std::as_const(channel.rootIdAndPostList)) {
-                    if (link.first != p->root_id || link.second == id)
+                for (const auto& replyId : channel.replyIds(p->root_id)) {
+                    if (replyId == id)
                         continue;
-                    const auto* reply = channel.postIdToPost.value(link.second);
+                    const auto* reply = channel.postIdToPost.value(replyId);
                     if (reply && !reply->isDeleted && reply->create_at > entry.activity) {
                         entry.activity = reply->create_at;
                         entry.witness = reply->id;
@@ -300,6 +353,8 @@ class LatestResponsePostSource final : public AbstractPostSource {
             if (p && !p->isOwnPost())
                 return;
             rows.removeAt(i);
+            readyStarters.remove(id);
+            missingStarters.remove(id);
             entries.remove(id);
             positions.remove(id);
             dirty.remove(id);
@@ -362,23 +417,29 @@ class LatestResponsePostSource final : public AbstractPostSource {
         requests.append(std::move(demand));
         pump();
     }
-    bool canRequestBeforeFirst() const override { return pendingFirst < 0 && raw.indexOfPost(oldest) > 0; }
-    void requestBeforeFirst(RequestReason reason, quint64 generation) override {
+    bool canRequestBeforeFirst() const override {
+        return pageCursor.isEmpty() && raw.recoveryRequested() && raw.indexOfPost(oldest) > 0;
+    }
+    void requestBeforeFirst(RequestReason reason, quint64) override {
         if (!canRequestBeforeFirst()) {
             emit beforeFirstRequestFinished();
             return;
         }
-        extraPages = 2;
-        pageGeneration = generation;
-        fetchEarlier(reason, generation);
+        fetchEarlier(reason);
     }
 
   private:
-    void fetchEarlier(RequestReason reason, quint64 generation) {
-        rowsBeforePage = itemCount();
+    void finishEarlier() {
+        pageCursor.clear();
+        readyStarters.clear();
+        missingStarters.clear();
+        emit beforeFirstRequestFinished();
+    }
+    void fetchEarlier(RequestReason reason) {
+        pageCursor = oldest;
         pendingLast = raw.indexOfPost(oldest) - 1;
-        pendingFirst = std::max(0, pendingLast - 29);
-        raw.requestRange(pendingFirst, pendingLast, reason, generation);
+        pendingFirst = std::max(0, pendingLast - MixedPageSize + 1);
+        raw.requestBeforeCursor(pendingLast + 1, MixedPageSize, reason);
     }
 };
 } // namespace Mattermost

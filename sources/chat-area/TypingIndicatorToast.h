@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/BusyIndicator.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -18,10 +20,13 @@ namespace Mattermost {
 class TypingIndicatorToast final : public QWidget
 {
 public:
-    explicit TypingIndicatorToast(QWidget* viewport)
-        : QWidget(viewport)
+    enum class Purpose { Typing, LoadingHistory };
+
+    explicit TypingIndicatorToast(QWidget* viewport, Purpose purpose = Purpose::Typing)
+        : QWidget(viewport), _purpose(purpose)
     {
-        setObjectName(QStringLiteral("typingIndicatorToast"));
+        setObjectName(purpose == Purpose::Typing ? QStringLiteral("typingIndicatorToast")
+                                                 : QStringLiteral("historyLoadingToast"));
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_TranslucentBackground);
         setFocusPolicy(Qt::NoFocus);
@@ -44,6 +49,20 @@ public:
     }
 
 protected:
+    void showEvent(QShowEvent* event) override
+    {
+        QWidget::showEvent(event);
+        if (_purpose == Purpose::LoadingHistory)
+            BusyIndicator::Animation::instance().acquire(*this);
+    }
+
+    void hideEvent(QHideEvent* event) override
+    {
+        if (_purpose == Purpose::LoadingHistory)
+            BusyIndicator::Animation::instance().release(*this);
+        QWidget::hideEvent(event);
+    }
+
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
@@ -71,9 +90,14 @@ protected:
         painter.drawRoundedRect(panel, 13, 13);
 
         painter.setPen(Qt::NoPen);
-        painter.setBrush(palette().color(QPalette::Highlight));
+        const int active = _purpose == Purpose::LoadingHistory
+            ? BusyIndicator::Animation::instance().phase() * 3 / BusyIndicator::AnimationSteps : -1;
         const qreal centerY = panel.center().y();
         for (int i = 0; i < 3; ++i) {
+            QColor dot = palette().color(QPalette::Highlight);
+            if (active >= 0 && active != i)
+                dot.setAlphaF(0.35);
+            painter.setBrush(dot);
             painter.drawEllipse(QPointF(16 + i * 6, centerY), 1.6, 1.6);
         }
 
@@ -85,6 +109,7 @@ protected:
     }
 
 private:
+    const Purpose _purpose;
     QString _message;
 };
 

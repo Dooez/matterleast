@@ -162,6 +162,13 @@ void BackendChannel::updateMetadata(const QJsonObject& jsonObject)
 
 BackendChannel::~BackendChannel () = default;
 
+const std::unordered_set<QString>& BackendChannel::replyIds(const QString& rootId) const
+{
+    static const std::unordered_set<QString> empty;
+    const auto it = replyIdsByRoot_.find(rootId);
+    return it == replyIdsByRoot_.end() ? empty : it->second;
+}
+
 BackendPost* BackendChannel::addPost (const QJsonObject& postObject)
 {
 	const QString postId = postObject.value(QStringLiteral("id")).toString();
@@ -180,17 +187,13 @@ BackendPost* BackendChannel::addPost (const QJsonObject& postObject)
 	QString rootId = postObject.value("root_id").toString();
 
 	if (!rootId.isEmpty()) {
-		const QPair<QString, QString> relation(rootId, newPost->id);
-		const bool knownReplyIdentity = rootIdAndPostList.contains(relation);
-		if (!knownReplyIdentity) {
-			rootIdAndPostList.push_back(relation);
-		}
+		const bool newReplyIdentity = replyIdsByRoot_[rootId].insert(newPost->id).second;
 		newPost->hidden = true;
 		BackendPost* rootPost = findPostById(rootId);
 		if (rootPost) {
 			bool rootChanged = !rootPost->has_thread;
 			rootPost->has_thread = true;
-			if (!knownReplyIdentity
+			if (newReplyIdentity
 				&& !rootPost->serverThreadSummaryIncludesReplyAt(newPost->create_at)) {
 				// Root metadata from REST may already include this reply,
 				// even though its body reaches us later via WebSocket.
@@ -227,8 +230,7 @@ BackendPost* BackendChannel::addPost (const QJsonObject& postObject)
 }
 
 void BackendChannel::addPost (const QJsonObject& postObject, std::list<std::shared_ptr<BackendPost>>::iterator position,
-                              ChannelNewPostsChunk& currentChunk,
-                              QVector<QPair<QString, QString>>& rootLinks)
+                              ChannelNewPostsChunk& currentChunk)
 {
 	const QString postId = postObject.value(QStringLiteral("id")).toString();
 	if (postId.isEmpty() || postIdToPost.contains(postId)) {
@@ -244,10 +246,7 @@ void BackendChannel::addPost (const QJsonObject& postObject, std::list<std::shar
 	QString rootId = postObject.value("root_id").toString();
 
 	if (!rootId.isEmpty()) {
-		const QPair<QString, QString> relation(rootId, newPost->id);
-		if (!rootLinks.contains(relation)) {
-			rootLinks.push_back(relation);
-		}
+		replyIdsByRoot_[rootId].insert(newPost->id);
 		newPost->hidden = true;
 		BackendPost* rootPost = findPostById(rootId);
 		if (rootPost) {
@@ -343,7 +342,7 @@ void BackendChannel::mergePostContext(const QJsonArray& orderArray, const QJsonO
 
 		ChannelNewPostsChunk chunk;
 		chunk.previousPostId = previousPostId;
-		addPost(postObject, position, chunk, rootIdAndPostList);
+		addPost(postObject, position, chunk);
 		if (!chunk.postsToAdd.empty()) {
 			if (!rootId.isEmpty()) {
 				changedThreadRoots.insert(rootId);

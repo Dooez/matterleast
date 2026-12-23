@@ -17,6 +17,7 @@
 #include <QEvent>
 
 #include "ChatArea.h"
+#include "TypingIndicatorToast.h"
 #include "channel-tree/AttentionActivationPolicy.h"
 #include "OutboxPostSource.h"
 #include "backend/Account.h"
@@ -83,6 +84,18 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
         unreadEdgeShortcut_.reset();
     });
 
+    // Wheel steps can stay inside a tall post or hit an unmoving edge.
+    // The active cursor walk already continues until it fills the visible
+    // starter budget, so repeated steps must not queue another full walk.
+    connect(this, &LongListWidget::userScrollStep, this, [this](int direction) {
+        if (direction >= 0 || !chatArea || !chatArea->latestResponse() || !postSource
+            || !postSource->canRequestBeforeFirst())
+            return;
+        const auto visible = visibleRange();
+        if (visible.isValid() && visible.first <= std::clamp(2 * visible.count(), 15, 100))
+            requestOlderActivity();
+    });
+
     connect(this, &LongListWidget::rangeRequested, this,
             [this](int first, int last, RequestReason reason, quint64 generation) {
         const Range visible = visibleRange();
@@ -120,7 +133,7 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
             return;
         }
         if (chatArea && chatArea->latestResponse())
-            postSource->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 0);
+            requestOlderActivity();
         else
             postSource->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
     });
@@ -132,6 +145,8 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
             << " source=" << sourceName(postSource)
             << " range=[" << first << ',' << last << ']'
             << " count=" << materializedCount();
+        if (historyToast_ && historyToast_->isVisible())
+            historyToast_->raise();
         if (_initialScrollBarPulsePending && first >= 0 && last >= first
             && OverlayScrollBarManager::pulse(*this)) {
             _initialScrollBarPulsePending = false;
@@ -270,6 +285,43 @@ void ChatLogWidget::bindSession(Backend* session)
     scheduleReadCursorUpdate();
 }
 
+void ChatLogWidget::requestOlderActivity()
+{
+    if (!historyToast_) {
+        historyToast_ = new TypingIndicatorToast(viewport(), TypingIndicatorToast::Purpose::LoadingHistory);
+        const QString label = tr("Loading older messages");
+        historyToast_->setMessage(label);
+        historyToast_->setAccessibleName(label);
+        historyDelay_ = new QTimer(historyToast_);
+        historyDelay_->setSingleShot(true);
+        connect(historyDelay_, &QTimer::timeout, this, [this] {
+            positionHistoryToast();
+            historyToast_->show();
+            historyToast_->raise();
+        });
+        const auto done = [this] {
+            historyDelay_->stop();
+            historyToast_->hide();
+        };
+        sourceConnections.push_back(connect(postSource, &AbstractPostSource::beforeFirstRequestFinished,
+                                            this, done));
+        sourceConnections.push_back(connect(postSource, &QObject::destroyed, this, done));
+    }
+    historyDelay_->start(150);
+    postSource->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 0);
+}
+
+void ChatLogWidget::positionHistoryToast()
+{
+    if (!historyToast_)
+        return;
+    const int width = std::min(historyToast_->preferredWidth(), std::max(0, viewport()->width() - 16));
+    const int height = std::max(36, historyToast_->fontMetrics().height() + 16);
+    const int top = messageSelectionMode_ && selectionToolbar_
+        ? selectionToolbar_->geometry().bottom() + 4 : 8;
+    historyToast_->setGeometry((viewport()->width() - width) / 2, top, width, height);
+}
+
 void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
 {
     if (postSource == sourceInstance && (sourceInstance || itemCount() == 0))
@@ -291,6 +343,9 @@ void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
     for (const QMetaObject::Connection& connection : sourceConnections)
         disconnect(connection);
     sourceConnections.clear();
+    delete historyToast_;
+    historyToast_ = nullptr;
+    historyDelay_ = nullptr;
     navigationFinalizePending_ = false;
     clearNavigationLock();
     cancelMessageSelection();
@@ -1930,6 +1985,7 @@ void ChatLogWidget::resizeEvent(QResizeEvent* event)
 {
     PostListWidget::resizeEvent(event);
     positionSelectionToolbar();
+    positionHistoryToast();
 }
 
 void ChatLogWidget::beginMessageSelectionDrag(const QString& anchorPostId,
@@ -2139,6 +2195,7 @@ void ChatLogWidget::updateSelectionToolbar()
     if (!messageSelectionMode_) {
         if (selectionToolbar_) {
             selectionToolbar_->hide();
+            positionHistoryToast();
         }
         return;
     }
@@ -2150,6 +2207,7 @@ void ChatLogWidget::updateSelectionToolbar()
     positionSelectionToolbar();
     selectionToolbar_->show();
     selectionToolbar_->raise();
+    positionHistoryToast();
 }
 
 void ChatLogWidget::positionSelectionToolbar()
