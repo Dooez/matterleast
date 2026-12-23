@@ -96,7 +96,7 @@ protected:
         for (int i = 0; i < 3; ++i) {
             QColor dot = palette().color(QPalette::Highlight);
             if (active >= 0 && active != i)
-                dot.setAlphaF(0.35);
+                dot.setAlphaF(0.35f);
             painter.setBrush(dot);
             painter.drawEllipse(QPointF(16 + i * 6, centerY), 1.6, 1.6);
         }
