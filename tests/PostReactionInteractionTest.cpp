@@ -47,6 +47,8 @@
 #include "Settings.h"
 #include "chat-area/post/PostTimestampPresentation.h"
 #include "ui/IconUtils.h"
+#include "navigation/AppNavigationService.h"
+#include "navigation/ThreadNavigationOptions.h"
 #include "ui/ThemeIconWidgets.h"
 #include "chat-area/post/ReactionChipStyle.h"
 #include "chat-area/post/reactions/PostReaction.h"
@@ -320,20 +322,41 @@ private slots:
             relative->setValue(oldRelative);
         });
         showTime->setValue(true);
-        QVERIFY(!chip->findChild<QLabel*>("threadLastReplyTime"));
+        QVERIFY(!summary->findChild<QLabel*>("threadLastReplyTime"));
         relative->setValue(false);
         root->last_reply_at = QDateTime::currentMSecsSinceEpoch() - 120000;
         emit channel->onThreadSummaryChanged(*root);
-        auto* time = chip->findChild<QLabel*>("threadLastReplyTime");
+        auto* time = summary->findChild<QLabel*>("threadLastReplyTime");
         QVERIFY(time && time->isVisible());
         QCOMPARE(time->text(), PostTimestampPresentation::absoluteTime(root->last_reply_at));
+        const auto tooltip = PostTimestampPresentation::fullTimestamp(root->last_reply_at);
+        QCOMPARE(time->toolTip(), tooltip);
         relative->setValue(true);
         QApplication::processEvents();
         QCOMPARE(time->text(), PostTimestampPresentation::threadRelativeTime(
             root->last_reply_at, QDateTime::currentMSecsSinceEpoch(), QLocale::system()));
         auto* count = chip->findChild<QLabel*>("threadSummaryCount");
-        QVERIFY(count && !count->geometry().intersects(time->geometry()));
-        QVERIFY(chip->rect().contains(time->geometry()));
+        QVERIFY(count);
+        QCOMPARE(time->toolTip(), tooltip);
+        auto* dot = qobject_cast<QLabel*>(row->itemAt(1)->widget());
+        QVERIFY(dot && dot->isVisible());
+        QCOMPARE(dot->text(), QStringLiteral("·"));
+        QCOMPARE(time->parentWidget(), summary);
+        QVERIFY(chip->geometry().right() < dot->x());
+        QVERIFY(dot->geometry().right() < time->x());
+        QVERIFY(time->geometry().right() < bell->x());
+        auto* shortcut = MLOptions::instance()->optionObject(ThreadNavigation::middleClickKey, true);
+        const auto savedShortcut = shortcut->value();
+        const auto restoreShortcut = qScopeGuard([&] { shortcut->setValue(savedShortcut); });
+        shortcut->setValue(true);
+        QSignalSpy middle(&account.navigation(), &AppNavigationService::tabRequested);
+        QSignalSpy left(summary, &ThreadSummaryWidget::clicked);
+        for (auto* label : {dot, time}) {
+            QTest::mouseClick(label, Qt::LeftButton);
+            QTest::mouseClick(label, Qt::MiddleButton);
+        }
+        QCOMPARE(left.size(), 0);
+        QCOMPARE(middle.size(), 0);
         QSignalSpy opened(&area, &ChatArea::threadToggleRequested);
         auto& service = ThreadFollowService::instance(backend);
         service.applyServerFollowingState("team-a", root->id, true);
@@ -341,8 +364,13 @@ private slots:
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell-filled"));
         QVERIFY(bell->property(ThemeIconSubtextProperty).toBool());
         const auto checkSummary = [=](bool bold) {
+            const int extent = ReactionChipStyle::iconExtent(summary->font());
+            const auto color = qApp->palette().color(bold ? QPalette::Text : QPalette::PlaceholderText);
+            const auto expected = IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"), color);
+            QCOMPARE(threadIcon->pixmap(Qt::ReturnByValue).toImage(), expected.pixmap(extent, extent).toImage());
+            QCOMPARE(count->font().bold(), bold);
+            QVERIFY(!time->font().bold());
             for (auto* label : {count, time}) {
-                QCOMPARE(label->font().bold(), bold);
                 QCOMPARE(label->palette().color(QPalette::WindowText),
                          qApp->palette().color(QPalette::PlaceholderText));
             }
@@ -359,6 +387,19 @@ private slots:
         entries.append(thread);
         following.changed(channel->id);
         checkSummary(true);
+        {
+            const auto original = qApp->palette();
+            const auto restorePalette = qScopeGuard([&] { qApp->setPalette(original); });
+            for (int base : {30, 230}) {
+                auto palette = original;
+                palette.setColor(QPalette::Window, QColor(base, base, base));
+                palette.setColor(QPalette::Text, QColor(255 - base, 255 - base, 255 - base));
+                palette.setColor(QPalette::PlaceholderText, QColor(128, 128, 128));
+                qApp->setPalette(palette);
+                QApplication::processEvents();
+                checkSummary(true);
+            }
+        }
         entries.last().unreadReplies = 0;
         following.changed(channel->id);
         checkSummary(false);
@@ -373,11 +414,15 @@ private slots:
         QTest::mouseClick(chip, Qt::LeftButton);
         QCOMPARE(opened.size(), 1);
         QCOMPARE(opened.first().at(0).toString(), root->id);
+        QTest::mouseClick(chip, Qt::MiddleButton);
+        QCOMPARE(middle.size(), 1);
+        option->setValue(false);
+        QCOMPARE(row->count(), 6);
+        QCOMPARE(row->itemAt(3)->widget(), dot);
+        QCOMPARE(row->itemAt(4)->widget(), time);
         showTime->setValue(false);
         QVERIFY(time->isHidden());
-
-        option->setValue(false);
-        QCOMPARE(row->count(), 4);
+        QVERIFY(dot->isHidden());
         QCOMPARE(row->itemAt(2)->widget(), chip);
     }
 

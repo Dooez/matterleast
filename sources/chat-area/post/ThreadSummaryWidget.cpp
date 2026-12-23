@@ -135,6 +135,10 @@ void ThreadSummaryWidget::setReplyChipFirst(bool first)
 
     replyChipFirst_ = first;
     layout->removeWidget(chip);
+    if (replyTime) {
+        layout->removeWidget(separator);
+        layout->removeWidget(replyTime);
+    }
     layout->removeWidget(followButton);
     positionControls();
     updateGeometry();
@@ -142,9 +146,13 @@ void ThreadSummaryWidget::setReplyChipFirst(bool first)
 
 void ThreadSummaryWidget::positionControls()
 {
-    const int index = replyChipFirst_ ? 0 : layout->count();
-    layout->insertWidget(index, chip, 0, Qt::AlignVCenter);
-    layout->insertWidget(index + 1, followButton, 0, Qt::AlignVCenter);
+    int index = replyChipFirst_ ? 0 : layout->count();
+    layout->insertWidget(index++, chip, 0, Qt::AlignVCenter);
+    if (replyTime) {
+        layout->insertWidget(index++, separator, 0, Qt::AlignVCenter);
+        layout->insertWidget(index++, replyTime, 0, Qt::AlignVCenter);
+    }
+    layout->insertWidget(index, followButton, 0, Qt::AlignVCenter);
 }
 
 void ThreadSummaryWidget::setSession(Backend* session)
@@ -264,16 +272,22 @@ void ThreadSummaryWidget::refreshReplyTime()
     else if (chip->isVisible()) requestMissingReplyTime();
     if (!root || root->reply_count <= 0 || !root->last_reply_at || !enabled) {
         if (!replyTime || replyTime->isHidden()) return;
+        separator->hide();
         replyTime->hide();
     } else {
         if (!replyTime) {
-            replyTime = new QLabel(chip);
+            separator = new QLabel(QStringLiteral("·"), this);
+            separator->setAlignment(Qt::AlignCenter);
+            separator->setContentsMargins(0, 0, 3, 0);
+            replyTime = new QLabel(this);
+            // The parent post also opens threads on middle-click.
+            separator->setAttribute(Qt::WA_NoMousePropagation);
+            replyTime->setAttribute(Qt::WA_NoMousePropagation);
             replyTime->setObjectName(QStringLiteral("threadLastReplyTime"));
-            replyTime->setAttribute(Qt::WA_TransparentForMouseEvents);
-            replyTime->setContentsMargins(4, 0, 0, 0);
-            replyTime->setFont(chipCount->font());
-            replyTime->setPalette(chipCount->palette());
-            chipLayout->addWidget(replyTime, 0, Qt::AlignVCenter);
+            const int index = layout->indexOf(chip);
+            layout->insertWidget(index + 1, separator, 0, Qt::AlignVCenter);
+            layout->insertWidget(index + 2, replyTime, 0, Qt::AlignVCenter);
+            applyPresentationFont();
         }
         const auto timestamp = static_cast<qint64>(root->last_reply_at);
         const auto locale = QLocale::system();
@@ -290,9 +304,10 @@ void ThreadSummaryWidget::refreshReplyTime()
         } else {
             replyTime->setText(PostTimestampPresentation::absoluteTime(timestamp, locale));
         }
+        replyTime->setToolTip(PostTimestampPresentation::fullTimestamp(timestamp, locale));
+        separator->show();
         replyTime->show();
     }
-    chip->adjustSize();
     updateGeometry();
 }
 
@@ -331,7 +346,11 @@ void ThreadSummaryWidget::applyPresentationFont()
     auto countFont = ReactionChipStyle::countFont(font());
     countFont.setBold(unreadEmphasis_);
     chipCount->setFont(countFont);
-    if (replyTime) replyTime->setFont(chipCount->font());
+    if (replyTime) {
+        countFont.setBold(false);
+        separator->setFont(countFont);
+        replyTime->setFont(countFont);
+    }
     chipCount->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     ReactionChipStyle::updateMetrics(chip, chipLayout, font());
     refreshTheme();
@@ -348,9 +367,16 @@ void ThreadSummaryWidget::refreshTheme()
     QPalette currentPalette = qApp ? qApp->palette() : palette();
     currentPalette.setColor(QPalette::WindowText, currentPalette.color(QPalette::PlaceholderText));
     chipCount->setPalette(currentPalette);
-    if (replyTime) replyTime->setPalette(currentPalette);
+    if (replyTime) {
+        replyTime->setPalette(currentPalette);
+        auto dotPalette = currentPalette;
+        auto dotColor = currentPalette.color(QPalette::WindowText);
+        dotColor.setAlphaF(dotColor.alphaF() * 0.6);
+        dotPalette.setColor(QPalette::WindowText, dotColor);
+        separator->setPalette(dotPalette);
+    }
 
-    const QColor iconColor = currentPalette.color(QPalette::WindowText);
+    const QColor iconColor = currentPalette.color(unreadEmphasis_ ? QPalette::Text : QPalette::WindowText);
     const int extent = ReactionChipStyle::iconExtent(font());
     chipIcon->setPixmap(IconUtils::tintedSymbolicIcon(
         QStringLiteral(":/icons/message-balloon"), iconColor)
@@ -366,7 +392,7 @@ void ThreadSummaryWidget::rebuildParticipantAvatars()
     while (layout->count() > 0) {
         QLayoutItem* item = layout->takeAt(0);
         QWidget* widget = item ? item->widget() : nullptr;
-        if (widget && widget != chip && widget != followButton) {
+        if (widget && widget != chip && widget != followButton && widget != separator && widget != replyTime) {
             widget->hide();
             widget->setEnabled(false);
             widget->deleteLater();

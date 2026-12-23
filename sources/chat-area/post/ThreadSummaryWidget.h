@@ -84,6 +84,7 @@ private:
     QHBoxLayout* chipLayout = nullptr;
     QLabel* chipIcon = nullptr;
     QLabel* chipCount = nullptr;
+    QLabel* separator = nullptr;
     QLabel* replyTime = nullptr;
     QTimer* replyTimer = nullptr;
 };
