@@ -2094,6 +2094,7 @@ QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
     button->setObjectName(QStringLiteral("postThreadFollowButton"));
     button->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/bell"));
     button->setProperty(ThemeIconToolbarProperty, true);
+    button->setProperty(ThemeIconSubtextProperty, true);
     button->setFlat(true);
     button->setFixedSize(28, 28);
     button->setIconSize(QSize(18, 18));
@@ -3342,7 +3343,6 @@ void PostWidget::addThreadButton()
                 : model->following() ? tr("Unfollow thread") : tr("Follow thread");
             bell->setProperty(ThemeIconResourceProperty, model->following()
                 ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
-            bell->setProperty(ThemeIconSubtextProperty, !model->following());
             bell->setProperty(ThemeIconBusyProperty, model->loading());
             bell->setToolTip(label);
             bell->setAccessibleName(label);
