@@ -28,3 +28,9 @@ Opened profiles may request the optional `GET /custom_profile_attributes/fields`
 A cold sidebar can seed a provisional DM user by ID with a display name, picture version, presence and custom status. The normal visible-category batch and explicit profile requests still fetch full records. Exact username queries ignore provisional users because an alias can change owners between sessions.
 
 After a WebSocket gap, changes to availability can occur independently of profile timestamps. The service batches presence for known status-bearing users, DM peers and the login user through the existing revision-checked status loader. The separate profile delta refresh is fenced by the session generation and recomputes already observed group names from current members. The account restart test includes a peer going offline while the profile delta is empty.
+
+Desktop Channels also reconciles visible DM presence once a minute while the
+tree is visible and its window is not minimized. It batches peers per account
+through the same status loader and skips unconfirmed cached memberships.
+WebSocket changes still update rows immediately. This check does not download
+avatars or profiles and does not change custom status text or emoji.

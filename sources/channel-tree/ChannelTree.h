@@ -262,6 +262,7 @@ private:
     void removeTeamSidebar(const ScopedId& teamKey);
     SidebarTreeNode* createChannelItem(const QString& accountId, SidebarTreeNode* teamItem,
                                        SidebarTreeNode& categoryItem, BackendChannel& channel);
+    void refreshVisiblePresence();
     QString customStatusToolTip(const QModelIndex& index) const;
     void decorateChannelItem(SidebarTreeNode& row, BackendChannel& channel);
     void decorateVirtualDestination(SidebarTreeNode& row);
