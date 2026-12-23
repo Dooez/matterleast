@@ -371,3 +371,16 @@ is still covered. Explicit mark-unread actions can still move backwards.
 On desktop, repeated layout notifications for the same observed message
 must not restart the 1.5 second checkpoint delay. A failed request backs
 off for 3 seconds once. The local badge does not wait for this timer.
+
+### Latest response
+
+Activity order controls presentation only. A reply can bring a starter into
+view without establishing its chronological neighbors. Track direct root
+records from mixed history and live delivery in creation order. A partial
+checkpoint needs a covered cursor and a strictly later successor. Defer it
+across missing coverage or an ambiguous timestamp tie. Never use the next
+display row as the server marker.
+
+For the local badge, walk resident roots back from the covered cursor to
+the channel watermark, stopping at missing bodies. Deduct individual reads
+once and keep the full span for locating the unread boundary.

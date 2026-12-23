@@ -524,6 +524,15 @@ private slots:
         QTRY_COMPARE(source.itemCount(), 10);
         QCOMPARE(source.postIdAt(9), postId(1));
         QCOMPARE(source.postAt(9), channel.postIdToPost.value(postId(1)));
+        // A reply proves activity, but no adjacent root in creation order.
+        QVERIFY(source.nextRoot(timestamp(1), postId(1)).isEmpty());
+        QVERIFY(source.nextRoot(timestamp(14), postId(14)).isEmpty());
+        QCOMPARE(source.nextRoot(timestamp(10), postId(10)), postId(11));
+        QCOMPARE(source.remainingRoots(9, timestamp(5), timestamp(10), postId(10), {}), quint64(4));
+        const QHash<QString, quint64> read{{postId(8), timestamp(8)}, {postId(11), timestamp(11)}};
+        QCOMPARE(source.remainingRoots(9, timestamp(5), timestamp(10), postId(10), read), quint64(3));
+        QCOMPARE(source.remainingRoots(4, timestamp(10), timestamp(10), postId(10), read), quint64(3));
+        QCOMPARE(source.firstRemainingRoot(4, timestamp(10), postId(10), read), postId(12));
         QCOMPARE(server.requests.size(), 1);
         QVERIFY(source.canRequestBeforeFirst());
         source.requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 1);
@@ -829,6 +838,12 @@ private slots:
         QCOMPARE(moved.size(), 3);
         QTRY_COMPARE(source.postIdAt(1), postId(2));
         QCOMPARE(moved.size(), 4);
+        QCOMPARE(source.nextRoot(timestamp(1), postId(1)), postId(2));
+        QVERIFY(source.nextRoot(timestamp(2), postId(2)).isEmpty());
+        auto tied = rootPost(8);
+        tied.insert("create_at", timestamp(2));
+        emit channel.onNewPost(*channel.addPost(tied));
+        QVERIFY(source.nextRoot(timestamp(2), postId(2)).isEmpty());
     }
 
     void inlineReplyIsVisibleOnlyInMixedSource()

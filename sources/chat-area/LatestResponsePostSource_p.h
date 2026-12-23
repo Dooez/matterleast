@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <deque>
+#include <set>
 #include <functional>
 #include <utility>
 
@@ -29,6 +30,9 @@ class LatestResponsePostSource final : public IndexedPostSource {
     std::deque<QString> rows;
     int base = 0; // Stable deque coordinates keep prepends proportional to the new batch.
     QHash<QString, int> positions;
+    // Only direct root records from mixed pages establish chronological coverage.
+    using Cursor = std::pair<quint64, QString>;
+    std::set<Cursor> chronological;
     QString newest;
     int budget = 0;
     bool exhausted = false, recovering = false, recoverAgain = false;
@@ -146,6 +150,8 @@ class LatestResponsePostSource final : public IndexedPostSource {
             const auto parent = history ? history->roots.value(key) : post->root_id;
             if (post && post->isDeleted && !parent.isEmpty())
                 continue;
+            if (confirmed && parent.isEmpty() && (!post || !post->isDeleted))
+                chronological.emplace(history ? history->createAtById.value(key) : post->create_at, key);
             const auto id = parent.isEmpty() ? key : parent;
             const auto* root = channel.postIdToPost.value(id);
             const quint64 at =
@@ -326,6 +332,8 @@ class LatestResponsePostSource final : public IndexedPostSource {
             flush(true);
         });
         connect(&channel, &BackendChannel::onPostDeleted, this, [this](const QString& id) {
+            if (auto* deleted = channel.postIdToPost.value(id))
+                chronological.erase(Cursor{deleted->create_at, id});
             if (newest == id)
                 newest.clear();
             int i = indexOfPost(id);
@@ -422,6 +430,46 @@ class LatestResponsePostSource final : public IndexedPostSource {
     bool isPostPositionAuthoritative(const QString& id) const override {
         return !entries.value(id).witness.isEmpty();
     }
+    QString nextRoot(quint64 at, const QString& id) const {
+        auto it = chronological.find({at, id});
+        if (it == chronological.end() || ++it == chronological.end() || it->first <= at)
+            return {};
+        return it->second;
+    }
+
+    quint64 remainingRoots(quint64 count, quint64 viewed, quint64 at, const QString& id,
+                           const QHash<QString, quint64>& read) const {
+        const Cursor cursor{at, id};
+        auto it = chronological.find(cursor);
+        if (viewed && it != chronological.end()) {
+            while (count && it->first > viewed) {
+                const auto* post = channel.postIdToPost.value(it->second);
+                if (!post)
+                    break;
+                if (!post->isDeleted && !post->isOwnPost() && !read.contains(it->second))
+                    --count;
+                if (it == chronological.begin())
+                    break;
+                --it;
+            }
+        }
+        for (auto r = read.cbegin(); count && r != read.cend(); ++r)
+            if (r.value() > viewed)
+                --count;
+        return count;
+    }
+
+    QString firstRemainingRoot(quint64 count, quint64 at, const QString& id,
+                               const QHash<QString, quint64>& read) const {
+        QString first;
+        const Cursor cursor{at, id};
+        for (auto it = chronological.rbegin(); count && it != chronological.rend() && *it > cursor;
+             ++it, --count)
+            if (!read.contains(it->second))
+                first = it->second;
+        return first;
+    }
+
     int ensurePostIndex(const QString& id) override { return indexOfPost(id); }
     bool adoptNavigationContext(const QString& id, const QStringList& ids, bool, bool) override {
         ingest(ids, false);
@@ -450,6 +498,11 @@ class LatestResponsePostSource final : public IndexedPostSource {
             if (!page.success)
                 return;
             if (!page.postIds.isEmpty()) {
+                // A replacement tail without overlap cannot bridge the old window.
+                if (cursor.isEmpty() && !g->oldest.isEmpty() && !page.postIds.contains(g->newest)) {
+                    g->chronological.clear();
+                    g->oldest.clear();
+                }
                 if (g->oldest.isEmpty()) {
                     g->oldest = page.postIds.first();
                     g->exhausted = page.hasNextKnown && !page.hasNext;
@@ -528,7 +581,7 @@ class LatestResponsePostSource final : public IndexedPostSource {
                                       [g = QPointer<LatestResponsePostSource>(this)](const Activity& page) {
                                           if (!g || !g->channelGuard)
                                               return;
-                                          if (!page.success || page.postIds.isEmpty() ||
+                                          if (g->pageCursor != g->oldest || !page.success || page.postIds.isEmpty() ||
                                               page.postIds.first() == g->pageCursor) {
                                               g->finishEarlier();
                                               return;

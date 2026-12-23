@@ -1,4 +1,5 @@
 #include "ChatLogWidget.h"
+#include "LatestResponsePostSource_p.h"
 #include "AttentionFlashLifetime.h"
 
 #include <functional>
@@ -763,11 +764,10 @@ uint64_t ChatLogWidget::unreadEdgeCount(bool span) const
 
     if (chatArea->latestResponse()) {
         if (observedReadAt_ && observedReadAt_ == chatArea->getChannel().last_root_post_at) return 0;
-        if (!span) {
-            const auto roots = conversations_->readRoots(channelId);
-            for (auto it = roots.cbegin(); it != roots.cend() && count; ++it)
-                if (it.value() > observedReadAt_) --count;
-        }
+        if (auto* source = dynamic_cast<LatestResponsePostSource*>(postSource->authoritativeSource()))
+            return source->remainingRoots(count, conversations_->channelLastViewedTime(channelId),
+                observedReadAt_, observedReadPostId_,
+                span ? QHash<QString, quint64>{} : conversations_->readRoots(channelId));
         return count;
     }
     if (!chatArea->isThread) {
@@ -805,18 +805,14 @@ int ChatLogWidget::firstUnreadEdgeIndex() const
         const auto count = unreadEdgeCount(true);
         if (!count) return -1;
         const int explicitRow = postSource->indexOfPost(firstUnreadPostId);
-        if (explicitRow >= 0 && !roots.contains(firstUnreadPostId)) return explicitRow;
-        QVector<int> candidates;
-        for (int i : postSource->availableIndices()) {
-            auto* post = postSource->postAt(i);
-            if (post && postSource->isAuthoritativeRow(i) && postSource->isPostPositionAuthoritative(post->id)
-                && post->create_at > observedReadAt_) candidates.append(i);
+        if (const auto* post = explicitRow >= 0 ? postSource->postAt(explicitRow) : nullptr) {
+            if (!roots.contains(firstUnreadPostId) && (post->create_at > observedReadAt_
+                || (post->create_at == observedReadAt_ && post->id > observedReadPostId_)))
+                return explicitRow;
         }
-        std::sort(candidates.begin(), candidates.end(), [this](int a, int b) {
-            return AbstractPostSource::isPostChronologicallyAfter(*postSource->postAt(a), *postSource->postAt(b));
-        });
-        for (int i = int(std::min<quint64>(count, candidates.size())) - 1; i >= 0; --i)
-            if (!roots.contains(postSource->postIdAt(candidates.at(i)))) return candidates.at(i);
+        if (auto* source = dynamic_cast<LatestResponsePostSource*>(postSource->authoritativeSource()))
+            return postSource->indexOfPost(source->firstRemainingRoot(
+                count, observedReadAt_, observedReadPostId_, roots));
         return -1;
     }
     return postSource->firstUnreadIndex(unreadEdgeCount(true), observedReadPostId_, firstUnreadPostId, roots);
@@ -1227,7 +1223,7 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     // Layout and page arrivals can report the same bottom edge repeatedly.
     // Debounce actual progress, but allow a retry when the next row arrives.
     if (advanced || !readProgressTimer_->isActive()
-        || readIndex >= postSource->authoritativeItemCount() - 1)
+        || (!chatArea->latestResponse() && readIndex >= postSource->authoritativeItemCount() - 1))
         queueReadProgress(*readPost, readIndex);
 
     BackendChannel& channel = chatArea->getChannel();
@@ -1327,7 +1323,10 @@ void ChatLogWidget::flushReadProgress()
     };
 
     QString nextUnreadPostId;
-    if (threadId.isEmpty() && postSource->isAuthoritativeRow(index + 1)) {
+    if (chatArea->latestResponse()) {
+        if (auto* source = dynamic_cast<LatestResponsePostSource*>(postSource->authoritativeSource()))
+            nextUnreadPostId = source->nextRoot(timestamp, observedReadPostId_);
+    } else if (threadId.isEmpty() && postSource->isAuthoritativeRow(index + 1)) {
         if (const auto* next = postSource->postAt(index + 1))
             nextUnreadPostId = next->id;
     }
