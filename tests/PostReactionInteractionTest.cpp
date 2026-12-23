@@ -42,6 +42,7 @@
 #include "chat-area/ChatArea.h"
 #include "graphics/AppearancePalette.h"
 #include "chat-area/post/ThreadSummaryWidget.h"
+#include "backend/FollowingModel.h"
 #include "options/MLOptions.h"
 #include "Settings.h"
 #include "chat-area/post/PostTimestampPresentation.h"
@@ -285,6 +286,7 @@ private slots:
             return image.pixelColor(image.rect().center()).alpha();
         };
         QCOMPARE(fillAlpha(chip, false), 0);
+        QVERIFY(chip->styleSheet().contains("border: none"));
         QVERIFY(fillAlpha(chip, true) > 0);
         QVERIFY(fillAlpha(reactionChip, false) > 0);
 
@@ -324,7 +326,33 @@ private slots:
         QTRY_VERIFY(bell->isEnabled());
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell-filled"));
         QVERIFY(!bell->property(ThemeIconSubtextProperty).toBool());
+        const auto checkSummary = [=](bool bold) {
+            for (auto* label : {count, time}) {
+                QCOMPARE(label->font().bold(), bold);
+                QCOMPARE(label->palette().color(QPalette::WindowText),
+                         qApp->palette().color(QPalette::PlaceholderText));
+            }
+        };
+        checkSummary(false);
+        // Inject a local snapshot without requiring a server refresh.
+        auto& following = account.following();
+        auto& entries = const_cast<QVector<FollowingModel::Entry>&>(following.entries());
+        FollowingModel::Entry thread;
+        thread.kind = FollowingModel::Kind::Thread;
+        thread.channelId = channel->id;
+        thread.threadId = root->id;
+        thread.unreadReplies = 1;
+        entries.append(thread);
+        following.changed(channel->id);
+        checkSummary(true);
+        entries.last().unreadReplies = 0;
+        following.changed(channel->id);
+        checkSummary(false);
+        entries.last().unreadMentions = 1;
+        following.changed({});
+        checkSummary(true);
         service.applyServerFollowingState("team-a", root->id, false);
+        checkSummary(false);
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
         QVERIFY(bell->property(ThemeIconSubtextProperty).toBool());
         QCOMPARE(opened.size(), 0);

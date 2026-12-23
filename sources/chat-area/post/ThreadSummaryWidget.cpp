@@ -308,6 +308,13 @@ void ThreadSummaryWidget::changeEvent(QEvent* event)
     }
 }
 
+void ThreadSummaryWidget::setUnreadEmphasis(bool enabled)
+{
+    if (unreadEmphasis_ == enabled) return;
+    unreadEmphasis_ = enabled;
+    applyPresentationFont();
+}
+
 void ThreadSummaryWidget::applyPresentationFont()
 {
     if (!chip || !chipCount || !chipLayout) {
@@ -317,7 +324,9 @@ void ThreadSummaryWidget::applyPresentationFont()
     chip->setFont(font());
     const int boxExtent = ReactionChipStyle::iconBoxExtent(font());
     chipIcon->setFixedSize(boxExtent, boxExtent);
-    chipCount->setFont(ReactionChipStyle::countFont(font()));
+    auto countFont = ReactionChipStyle::countFont(font());
+    countFont.setBold(unreadEmphasis_);
+    chipCount->setFont(countFont);
     if (replyTime) replyTime->setFont(chipCount->font());
     chipCount->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     ReactionChipStyle::updateMetrics(chip, chipLayout, font());
@@ -332,7 +341,8 @@ void ThreadSummaryWidget::refreshTheme()
         return;
     }
 
-    const QPalette currentPalette = qApp ? qApp->palette() : palette();
+    QPalette currentPalette = qApp ? qApp->palette() : palette();
+    currentPalette.setColor(QPalette::WindowText, currentPalette.color(QPalette::PlaceholderText));
     chipCount->setPalette(currentPalette);
     if (replyTime) replyTime->setPalette(currentPalette);
 

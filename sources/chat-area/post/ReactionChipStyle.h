@@ -74,14 +74,16 @@ inline QString styleSheet(const QString& objectName, Background background)
 {
     return QStringLiteral(
         "QWidget#%1 {"
-        " border: 1px solid rgba(128, 128, 128, 130);"
+        " border: %3;"
         " border-radius: 4px;"
         " background-color: %2;"
         " }"
         "QWidget#%1:hover {"
         " background-color: rgba(128, 128, 128, 36);"
         " }").arg(objectName, background == Background::OnHover
-            ? QStringLiteral("transparent") : QStringLiteral("rgba(128, 128, 128, 26)"));
+            ? QStringLiteral("transparent") : QStringLiteral("rgba(128, 128, 128, 26)"),
+            background == Background::OnHover ? QStringLiteral("none")
+                : QStringLiteral("1px solid rgba(128, 128, 128, 130)"));
 }
 
 inline void apply(QWidget* widget, QHBoxLayout* layout, const QString& objectName,

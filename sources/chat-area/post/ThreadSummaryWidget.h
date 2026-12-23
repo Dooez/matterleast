@@ -45,6 +45,7 @@ public:
     void setSession(Backend* session);
     void retirePresentation();
     QWidget* openThreadControl() const { return chip; }
+    void setUnreadEmphasis(bool enabled);
     void setReplyChipFirst(bool first);
 
 signals:
@@ -72,6 +73,7 @@ private:
     QPointer<Backend> backend;
     QPointer<BackendChannel> channel;
     QString rootId;
+    bool unreadEmphasis_ = false;
     bool retired_ = false;
     bool subscriptionRequested_ = false;
     qint64 requestedReplyCount_ = 0;
