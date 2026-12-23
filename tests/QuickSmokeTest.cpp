@@ -1367,6 +1367,38 @@ ListModel {
                 app.exit(1);
                 return;
             }
+            // A smiley in the full grid must use the same bounded raster as
+            // ranked reactions, even with no server session.
+            {
+                QQmlComponent component(&engine);
+                component.loadFromModule(QStringLiteral("MatterLeast.Mobile"), QStringLiteral("MobileEmojiPicker"));
+                std::unique_ptr<QObject> picker(component.createWithInitialProperties({
+                    {"width", 320}, {"height", 440},
+                    {"controller", QVariant::fromValue(static_cast<QObject*>(&controller))}
+                }));
+                auto* item = qobject_cast<QQuickItem*>(picker.get());
+                if (!item || !windowGuard) {
+                    qWarning() << "Emoji picker smoke:" << component.errors();
+                    app.exit(1);
+                    return;
+                }
+                item->setParentItem(windowGuard->contentItem());
+                item->setProperty("active", true);
+                auto* grid = item->findChild<QQuickItem*>("emojiPickerGrid");
+                if (!grid || !waitFor([&] {
+                    auto* cell = grid->property("currentItem").value<QQuickItem*>();
+                    auto* glyph = cell ? cell->property("contentItem").value<QQuickItem*>() : nullptr;
+                    return glyph && cell->width() >= 38 && cell->height() >= 38
+                        && grid->width() >= 8 * cell->width() && grid->height() >= 7 * cell->height()
+                        && glyph->implicitHeight() >= 36
+                        && glyph->property("imageSource").toString().startsWith("image://reaction-glyphs/")
+                        && glyph->implicitHeight() <= cell->height() && glyph->implicitWidth() <= cell->width();
+                })) {
+                    qWarning("Emoji picker smoke: first cell must use a bounded Unicode raster");
+                    app.exit(1);
+                    return;
+                }
+            }
             // Exercise the actual QML dependency on the active registry:
             // the existing delegate must update without being recreated or
             // changing its message when the asynchronous image arrives.
