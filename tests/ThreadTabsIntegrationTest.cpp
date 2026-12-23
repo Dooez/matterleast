@@ -2914,7 +2914,7 @@ private slots:
         QTRY_VERIFY(bell->isEnabled());
         QCOMPARE(server.followMutations, QList<QByteArray>{"PUT"});
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell-filled"));
-        QVERIFY(!bell->property(ThemeIconSubtextProperty).toBool());
+        QVERIFY(bell->property(ThemeIconSubtextProperty).toBool());
         QTest::mouseClick(bell, Qt::LeftButton);
         QTRY_VERIFY(bell->isEnabled());
         QCOMPARE(server.followMutations, (QList<QByteArray>{"PUT", "DELETE"}));

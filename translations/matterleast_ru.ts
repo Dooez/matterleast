@@ -20,20 +20,24 @@
         <translation>По последнему ответу</translation>
     </message>
     <message>
-        <source>Default thread mode for channels</source>
-        <translation>Режим обсуждений в каналах по умолчанию</translation>
+        <source>Thread display</source>
+        <translation>Отображение обсуждений</translation>
     </message>
     <message>
-        <source>Default thread mode for direct messages</source>
-        <translation>Режим обсуждений в личных сообщениях по умолчанию</translation>
+        <source>Channel default</source>
+        <translation>Каналы по умолчанию</translation>
     </message>
     <message>
-        <source>Default thread mode for group messages</source>
-        <translation>Режим обсуждений в групповых сообщениях по умолчанию</translation>
+        <source>Direct message default</source>
+        <translation>Личные сообщения по умолчанию</translation>
     </message>
     <message>
-        <source>Thread reorder interval (0 to disable throttling)</source>
-        <translation>Интервал пересортировки обсуждений (0 — без задержки)</translation>
+        <source>Group message default</source>
+        <translation>Групповые сообщения по умолчанию</translation>
+    </message>
+    <message>
+        <source>Reorder interval (0 = instant)</source>
+        <translation>Интервал сортировки (0 — сразу)</translation>
     </message>
     <message>
         <source> ms</source>

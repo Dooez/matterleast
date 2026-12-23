@@ -20,20 +20,24 @@
         <translation>Latest response</translation>
     </message>
     <message>
-        <source>Default thread mode for channels</source>
-        <translation>Default thread mode for channels</translation>
+        <source>Thread display</source>
+        <translation>Thread display</translation>
     </message>
     <message>
-        <source>Default thread mode for direct messages</source>
-        <translation>Default thread mode for direct messages</translation>
+        <source>Channel default</source>
+        <translation>Channel default</translation>
     </message>
     <message>
-        <source>Default thread mode for group messages</source>
-        <translation>Default thread mode for group messages</translation>
+        <source>Direct message default</source>
+        <translation>Direct message default</translation>
     </message>
     <message>
-        <source>Thread reorder interval (0 to disable throttling)</source>
-        <translation>Thread reorder interval (0 to disable throttling)</translation>
+        <source>Group message default</source>
+        <translation>Group message default</translation>
+    </message>
+    <message>
+        <source>Reorder interval (0 = instant)</source>
+        <translation>Reorder interval (0 = instant)</translation>
     </message>
     <message>
         <source> ms</source>

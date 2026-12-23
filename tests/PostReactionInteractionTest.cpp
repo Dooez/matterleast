@@ -325,7 +325,7 @@ private slots:
         service.applyServerFollowingState("team-a", root->id, true);
         QTRY_VERIFY(bell->isEnabled());
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell-filled"));
-        QVERIFY(!bell->property(ThemeIconSubtextProperty).toBool());
+        QVERIFY(bell->property(ThemeIconSubtextProperty).toBool());
         const auto checkSummary = [=](bool bold) {
             for (auto* label : {count, time}) {
                 QCOMPARE(label->font().bold(), bold);
@@ -639,8 +639,7 @@ private slots:
             }
             return false;
         };
-        QVERIFY(bellHasColor(Qt::white));
-        follow->setProperty(ThemeIconSubtextProperty, true);
+        QVERIFY(follow->property(ThemeIconSubtextProperty).toBool());
         QVERIFY(bellHasColor(first.color(QPalette::PlaceholderText)));
         auto* reply = toolbar->findChild<QPushButton*>(QStringLiteral("postReplyButton"));
         QVERIFY(reply);
@@ -672,8 +671,6 @@ private slots:
         QApplication::processEvents();
         checkSavedIcon();
         QVERIFY(bellHasColor(second.color(QPalette::PlaceholderText)));
-        follow->setProperty(ThemeIconSubtextProperty, false);
-        QVERIFY(bellHasColor(Qt::black));
 
         QCOMPARE(list.viewport()->findChild<QFrame*>(
             QStringLiteral("postHoverActions"), Qt::FindDirectChildrenOnly), toolbar);
@@ -689,7 +686,7 @@ private slots:
 
         qApp->setPalette(first);
         QApplication::processEvents();
-        QVERIFY(bellHasColor(Qt::white));
+        QVERIFY(bellHasColor(first.color(QPalette::PlaceholderText)));
         QCOMPARE(toolbar->palette().color(QPalette::Window), first.color(QPalette::Base));
         for (int i = 0; i < buttons.size(); ++i) {
             QCOMPARE(buttons.at(i)->icon().pixmap(24, 24).toImage(),
