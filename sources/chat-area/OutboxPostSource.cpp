@@ -31,12 +31,12 @@ OutboxPostSource* OutboxPostSource::create(PostRepository& repository, PendingPo
             return shouldShowMainTimelinePost(post.type, post.props.toObject(),
                                               self ? self->username : QString());
         };
-        auto* raw = new ChannelPostSource(repository, channel, &owner, mode);
-        AbstractPostSource* projected = raw;
+        AbstractPostSource* projected;
         if (latest) {
-            projected = new LatestResponsePostSource(*raw, repository, channel, visible);
-            raw->setParent(projected);
+            projected = new LatestResponsePostSource(repository, channel, visible);
             mode = ChannelHistoryMode::Collapsed;
+        } else {
+            projected = new ChannelPostSource(repository, channel, &owner, mode);
         }
         serverSource = new FilteredPostSource(*projected, visible, &owner);
         projected->setParent(serverSource);

@@ -164,6 +164,13 @@ public:
                                int limit,
                                PageCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
+    /** Mixed history for activity ordering. Only starter bodies enter the cache. */
+    struct ActivityPage : Page {
+        QHash<QString, QString> roots;
+    };
+    void loadActivityBefore(BackendChannel& channel, const QString& cursor, int count,
+                            std::function<void(const ActivityPage&)> callback);
+
     /** Extend an arbitrary channel window toward older posts from a known post. */
     void loadChannelBefore(BackendChannel& channel,
                            const QString& beforePostId,

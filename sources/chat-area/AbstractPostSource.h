@@ -38,6 +38,9 @@ public:
 
     ~AbstractPostSource() override = default;
 
+    // The authoritative source decides how to place a pinned post and its context.
+    virtual bool adoptNavigationContext(const QString&, const QStringList&, bool, bool) { return false; }
+
     // Only the authoritative channel/thread source implements recovery.
     virtual void resyncAfterReconnect() {}
     // Keep recovery demand and dirty state with the logical source, not a view.

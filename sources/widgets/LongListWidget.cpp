@@ -259,6 +259,10 @@ void LongListWidget::insertItems(int first,
     const bool appending = first == core.size();
     if (!appending)
         cancelResizeRetention();
+    if (first == 0 && leadingIndicator) {
+        leadingIndicator->hide();
+        leadingIndicator.clear();
+    }
     core.insert(first, count, defaultHeight);
 
     if (!appending) {
@@ -908,7 +912,7 @@ int LongListWidget::indexAtViewportPosition(int viewportY) const
         return -1;
     }
     const qint64 pixel = contentOffset() + std::max(0, viewportY);
-    return core.indexAtPixel(pixel);
+    return pixel < 0 ? -1 : core.indexAtPixel(pixel);
 }
 
 qint64 LongListWidget::alignedContentOffset(int index, Alignment alignment) const
@@ -1511,8 +1515,29 @@ void LongListWidget::evictOutside(const Range& keepRange, int preferredCenter)
     }
 }
 
+void LongListWidget::setLeadingSpacer(QWidget* indicator)
+{
+    if (leadingIndicator == indicator)
+        return;
+    if (leadingIndicator)
+        leadingIndicator->hide();
+    leadingIndicator = indicator;
+    const auto offset = contentOffset();
+    QSignalBlocker blocker(verticalScrollBar());
+    updateScrollBarRange(indicator && offset == 0 ? -defaultHeight : offset);
+    layoutMaterialized();
+    scheduleSync(RequestReason::Scroll);
+    emitRangeChanges();
+}
+
 void LongListWidget::layoutMaterialized()
 {
+    if (leadingIndicator) {
+        const int exposed = std::max(0, -verticalScrollBar()->value());
+        leadingIndicator->move((viewport()->width() - leadingIndicator->width()) / 2,
+                               exposed - (defaultHeight + leadingIndicator->height()) / 2);
+        leadingIndicator->setVisible(exposed > 0 && leadingIndicator->y() + leadingIndicator->height() > 0);
+    }
     if (materialized.isEmpty()) {
         return;
     }
@@ -1794,11 +1819,15 @@ qint64 LongListWidget::contentOffset() const
 
 int LongListWidget::scrollValueForContentOffset(qint64 offset) const
 {
+    if (offset < 0 && leadingIndicator)
+        return int(std::max<qint64>(-defaultHeight, offset));
     return core.scrollValue(offset, maximumContentOffset(), verticalScrollBar()->maximum());
 }
 
 qint64 LongListWidget::contentOffsetForScrollValue(int value) const
 {
+    if (value < 0)
+        return value;
     return core.offsetForScrollValue(value, maximumContentOffset(), verticalScrollBar()->maximum());
 }
 
@@ -1807,7 +1836,7 @@ void LongListWidget::updateScrollBarRange(qint64 preservedOffset)
     const qint64 maximumOffset = maximumContentOffset();
     const int maximum = static_cast<int>(std::min<qint64>(maximumOffset, INT_MAX));
     QScrollBar* bar = verticalScrollBar();
-    bar->setRange(0, maximum);
+    bar->setRange(leadingIndicator ? -defaultHeight : 0, maximum);
 
     if (maximumOffset <= INT_MAX) {
         bar->setPageStep(std::max(1, viewport()->height()));

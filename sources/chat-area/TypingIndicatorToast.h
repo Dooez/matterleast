@@ -15,7 +15,7 @@
 
 namespace Mattermost {
 
-// Viewport child, never a row or a layout item. Its round frame, accent dots
+// Overlay, never a row or a layout item. Its round frame, accent dots
 // and subtle shadow deliberately distinguish typing from message bubbles.
 class TypingIndicatorToast final : public QWidget
 {

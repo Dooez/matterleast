@@ -842,11 +842,52 @@ void PostRepository::loadChannelPage(BackendChannel& channel,
                     mode);
             }
             result.prevPostId = root.value(QStringLiteral("prev_post_id")).toString();
+            result.hasNextKnown = root.contains(QStringLiteral("prev_post_id"));
+            result.hasNext = !result.prevPostId.isEmpty();
             result.nextPostId = root.value(QStringLiteral("next_post_id")).toString();
             if (callback) {
                 callback(result);
             }
         });
+}
+
+void PostRepository::loadActivityBefore(BackendChannel& channel, const QString& cursor, int count,
+                                        std::function<void(const ActivityPage&)> callback)
+{
+    const auto mode = ChannelHistoryMode::Inline;
+    const QString path = QStringLiteral("channels/") + channel.id + QStringLiteral("/posts?before=")
+        + cursor + QStringLiteral("&per_page=") + QString::number(count) + channelHistoryQuery(mode);
+    coalescedGet(path, [guard = QPointer<PostRepository>(this), c = QPointer<BackendChannel>(&channel),
+                        cursor, callback = std::move(callback), mode](QVariant status, const QJsonDocument& doc,
+                                                                     const RequestContext& context) {
+        ActivityPage page;
+        if (guard && c && status.toInt() == QNetworkReply::NoError && doc.isObject()) {
+            const auto response = doc.object();
+            const auto posts = response.value("posts").toObject();
+            auto ordered = channelHistoryOrder(channelPagePosts(response, mode), mode);
+            ordered.removeAll(cursor);
+            QJsonObject starters;
+            for (auto it = posts.begin(); it != posts.end(); ++it) {
+                const auto body = it.value().toObject();
+                if (body.value("root_id").toString().isEmpty()) starters.insert(it.key(), body);
+            }
+            for (const auto& id : ordered) {
+                const auto body = posts.value(id).toObject();
+                page.roots.insert(id, body.value("root_id").toString());
+                page.createAtById.insert(id, body.value("create_at").toVariant().toULongLong());
+            }
+            page.postIds = ordered;
+            page.success = true;
+            page.hasNextKnown = response.contains("prev_post_id");
+            page.prevPostId = response.value("prev_post_id").toString();
+            page.hasNext = !page.prevPostId.isEmpty();
+            if (!starters.isEmpty()) {
+                guard->cachePosts(context.cacheAccount, starters, context.observationSequence);
+                guard->ingest(*c, starters, context.observationSequence, true);
+            }
+        }
+        callback(page);
+    });
 }
 
 void PostRepository::loadChannelBefore(BackendChannel& channel,

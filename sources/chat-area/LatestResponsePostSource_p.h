@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ChannelPostSource.h"
+#include "IndexedPostSource.h"
 #include "backend/PostRepository.h"
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendPost.h"
@@ -10,24 +10,30 @@
 #include <QSet>
 #include <QTimer>
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <utility>
 
 namespace Mattermost {
 
-// Display coordinates are dense. Only the wrapped mixed source owns cursors.
-class LatestResponsePostSource final : public AbstractPostSource {
+// Display coordinates are dense. Mixed cursors are independent of display order.
+class LatestResponsePostSource final : public IndexedPostSource {
     struct Entry {
         quint64 activity = 0;
         quint64 created = 0;
         QString witness;
     };
-    ChannelPostSource& raw;
     PostRepository& repository;
-    BackendChannel& channel;
     QHash<QString, Entry> entries;
-    QStringList rows;
+
+    std::deque<QString> rows;
+    int base = 0; // Stable deque coordinates keep prepends proportional to the new batch.
     QHash<QString, int> positions;
+    QString newest;
+    int budget = 0;
+    bool exhausted = false, recovering = false, recoverAgain = false;
+    using Page = PostRepository::Page;
+    using Activity = PostRepository::ActivityPage;
     QSet<QString> dirty, loading, queued;
     struct Demand {
         int first, last;
@@ -41,7 +47,6 @@ class LatestResponsePostSource final : public AbstractPostSource {
     QSet<QString> readyStarters, missingStarters;
     QTimer reorder, save;
     QString oldest;
-    int pendingFirst = -1, pendingLast = -1;
     bool validated = false;
 
     bool less(const QString& a, const QString& b) const {
@@ -54,11 +59,10 @@ class LatestResponsePostSource final : public AbstractPostSource {
         return a < b;
     }
     void indexFrom(int first) {
-        for (int i = first; i < rows.size(); ++i)
-            positions[rows.at(i)] = i;
+        for (int i = first; i < itemCount(); ++i)
+            positions[rows.at(i)] = base + i;
     }
     void publishInsertion(int first, int count) {
-        indexFrom(first);
         emit itemsInserted(first, count);
         const int end = first + count;
         for (int i = first; i < end;) {
@@ -67,7 +71,8 @@ class LatestResponsePostSource final : public AbstractPostSource {
                 continue;
             }
             const int start = i++;
-            while (i < end && isAvailable(i)) ++i;
+            while (i < end && isAvailable(i))
+                ++i;
             emit rangeAvailable(start, i - 1);
         }
     }
@@ -75,17 +80,18 @@ class LatestResponsePostSource final : public AbstractPostSource {
         const int i = std::lower_bound(rows.cbegin(), rows.cend(), id,
                                        [this](const QString& a, const QString& b) { return less(a, b); }) -
                       rows.cbegin();
-        rows.insert(i, id);
+        rows.insert(rows.begin() + i, id);
+        indexFrom(i);
         publishInsertion(i, 1);
     }
     void flush(bool live = false) {
-        if (!raw.recoveryRequested() || dirty.isEmpty() || reorder.isActive())
+        if (!recoveryRequested() || dirty.isEmpty() || reorder.isActive())
             return;
         if (dirty.size() == 1) {
             const auto id = *dirty.cbegin();
-            const int i = positions.value(id, -1);
+            const int i = indexOfPost(id);
             if (i >= 0 && (i == 0 || !less(id, rows.at(i - 1))) &&
-                (i + 1 == rows.size() || !less(rows.at(i + 1), id))) {
+                (i + 1 == itemCount() || !less(rows.at(i + 1), id))) {
                 dirty.clear();
                 save.start();
                 return;
@@ -101,12 +107,12 @@ class LatestResponsePostSource final : public AbstractPostSource {
         rows.clear();
         for (const auto& id : old)
             if (!dirty.contains(id))
-                rows.append(id);
+                rows.push_back(id);
         dirty.clear();
-        const int split = rows.size();
-        rows.append(changed);
+        const int split = itemCount();
+        rows.insert(rows.end(), changed.begin(), changed.end());
         std::inplace_merge(rows.begin(), rows.begin() + split, rows.end(), cmp);
-        int first = 0, last = rows.size() - 1;
+        int first = 0, last = itemCount() - 1;
         while (first <= last && old.at(first) == rows.at(first))
             ++first;
         while (last >= first && old.at(last) == rows.at(last))
@@ -115,7 +121,8 @@ class LatestResponsePostSource final : public AbstractPostSource {
             indexFrom(first);
             if (live) {
                 const int ms = std::clamp(MLOptions::instance()->value<int>(ReorderKey, 1000), 0, 60000);
-                if (ms) reorder.start(ms);
+                if (ms)
+                    reorder.start(ms);
             }
             mappingChanged(first, last);
         }
@@ -127,45 +134,38 @@ class LatestResponsePostSource final : public AbstractPostSource {
         else if (!visible || visible(*root))
             readyStarters.insert(id);
     }
-    void ingest(int first, int last) {
-        const int cursorIndex = pageCursor.isEmpty() ? -1 : raw.indexOfPost(pageCursor);
-        const bool live = first == last && last == raw.itemCount() - 1 && validated;
+
+    void ingest(const QStringList& ids, bool confirmed, const Activity* history = nullptr,
+                bool live = false) {
         QStringList added;
-        for (int i = last; i >= first; --i) {
-            const auto* post = raw.postAt(i);
-            if (!post)
+        for (auto it = ids.crbegin(); it != ids.crend(); ++it) {
+            const QString key = *it;
+            const auto* post = channel.postIdToPost.value(key);
+            if (!history && !post)
                 continue;
-            const int edge = raw.indexOfPost(oldest);
-            if ((edge < 0 || i < edge) && raw.isPostPositionAuthoritative(post->id))
-                oldest = post->id;
-            if (post->isDeleted && !post->root_id.isEmpty())
+            const auto parent = history ? history->roots.value(key) : post->root_id;
+            if (post && post->isDeleted && !parent.isEmpty())
                 continue;
-            const auto id = post->root_id.isEmpty() ? post->id : post->root_id;
+            const auto id = parent.isEmpty() ? key : parent;
             const auto* root = channel.postIdToPost.value(id);
-            const quint64 at = std::max<quint64>(post->create_at, root ? root->last_reply_at : 0);
+            const quint64 at =
+                std::max<quint64>(history ? history->createAtById.value(key) : post->create_at,
+                                  root ? root->last_reply_at : 0);
             const bool fresh = !entries.contains(id);
             auto& e = entries[id];
             if (root)
                 e.created = root->create_at;
-            const bool changed = at > e.activity;
-            if (at >= e.activity) {
-                e.activity = at;
-                if (raw.isPostPositionAuthoritative(post->id))
-                    e.witness = post->id;
-            }
-            if (i == raw.itemCount() - 1 && raw.isPostPositionAuthoritative(post->id))
-                validated = true;
+            if (confirmed && (e.witness.isEmpty() || at > e.activity ||
+                              (!parent.isEmpty() && at == e.activity && e.witness == id)))
+                e.witness = key;
             if (fresh) {
                 added.append(id);
-                // Only count roots discovered before this request's cursor.
-                // Live appends and existing threads cannot satisfy older demand.
-                if (i < cursorIndex && raw.isPostPositionAuthoritative(post->id))
+                if (history)
                     trackStarter(id, root);
-            } else if (changed) {
+            } else if (at > e.activity)
                 dirty.insert(id);
-            }
+            e.activity = std::max(at, e.activity);
         }
-
         // Publish the usual history prepend as one edit. In particular, finish
         // choosing the mixed cursor before any synchronous viewport demand.
         if (!added.isEmpty()) {
@@ -175,35 +175,39 @@ class LatestResponsePostSource final : public AbstractPostSource {
             // During a live cooldown, only the clean subsequence must
             // remain sorted. A history prepend need not wait for the timer.
             const auto clean = std::find_if(rows.cbegin(), rows.cend(),
-                [this](const QString& id) { return !dirty.contains(id); });
-            if (rows.isEmpty() || (clean != rows.cend() && less(added.last(), *clean))) {
-                added.append(rows);
-                rows.swap(added);
+                                            [this](const QString& id) { return !dirty.contains(id); });
+            if (rows.empty() || (clean != rows.cend() && less(added.last(), *clean))) {
+
+                base -= count;
+                rows.insert(rows.begin(), added.begin(), added.end());
+                for (int i = 0; i < count; ++i)
+                    positions[rows[i]] = base + i;
                 publishInsertion(0, count);
             } else if (dirty.isEmpty()) {
                 for (const auto& id : std::as_const(added))
                     insert(id);
             } else {
-                const int start = rows.size();
-                rows.append(added);
+                const int start = itemCount();
+                rows.insert(rows.end(), added.begin(), added.end());
                 for (const auto& id : std::as_const(added))
                     dirty.insert(id);
+                indexFrom(start);
                 publishInsertion(start, count);
             }
         }
         flush(live);
-        if (validated && raw.recoveryRequested() && dirty.isEmpty())
+        if (validated && recoveryRequested() && dirty.isEmpty())
             save.start();
     }
     void persist() {
-        if (!validated || rows.isEmpty() || !dirty.isEmpty() || !raw.recoveryRequested())
+        if (!channelGuard || !validated || rows.empty() || !dirty.isEmpty() || !recoveryRequested())
             return;
         QJsonArray items;
-        for (int i = std::max(0, int(rows.size()) - LatestResponseCacheWindowSize); i < rows.size(); ++i) {
+        for (int i = std::max(0, int(rows.size()) - LatestResponseCacheWindowSize); i < itemCount(); ++i) {
             const auto& id = rows.at(i);
             items.append(QJsonArray{id, double(entries.value(id).activity)});
         }
-        const auto edge = entries.value(rows.last()).activity;
+        const auto edge = entries.value(rows.back()).activity;
         if (edge && edge == channel.last_post_at)
             repository.activityWindow(channel.id, {{"edge", double(edge)}, {"items", items}});
     }
@@ -221,7 +225,7 @@ class LatestResponsePostSource final : public AbstractPostSource {
             emit rangeRequestFinished(range.first, range.second);
     }
     void pump() {
-        while (raw.recoveryRequested() && loading.size() < 4 && !queued.isEmpty()) {
+        while (channelGuard && recoveryRequested() && loading.size() < 4 && !queued.isEmpty()) {
             const QString id = *queued.cbegin();
             queued.remove(id);
             if (!entries.contains(id) || channel.postIdToPost.contains(id)) {
@@ -241,7 +245,7 @@ class LatestResponsePostSource final : public AbstractPostSource {
                         guard->finishLookup(id);
                         guard->pump();
                     };
-                    if (!r.success && guard->raw.recoveryRequested() && guard->validated &&
+                    if (!r.success && guard->recoveryRequested() && guard->validated &&
                         guard->repository.online())
                         guard->repository.loadPost(id, done);
                     else
@@ -252,55 +256,50 @@ class LatestResponsePostSource final : public AbstractPostSource {
     }
 
   public:
-    LatestResponsePostSource(ChannelPostSource& source, PostRepository& repo, BackendChannel& c,
+    LatestResponsePostSource(PostRepository& repo, BackendChannel& c,
                              std::function<bool(const BackendPost&)> predicate = {})
-        : raw(source), repository(repo), channel(c), visible(std::move(predicate)) {
+        : IndexedPostSource(c), repository(repo), visible(std::move(predicate)) {
+        bindTypingContext({});
         reorder.setSingleShot(true);
         save.setSingleShot(true);
         save.setInterval(150);
         connect(&save, &QTimer::timeout, this, &LatestResponsePostSource::persist);
         connect(&reorder, &QTimer::timeout, this, [this] { flush(true); });
-        connect(&source, &ChannelPostSource::windowConfirmed, this, &LatestResponsePostSource::ingest);
-        connect(&raw, &AbstractPostSource::rangeAvailable, this, &LatestResponsePostSource::ingest);
-        connect(&raw, &AbstractPostSource::recoveryDemandChanged, this, [this](bool active) {
+
+        connect(&repo, &PostRepository::timelineRecoveryRequested, this,
+                &AbstractPostSource::requestRecovery);
+        connect(this, &AbstractPostSource::recoveryDemandChanged, this, [this](bool active) {
             if (active) {
-                const int tail = raw.itemCount() - 1;
-                if (tail >= 0 && !raw.postIdAt(tail).isEmpty() && !raw.isAvailable(tail))
-                    raw.requestRange(tail, tail, RequestReason::Initial, 0);
                 flush();
                 pump();
             } else
                 reorder.stop();
         });
-        connect(&raw, &AbstractPostSource::itemsRemoved, this, [this](int first, int) {
-            if (!oldest.isEmpty() && raw.indexOfPost(oldest) < 0)
-                oldest = raw.postIdAt(first);
+        connect(&c, &BackendChannel::onNewPost, this, [this](BackendPost& p) {
+            if (validated && !recovering)
+                newest = p.id;
+            ingest({p.id}, true, nullptr, true);
         });
-        connect(&raw, &AbstractPostSource::rangeRequestFinished, this, [this](int a, int b) {
-            if (a != pendingFirst || b != pendingLast || pendingFirst < 0)
-                return;
-            pendingFirst = pendingLast = -1;
-            // A short page or prefix repair can advance by less than the
-            // requested span. Compare cursor identities, not estimated slots.
-            const int next = raw.indexOfPost(oldest);
-            if (next > 0 && next < raw.indexOfPost(pageCursor) &&
-                readyStarters.size() < StarterTarget && raw.recoveryRequested()) {
-                QTimer::singleShot(0, this, [this] {
-                    if (raw.recoveryRequested() && raw.indexOfPost(oldest) > 0 &&
-                        readyStarters.size() < StarterTarget)
-                        fetchEarlier(RequestReason::Scroll);
-                    else
-                        finishEarlier();
+        connect(&repo, &PostRepository::channelPostObserved, this,
+                [this](BackendChannel& c, const BackendPost& p) {
+                    if (&c == channelGuard && !c.postIdToPost.contains(p.id))
+                        requestRecovery();
                 });
+        QTimer::singleShot(0, this, [this] {
+            if (!channelGuard)
                 return;
-            }
-            finishEarlier();
+            repository.loadCachedChannelTail(
+                channel, InlineCacheWindowSize,
+                [g = QPointer<LatestResponsePostSource>(this)](const Page& page) {
+                    if (!g || !g->channelGuard)
+                        return;
+                    auto* tail = g->channel.postIdToPost.value(page.postIds.value(page.postIds.size() - 1));
+                    if (!g->validated && tail && tail->create_at == g->channel.last_post_at)
+                        g->ingest(page.postIds, false);
+                    g->requestRecovery();
+                },
+                ChannelHistoryMode::Inline);
         });
-        connect(&raw, &AbstractPostSource::bodyAvailabilityChanged, this,
-                [this](int first, int last, bool present) {
-                    if (present)
-                        ingest(first, last);
-                });
         connect(&channel, &BackendChannel::onPostBodyAvailabilityChanged, this,
                 [this](const QString& id, bool available) {
                     int i = indexOfPost(id);
@@ -314,10 +313,10 @@ class LatestResponsePostSource final : public AbstractPostSource {
                         } else if (readyStarters.remove(id)) {
                             missingStarters.insert(id);
                         }
-                        emit bodyAvailabilityChanged(i, i, available);
                     }
                 });
-        // A recovered reply time changes activity without adding a mixed-history row.
+        // A recovered reply time changes activity without adding a mixed-history
+        // row.
         connect(&channel, &BackendChannel::onThreadSummaryChanged, this, [this](BackendPost& root) {
             auto it = entries.find(root.id);
             if (it == entries.end() || root.isDeleted || root.last_reply_at <= it->activity)
@@ -327,32 +326,58 @@ class LatestResponsePostSource final : public AbstractPostSource {
             flush(true);
         });
         connect(&channel, &BackendChannel::onPostDeleted, this, [this](const QString& id) {
+            if (newest == id)
+                newest.clear();
             int i = indexOfPost(id);
             auto* p = channel.postIdToPost.value(id);
             if (i < 0) {
-                if (!p || p->root_id.isEmpty() || !entries.contains(p->root_id))
+                QString rootId = p ? p->root_id : QString();
+                if (!p) {
+                    for (auto it = entries.cbegin(); it != entries.cend(); ++it)
+                        if (it->witness == id) {
+                            rootId = it.key();
+                            break;
+                        }
+                }
+                if (rootId.isEmpty() || !entries.contains(rootId))
                     return;
-                auto& entry = entries[p->root_id];
-                if (entry.activity != p->create_at)
+                auto& entry = entries[rootId];
+                if (entry.witness != id && (!p || entry.activity != p->create_at))
                     return;
                 entry.activity = entry.created;
-                entry.witness = p->root_id;
-                for (const auto& replyId : channel.replyIds(p->root_id)) {
-                    if (replyId == id)
-                        continue;
+                entry.witness = rootId;
+                for (const auto& replyId : channel.replyIds(rootId)) {
                     const auto* reply = channel.postIdToPost.value(replyId);
-                    if (reply && !reply->isDeleted && reply->create_at > entry.activity) {
+                    if (reply && replyId != id && !reply->isDeleted && reply->create_at > entry.activity) {
                         entry.activity = reply->create_at;
-                        entry.witness = reply->id;
+                        entry.witness = replyId;
                     }
                 }
-                dirty.insert(p->root_id);
+                dirty.insert(rootId);
                 flush(true);
+                if (recoveryRequested() && repository.online())
+                    repository.loadThreadSearchPage(channel, rootId, {}, 0, 1,
+                                                    [g = QPointer<LatestResponsePostSource>(this), rootId,
+                                                     id](const PostRepository::ThreadSearchPage& page) {
+                                                        if (!g || !g->channelGuard || !page.success ||
+                                                            !g->entries.contains(rootId))
+                                                            return;
+                                                        auto& e = g->entries[rootId];
+                                                        for (const auto& key : page.postIds) {
+                                                            const auto at = page.createAtById.value(key);
+                                                            if (key != id && page.messages.contains(key) && at > e.activity) {
+                                                                e.activity = at;
+                                                                e.witness = key;
+                                                                g->dirty.insert(rootId);
+                                                            }
+                                                        }
+                                                        g->flush(true);
+                                                    });
                 return;
             }
             if (p && !p->isOwnPost())
                 return;
-            rows.removeAt(i);
+            rows.erase(rows.begin() + i);
             readyStarters.remove(id);
             missingStarters.remove(id);
             entries.remove(id);
@@ -364,7 +389,8 @@ class LatestResponsePostSource final : public AbstractPostSource {
         });
         QPointer<LatestResponsePostSource> guard(this);
         repo.activityWindow(c.id, {}, [guard](QJsonObject data) {
-            if (!guard || guard->validated || !guard->dirty.isEmpty() || !guard->channel.last_post_at ||
+            if (!guard || !guard->channelGuard || guard->validated || !guard->dirty.isEmpty() ||
+                !guard->channel.last_post_at ||
                 data.value("edge").toVariant().toULongLong() != guard->channel.last_post_at)
                 return;
             const auto items = data.value("items").toArray();
@@ -382,24 +408,73 @@ class LatestResponsePostSource final : public AbstractPostSource {
             }
         });
     }
-    AbstractPostSource* wrappedSource() const override { return &raw; }
-    int itemCount() const override { return rows.size(); }
-    QString postIdAt(int i) const override { return rows.value(i); }
-    int indexOfPost(const QString& id) const override { return positions.value(id, -1); }
-    BackendPost* postAt(int i) const override { return channel.postIdToPost.value(postIdAt(i)); }
-    bool isAvailable(int i) const override { return postAt(i) != nullptr; }
+
+    int itemCount() const override { return int(rows.size()); }
+    QString postIdAt(int i) const override { return i >= 0 && i < itemCount() ? rows[i] : QString(); }
+    int indexOfPost(const QString& id) const override { return positions.value(id, base - 1) - base; }
+    QVector<int> availableIndices() const override { return AbstractPostSource::availableIndices(); }
+    bool isAvailable(int i) const override {
+        return channelGuard && channel.postIdToPost.contains(postIdAt(i));
+    }
+    BackendPost* postAt(int i) const override {
+        return channelGuard ? channel.postIdToPost.value(postIdAt(i)) : nullptr;
+    }
     bool isPostPositionAuthoritative(const QString& id) const override {
-        const auto witness = entries.value(id).witness;
-        return !witness.isEmpty() && raw.isPostPositionAuthoritative(witness);
+        return !entries.value(id).witness.isEmpty();
     }
-    int ensurePostIndex(const QString& id) override {
-        if (!positions.contains(id)) {
-            int i = raw.ensurePostIndex(id);
-            if (i >= 0)
-                ingest(i, i);
+    int ensurePostIndex(const QString& id) override { return indexOfPost(id); }
+    bool adoptNavigationContext(const QString& id, const QStringList& ids, bool, bool) override {
+        ingest(ids, false);
+        return indexOfPost(id) >= 0;
+    }
+    void resyncAfterReconnect() override {
+        if (recovering) {
+            recoverAgain = true;
+            return;
         }
-        return indexOfPost(id);
+        if (!channelGuard || !repository.online())
+            return;
+        recovering = true;
+        recover(newest);
     }
+  private:
+    void recover(const QString& cursor) {
+        auto done = [g = QPointer<LatestResponsePostSource>(this), cursor](const Page& page) {
+            if (!g || !g->channelGuard)
+                return;
+            g->recovering = false;
+            if (g->recoverAgain) {
+                g->recoverAgain = false;
+                g->requestRecovery();
+            }
+            if (!page.success)
+                return;
+            if (!page.postIds.isEmpty()) {
+                if (g->oldest.isEmpty()) {
+                    g->oldest = page.postIds.first();
+                    g->exhausted = page.hasNextKnown && !page.hasNext;
+                }
+                g->newest = page.postIds.last();
+                g->validated = true;
+                g->ingest(page.postIds, true);
+                if (!cursor.isEmpty() && page.postIds.size() == 10 && cursor != g->newest &&
+                    g->recoveryRequested()) {
+                    g->recovering = true;
+                    g->recover(g->newest);
+                    return;
+                }
+            }
+            if (!cursor.isEmpty() && g->recoveryRequested()) {
+                g->recovering = true;
+                g->recover({});
+            }
+        };
+        if (cursor.isEmpty())
+            repository.loadChannelPage(channel, 0, 10, done, ChannelHistoryMode::Inline);
+        else
+            repository.loadChannelAfter(channel, cursor, 10, done, ChannelHistoryMode::Inline);
+    }
+  public:
     void requestRange(int a, int b, RequestReason, quint64) override {
         Demand demand{a, b, {}};
         for (int i = std::max(a, 0); i <= b && i < itemCount(); ++i) {
@@ -418,14 +493,17 @@ class LatestResponsePostSource final : public AbstractPostSource {
         pump();
     }
     bool canRequestBeforeFirst() const override {
-        return pageCursor.isEmpty() && raw.recoveryRequested() && raw.indexOfPost(oldest) > 0;
+
+        return channelGuard && recoveryRequested() && !oldest.isEmpty() && !exhausted &&
+               pageCursor.isEmpty();
     }
-    void requestBeforeFirst(RequestReason reason, quint64) override {
+    void requestBeforeFirst(RequestReason, quint64) override {
         if (!canRequestBeforeFirst()) {
             emit beforeFirstRequestFinished();
             return;
         }
-        fetchEarlier(reason);
+        budget = 5;
+        fetchEarlier();
     }
 
   private:
@@ -435,11 +513,31 @@ class LatestResponsePostSource final : public AbstractPostSource {
         missingStarters.clear();
         emit beforeFirstRequestFinished();
     }
-    void fetchEarlier(RequestReason reason) {
+
+    void fetchEarlier() {
+        if (!channelGuard || !recoveryRequested() || exhausted || budget <= 0 ||
+            readyStarters.size() >= StarterTarget) {
+            finishEarlier();
+            return;
+        }
+        // Pending starter lookups can stall independently of channel history.
+        // Only resident, visible starters satisfy the target.
+        --budget;
         pageCursor = oldest;
-        pendingLast = raw.indexOfPost(oldest) - 1;
-        pendingFirst = std::max(0, pendingLast - MixedPageSize + 1);
-        raw.requestBeforeCursor(pendingLast + 1, MixedPageSize, reason);
+        repository.loadActivityBefore(channel, pageCursor, MixedPageSize,
+                                      [g = QPointer<LatestResponsePostSource>(this)](const Activity& page) {
+                                          if (!g || !g->channelGuard)
+                                              return;
+                                          if (!page.success || page.postIds.isEmpty() ||
+                                              page.postIds.first() == g->pageCursor) {
+                                              g->finishEarlier();
+                                              return;
+                                          }
+                                          g->oldest = page.postIds.first();
+                                          g->exhausted = page.hasNextKnown && !page.hasNext;
+                                          g->ingest(page.postIds, true, &page);
+                                          QTimer::singleShot(0, g.data(), [g] { g->fetchEarlier(); });
+                                      });
     }
 };
 } // namespace Mattermost

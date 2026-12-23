@@ -5,7 +5,7 @@
 
 #include <QPointer>
 
-#include "ChannelPostSource.h"
+#include "AbstractPostSource.h"
 #include "ChatLogWidget.h"
 #include "ThreadPostSource.h"
 #include "ui_ChatArea.h"
@@ -52,13 +52,13 @@ bool ChatArea::ensurePinnedPostVisible(const QString& postId,
 
     AbstractPostSource* listSource = ui->listWidget->source();
     auto* source = listSource
-        ? qobject_cast<ChannelPostSource*>(listSource->authoritativeSource())
+        ? listSource->authoritativeSource()
         : nullptr;
     if (!source) {
         return ensurePostVisible(postId);
     }
 
-    // ChannelPostSource owns logical identity placement. Publish the complete
+    // The authoritative source owns logical identity placement. Publish the complete
     // request-local context atomically before LongListWidget is asked to center
     // or lock the target, so no single guessed row can flash on screen first.
     return source->adoptNavigationContext(postId, contextPostIds,

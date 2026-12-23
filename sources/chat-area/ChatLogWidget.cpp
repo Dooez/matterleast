@@ -296,12 +296,12 @@ void ChatLogWidget::requestOlderActivity()
         historyDelay_->setSingleShot(true);
         connect(historyDelay_, &QTimer::timeout, this, [this] {
             positionHistoryToast();
-            historyToast_->show();
+            setLeadingSpacer(historyToast_);
             historyToast_->raise();
         });
         const auto done = [this] {
             historyDelay_->stop();
-            historyToast_->hide();
+            setLeadingSpacer(nullptr);
         };
         sourceConnections.push_back(connect(postSource, &AbstractPostSource::beforeFirstRequestFinished,
                                             this, done));
@@ -317,9 +317,8 @@ void ChatLogWidget::positionHistoryToast()
         return;
     const int width = std::min(historyToast_->preferredWidth(), std::max(0, viewport()->width() - 16));
     const int height = std::max(36, historyToast_->fontMetrics().height() + 16);
-    const int top = messageSelectionMode_ && selectionToolbar_
-        ? selectionToolbar_->geometry().bottom() + 4 : 8;
-    historyToast_->setGeometry((viewport()->width() - width) / 2, top, width, height);
+    historyToast_->resize(width, height);
+    historyToast_->move((viewport()->width() - width) / 2, historyToast_->y());
 }
 
 void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
@@ -343,6 +342,7 @@ void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
     for (const QMetaObject::Connection& connection : sourceConnections)
         disconnect(connection);
     sourceConnections.clear();
+    setLeadingSpacer(nullptr);
     delete historyToast_;
     historyToast_ = nullptr;
     historyDelay_ = nullptr;
@@ -1777,6 +1777,8 @@ void ChatLogWidget::reconnectSource()
         }
         if (pendingUnread_.index >= first)
             pendingUnread_.index += count;
+        if (first == 0 && historyDelay_)
+            historyDelay_->stop();
         insertItems(first, count, viewportPolicy);
         reconcileUnreadTarget();
         restoreNavigationTarget();
@@ -2193,10 +2195,8 @@ void ChatLogWidget::ensureSelectionToolbar()
 void ChatLogWidget::updateSelectionToolbar()
 {
     if (!messageSelectionMode_) {
-        if (selectionToolbar_) {
+        if (selectionToolbar_)
             selectionToolbar_->hide();
-            positionHistoryToast();
-        }
         return;
     }
     ensureSelectionToolbar();
@@ -2207,7 +2207,6 @@ void ChatLogWidget::updateSelectionToolbar()
     positionSelectionToolbar();
     selectionToolbar_->show();
     selectionToolbar_->raise();
-    positionHistoryToast();
 }
 
 void ChatLogWidget::positionSelectionToolbar()

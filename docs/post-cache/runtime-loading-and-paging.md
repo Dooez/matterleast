@@ -221,3 +221,11 @@ demand; the repository knows URLs/physical requests and causal sequencing.
 When a source request finishes, attached logical waiters are released and `LongListWidget` recomputes
 what the *current* viewport still needs. It is intentionally possible for old fast-scroll demand to
 become irrelevant without being executed as a queued transport chain.
+
+### Latest response historical discovery
+
+Only starter bodies from older discovery pages enter the shared post cache and resident
+model. Reply IDs and timestamps supply activity and cursor evidence without establishing
+an Inline cache window or complete thread membership. The bounded startup tail and normal
+realtime delivery still use mixed bodies. A deleted activity witness can require a read-only
+newest-reply lookup even when the deleted body was never resident.

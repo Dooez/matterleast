@@ -43,16 +43,12 @@ public:
     bool adoptNavigationContext(const QString& targetPostId,
                                 const QStringList& chronologicalIds,
                                 bool reachedOldest,
-                                bool reachedNewest);
+                                bool reachedNewest) override;
 
     void requestRange(int first,
                       int last,
                       RequestReason reason,
                       quint64 generation) override;
-
-    // Walk backwards from a confirmed identity, independent of the estimated
-    // number of logical slots before it. Completion uses the clamped range.
-    void requestBeforeCursor(int anchor, int count, RequestReason reason);
 
     bool canRequestBeforeFirst() const override;
     void requestEarlier(int rows) override;
@@ -61,12 +57,7 @@ public:
     /** Reconcile the server tail without resetting the current viewport. */
     void resyncAfterReconnect() override;
 
-signals:
-    void windowConfirmed(int first, int last);
-
 private:
-    void requestRangeImpl(int first, int last, RequestReason reason, int beforeCount);
-
     // Absolute page fallback and boundary discovery use ten-post units. Normal
     // sequential scrolling is cursor-based and newest-edge bootstrap is sized
     // from LongList's contiguous viewport demand instead of this transport unit.
@@ -117,7 +108,6 @@ private:
     void resyncAfterCursor(const QString& cursor);
     void retireDeletedPost(const QString& postId);
     void removeLogicalRange(int first, int count);
-    void publishConfirmedWindow(int first, const QStringList& pageIds);
     void placePage(int page, int countAtRequest, const QStringList& chronologicalIds,
                    const QString& prevPostId);
     void probeEstimatedOldestBoundary(std::function<void()> completion);

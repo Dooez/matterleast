@@ -282,6 +282,9 @@ signals:
     void viewportLockReleased();
 
 protected:
+    // A viewport child centered before row zero until the next prepend.
+    void setLeadingSpacer(QWidget* indicator);
+
     /** Return a new widget for an available logical item. Ownership is transferred. */
     virtual QWidget* createItemWidget(int index) = 0;
 
@@ -423,6 +426,7 @@ private:
     void emitRangeChanges(VisibilityChangeReason reason = VisibilityChangeReason::LayoutChange);
     void updateItemVisibilities(VisibilityChangeReason reason);
 
+    QPointer<QWidget> leadingIndicator;
     int defaultHeight = 96;
     int maxMaterializedItems = 200;
     int blockSize = 10;

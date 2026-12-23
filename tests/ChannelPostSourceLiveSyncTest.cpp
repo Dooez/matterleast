@@ -75,6 +75,9 @@ public:
     int replyIndex = 2;
     int replyStart = 0;
     int beforeLimit = -1;
+    bool holdStarterRequests = false;
+    int heldStarters = 0;
+    bool reportBoundary = false;
     bool holdNextBefore = false;
     std::function<void()> resumeBefore;
     QSet<int> hidden, missingStarters;
@@ -97,6 +100,10 @@ public:
                     socket->setProperty("answered", true);
 
                     const QUrl url(QString::fromUtf8(bytes.split(' ').value(1)));
+                    if (holdStarterRequests && url.path().contains(QStringLiteral("/posts/post"))) {
+                        ++heldStarters;
+                        return;
+                    }
                     if (!url.path().endsWith(QStringLiteral("/posts"))) {
                         const QByteArray body = url.path() == QStringLiteral("/api/v4/users/me")
                             ? QByteArrayLiteral(R"({"id":"user-id","username":"test-user"})")
@@ -149,10 +156,13 @@ public:
                         posts.insert(postId(i), body);
                         ++count;
                     }
-                    const QByteArray json = QJsonDocument(QJsonObject {
+                    QJsonObject response {
                         {QStringLiteral("order"), order},
                         {QStringLiteral("posts"), posts}
-                    }).toJson(QJsonDocument::Compact);
+                    };
+                    if (reportBoundary)
+                        response.insert("prev_post_id", last > count ? postId(last - count) : QString());
+                    const QByteArray json = QJsonDocument(response).toJson(QJsonDocument::Compact);
                     const QByteArray reply = QByteArrayLiteral(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                         "Connection: close\r\nContent-Length: ")
@@ -504,13 +514,13 @@ private slots:
     {
         ChannelServer server;
         server.latest = server.replyIndex = 15;
+        server.reportBoundary = true;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         SingleAccountTestSession fixture(QStringLiteral("activity-tail"));
         fixture.backend.networkSession().setHost(
             QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
         BackendChannel channel(fixture.backend.getStorage(), channelJson(15, timestamp(15)));
-        ChannelPostSource mixed(fixture.account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
-        LatestResponsePostSource source(mixed, fixture.account.posts(), channel);
+        LatestResponsePostSource source(fixture.account.posts(), channel);
         QTRY_COMPARE(source.itemCount(), 10);
         QCOMPARE(source.postIdAt(9), postId(1));
         QCOMPARE(source.postAt(9), channel.postIdToPost.value(postId(1)));
@@ -524,6 +534,60 @@ private slots:
         const QUrlQuery older(server.requests.last());
         QCOMPARE(older.queryItemValue("before"), postId(6));
         QCOMPARE(older.queryItemValue("per_page"), QStringLiteral("100"));
+        QVERIFY(!source.canRequestBeforeFirst());
+        server.latest = 16;
+        source.requestRecovery();
+        QTRY_COMPARE(source.postIdAt(14), postId(16));
+        QTRY_COMPARE(server.requests.size(), 4);
+        QCOMPARE(QUrlQuery(server.requests.at(2)).queryItemValue("after"), postId(15));
+        QVERIFY(source.isPostPositionAuthoritative(postId(16)));
+    }
+
+    void latestResponseDeletedNonresidentWitness()
+    {
+        ChannelServer server;
+        server.latest = 30;
+        server.replyIndex = 18;
+        server.reportBoundary = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("activity-delete"));
+        fixture.backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(30, timestamp(30)));
+        LatestResponsePostSource source(fixture.account.posts(), channel);
+        QTRY_COMPARE(source.itemCount(), 10);
+        source.requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 1);
+        QTRY_COMPARE(source.itemCount(), 29);
+        QVERIFY(!channel.postIdToPost.contains(postId(18)));
+        QCOMPARE(source.indexOfPost(postId(1)), 16);
+        channel.deletePost(postId(18));
+        QTRY_COMPARE(source.indexOfPost(postId(1)), 0);
+        QCOMPARE(source.itemCount(), 29);
+    }
+
+    void latestResponseBoundsReplyDiscovery()
+    {
+        ChannelServer server;
+        server.latest = 100001;
+        server.replyStart = 2;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("activity-budget"));
+        fixture.backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(1000000, timestamp(server.latest)));
+        LatestResponsePostSource source(fixture.account.posts(), channel);
+        QTRY_COMPARE(source.itemCount(), 1);
+        QSignalSpy done(&source, &AbstractPostSource::beforeFirstRequestFinished);
+        for (int walk = 1; walk <= 2; ++walk) {
+            source.requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, walk);
+            QTRY_COMPARE(done.size(), walk);
+            QCOMPARE(server.requests.size(), 1 + 5 * walk);
+            QCOMPARE(source.itemCount(), 1);
+            QCOMPARE(channel.postIdToPost.size(), 11);
+            QCOMPARE(channel.replyIds(postId(1)).size(), size_t(10));
+            QVERIFY(source.canRequestBeforeFirst());
+        }
+        QCOMPARE(QUrlQuery(server.requests.at(6)).queryItemValue("before"), postId(99492));
     }
 
     void latestResponseWheelRenewsBusyEdge()
@@ -539,13 +603,12 @@ private slots:
             {{"id", "user"}, {"username", "user_a"}}));
         fixture.backend.networkSession().setHost(
             QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
-        BackendChannel channel(fixture.backend.getStorage(), channelJson(210, timestamp(210)));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(1000000, timestamp(210)));
         const auto oldMode = account.threadOverride(channel.id);
         const auto restore = qScopeGuard([&] { account.setThreadMode(channel.id, oldMode); });
         account.setThreadMode(channel.id, ThreadDisplayMode::LatestResponse);
         QCOMPARE(account.threadMode(channel.id), ThreadDisplayMode::LatestResponse);
-        ChannelPostSource mixed(account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
-        LatestResponsePostSource source(mixed, account.posts(), channel);
+        LatestResponsePostSource source(account.posts(), channel);
         QTRY_COMPARE(source.itemCount(), 1);
 
         ChatArea area(&account, channel, QString(), false);
@@ -569,15 +632,21 @@ private slots:
                               Qt::NoScrollPhase, false);
             QApplication::sendEvent(log.viewport(), &event);
         };
+        const QRect originalViewport = log.viewport()->geometry();
         wheel();
         QVERIFY(!source.canRequestBeforeFirst());
-        auto* toast = log.viewport()->findChild<QWidget*>("historyLoadingToast");
+        auto* toast = log.findChild<QWidget*>("historyLoadingToast");
         QVERIFY(toast && toast->isHidden());
         QTRY_VERIFY(toast->isVisible());
         QVERIFY(server.resumeBefore);
         QVERIFY(toast->testAttribute(Qt::WA_TransparentForMouseEvents));
         QCOMPARE(toast->accessibleName(), QStringLiteral("Loading older messages"));
-        QVERIFY(log.viewport()->rect().contains(toast->geometry()));
+        QVERIFY(originalViewport.contains(toast->geometry()));
+        QCOMPARE(log.viewport()->y(), originalViewport.y());
+        QCOMPARE(log.viewport()->height(), originalViewport.height());
+        QCOMPARE(bar->value(), -log.defaultItemHeight());
+        QCOMPARE(log.indexAtViewportPosition(0), -1);
+        QCOMPARE(log.indexAtViewportPosition(log.defaultItemHeight()), 0);
         QCOMPARE(log.itemCount(), 1);
         const auto frame = toast->grab().toImage();
         QTRY_VERIFY(toast->grab().toImage() != frame);
@@ -585,11 +654,19 @@ private slots:
         wheel();
         wheel();
         server.resumeBefore();
-        QTRY_COMPARE(source.itemCount(), 51);
+        QTRY_VERIFY(source.canRequestBeforeFirst());
+        QCOMPARE(bar->minimum(), 0);
         QVERIFY(toast->isHidden());
-        QCOMPARE(server.requests.size(), previous + 6);
-        QCOMPARE(source.postIdAt(0), postId(51));
-        QCOMPARE(source.postIdAt(50), postId(1));
+        QCOMPARE(server.requests.size(), previous + 5);
+        QCOMPARE(source.itemCount(), 26);
+        QVERIFY(!channel.postIdToPost.contains(postId(150)));
+        QCOMPARE(channel.replyIds(postId(1)).size(), size_t(10));
+        source.requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 2);
+        QTRY_COMPARE(source.itemCount(), 76);
+        QVERIFY(toast->isHidden());
+        QCOMPARE(server.requests.size(), previous + 7);
+        QCOMPARE(source.postIdAt(0), postId(26));
+        QCOMPARE(source.postIdAt(75), postId(1));
 
         // The same wheel stream must advance into the newly loaded rows
         // without waiting for a pause in input.
@@ -601,6 +678,31 @@ private slots:
         burst.start(1);
         QTRY_VERIFY(log.visibleRange().first < first);
         burst.stop();
+    }
+
+    void latestResponsePagesWhileStarterRequestsStall()
+    {
+        ChannelServer server;
+        server.latest = 100;
+        server.beforeLimit = 40;
+        server.holdStarterRequests = true;
+        for (int i = 51; i <= 90; ++i) server.missingStarters.insert(i);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("activity-stalled"));
+        fixture.backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        BackendChannel channel(fixture.backend.getStorage(), channelJson(100, timestamp(100)));
+        LatestResponsePostSource source(fixture.account.posts(), channel);
+        QTRY_COMPARE(source.itemCount(), 10);
+        connect(&source, &AbstractPostSource::itemsInserted, &source, [&](int first, int count) {
+            source.requestRange(first, first + count - 1, AbstractPostSource::RequestReason::Scroll, 1);
+        });
+        QSignalSpy finished(&source, &AbstractPostSource::beforeFirstRequestFinished);
+        source.requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 1);
+        QTRY_COMPARE(server.heldStarters, 4);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 2000);
+        QCOMPARE(server.requests.size(), 3);
+        QCOMPARE(source.availableIndices().size(), 50);
     }
 
     void latestResponseCountsLoadedVisibleStarters()
@@ -623,6 +725,9 @@ private slots:
         QSignalSpy finished(source, &AbstractPostSource::beforeFirstRequestFinished);
         source->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 1);
         QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(server.requests.size(), 6);
+        source->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 2);
+        QTRY_COMPARE(finished.size(), 2);
         // Three filtered pages and two placeholder pages precede the first
         // usable roots. The second usable page crosses the 30-root target.
         QCOMPARE(server.requests.size(), 8);
@@ -635,6 +740,7 @@ private slots:
     {
         ChannelServer server;
         server.latest = 120;
+        server.reportBoundary = true;
         server.replyStart = 50;
         server.beforeLimit = 0;
         QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -642,8 +748,7 @@ private slots:
         fixture.backend.networkSession().setHost(
             QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
         BackendChannel channel(fixture.backend.getStorage(), channelJson(120, timestamp(120)));
-        ChannelPostSource mixed(fixture.account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
-        LatestResponsePostSource source(mixed, fixture.account.posts(), channel);
+        LatestResponsePostSource source(fixture.account.posts(), channel);
         QTRY_COMPARE(source.itemCount(), 1);
         QSignalSpy finished(&source, &AbstractPostSource::beforeFirstRequestFinished);
         QSignalSpy inserted(&source, &AbstractPostSource::itemsInserted);
@@ -689,8 +794,7 @@ private slots:
     {
         SingleAccountTestSession fixture(QStringLiteral("activity-order"));
         BackendChannel channel(fixture.backend.getStorage(), channelJson(0, 0));
-        ChannelPostSource mixed(fixture.account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
-        LatestResponsePostSource source(mixed, fixture.account.posts(), channel);
+        LatestResponsePostSource source(fixture.account.posts(), channel);
         auto* options = MLOptions::instance();
         const auto previous = options->value<int>(ReorderKey, 1000);
         const auto restore = qScopeGuard([&] { options->setValue(ReorderKey, previous); });
