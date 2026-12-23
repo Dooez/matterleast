@@ -35,6 +35,7 @@
 #include <QMouseEvent>
 #include <QPalette>
 #include <QPointer>
+#include <QPushButton>
 #include <QSet>
 
 #include <QTimer>
@@ -64,7 +65,7 @@ constexpr int MaxParticipantAvatars = 5;
 } // namespace
 
 ThreadSummaryWidget::ThreadSummaryWidget(Backend* backend, BackendChannel& channel,
-                                         BackendPost& rootPost, QWidget* subscription,
+                                         BackendPost& rootPost, QPushButton* subscription,
                                          QWidget* parent, Account* account)
     : QWidget(parent)
     , _account(account)
@@ -343,6 +344,8 @@ void ThreadSummaryWidget::applyPresentationFont()
     chip->setFont(font());
     const int boxExtent = ReactionChipStyle::iconBoxExtent(font());
     chipIcon->setFixedSize(boxExtent, boxExtent);
+    const int height = ReactionChipStyle::chipHeight(font());
+    followButton->setFixedSize(height, height);
     auto countFont = ReactionChipStyle::countFont(font());
     countFont.setBold(unreadEmphasis_);
     chipCount->setFont(countFont);
@@ -378,6 +381,7 @@ void ThreadSummaryWidget::refreshTheme()
 
     const QColor iconColor = currentPalette.color(unreadEmphasis_ ? QPalette::Text : QPalette::WindowText);
     const int extent = ReactionChipStyle::iconExtent(font());
+    followButton->setIconSize(QSize(extent, extent));
     chipIcon->setPixmap(IconUtils::tintedSymbolicIcon(
         QStringLiteral(":/icons/message-balloon"), iconColor)
                             .pixmap(extent, extent));

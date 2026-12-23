@@ -25,6 +25,7 @@
 class QEvent;
 class QHBoxLayout;
 class QLabel;
+class QPushButton;
 class QTimer;
 
 namespace Mattermost {
@@ -41,7 +42,7 @@ class ThreadSummaryWidget final : public QWidget
 public:
 
     ThreadSummaryWidget(Backend* session, BackendChannel& channel, BackendPost& rootPost,
-                        QWidget* followButton, QWidget* parent, Account* account);
+                        QPushButton* followButton, QWidget* parent, Account* account);
     void setSession(Backend* session);
     void retirePresentation();
     QWidget* openThreadControl() const { return chip; }
@@ -80,7 +81,7 @@ private:
     bool replyChipFirst_ = false;
     QHBoxLayout* layout = nullptr;
     QWidget* chip = nullptr;
-    QWidget* followButton = nullptr;
+    QPushButton* followButton = nullptr;
     QHBoxLayout* chipLayout = nullptr;
     QLabel* chipIcon = nullptr;
     QLabel* chipCount = nullptr;
