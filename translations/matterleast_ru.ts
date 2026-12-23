@@ -4,6 +4,10 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
+        <source>Show follow icon next to reply count</source>
+        <translation>Показывать значок подписки рядом с числом ответов</translation>
+    </message>
+    <message>
         <source>Show last reply time next to reply count</source>
         <translation>Показывать время последнего ответа рядом с числом ответов</translation>
     </message>

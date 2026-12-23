@@ -198,6 +198,8 @@ private slots:
             QVERIFY(threads);
             QVERIFY(threads->findChild<QComboBox*>(QStringLiteral("threadTimestampFormat")));
             QVERIFY(threads->findChild<QCheckBox*>(QStringLiteral("showLastReplyTime")));
+            auto* follow = threads->findChild<QCheckBox*>(QStringLiteral("showThreadFollowIcon"));
+            QVERIFY(follow && follow->isChecked());
             QVERIFY(emoji);
             QVERIFY(emoji->findChild<QCheckBox*>(QStringLiteral("renderClassicSmileys")));
             QVERIFY(emoji->findChild<QComboBox*>(QString::fromLatin1(EMOJI_ANIMATION_MODE)));

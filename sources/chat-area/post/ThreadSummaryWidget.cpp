@@ -100,6 +100,10 @@ ThreadSummaryWidget::ThreadSummaryWidget(Backend* backend, BackendChannel& chann
     chipLayout->addWidget(chipCount, 0, Qt::AlignVCenter);
 
     auto* options = MLOptions::instance();
+    auto* showFollow = options->optionObject(SHOW_THREAD_FOLLOW_ICON, true);
+    if (!showFollow->value().toBool()) followButton->hide();
+    connect(showFollow, &MLOptionObject::changed, followButton,
+            [subscription](const QVariant& value) { subscription->setVisible(value.toBool()); });
     connect(options->optionObject(SHOW_LAST_REPLY_TIME, false), &MLOptionObject::changed,
             this, &ThreadSummaryWidget::refreshReplyTime);
     connect(options->optionObject(THREAD_RELATIVE_TIMESTAMPS, THREAD_RELATIVE_TIMESTAMPS_DEFAULT),

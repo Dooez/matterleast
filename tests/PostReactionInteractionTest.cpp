@@ -237,6 +237,10 @@ private slots:
         root->addReaction(QStringLiteral("user-a"), QStringLiteral("eyes"));
         root->addReaction(QStringLiteral("user-b"), QStringLiteral("eyes"));
 
+        auto* showFollow = MLOptions::instance()->optionObject(SHOW_THREAD_FOLLOW_ICON, true);
+        const auto oldFollow = showFollow->value();
+        const auto restoreFollow = qScopeGuard([&] { showFollow->setValue(oldFollow); });
+        showFollow->setValue(false);
         ChatArea area(&account, *channel, QString(), false);
         PostWidget widget(account, *root, nullptr, &area);
         auto* summary = widget.findChild<ThreadSummaryWidget*>();
@@ -249,6 +253,8 @@ private slots:
         auto* bell = summary->findChild<QPushButton*>("threadSummaryFollowButton");
         QVERIFY(bell);
         QCOMPARE(row->itemAt(3)->widget(), bell);
+        QVERIFY(bell->isHidden());
+        showFollow->setValue(true);
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
         auto* firstParticipant = row->itemAt(0)->widget();
         auto* secondParticipant = row->itemAt(1)->widget();
@@ -297,6 +303,14 @@ private slots:
         QCOMPARE(row->itemAt(1)->widget(), bell);
         QVERIFY(bell->isVisible());
         QVERIFY(!bell->geometry().intersects(chip->geometry()));
+        const int widthWithBell = summary->sizeHint().width();
+        showFollow->setValue(false);
+        QVERIFY(!bell->isVisible());
+        QVERIFY(chip->isVisible());
+        QVERIFY(summary->sizeHint().width() < widthWithBell);
+        showFollow->setValue(true);
+        QVERIFY(bell->isVisible());
+        QCOMPARE(summary->sizeHint().width(), widthWithBell);
         auto* showTime = MLOptions::instance()->optionObject(SHOW_LAST_REPLY_TIME, false);
         auto* relative = MLOptions::instance()->optionObject(THREAD_RELATIVE_TIMESTAMPS, THREAD_RELATIVE_TIMESTAMPS_DEFAULT);
         const auto oldShow = showTime->value();

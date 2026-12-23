@@ -4,6 +4,10 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
+        <source>Show follow icon next to reply count</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Show last reply time next to reply count</source>
         <translation>Show last reply time next to reply count</translation>
     </message>
