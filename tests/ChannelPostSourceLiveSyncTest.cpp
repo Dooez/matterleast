@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QStandardPaths>
@@ -182,6 +183,9 @@ class ChannelPostSourceLiveSyncTest : public QObject
 private slots:
     void initTestCase()
     {
+        // Establish the Windows settings scope before MLOptions is created.
+        QCoreApplication::setOrganizationName(QStringLiteral("matterleast-tests"));
+        QCoreApplication::setApplicationName(QStringLiteral("channel-post-source-live-sync-test"));
         QStandardPaths::setTestModeEnabled(true);
     }
 
@@ -539,11 +543,13 @@ private slots:
         const auto oldMode = account.threadOverride(channel.id);
         const auto restore = qScopeGuard([&] { account.setThreadMode(channel.id, oldMode); });
         account.setThreadMode(channel.id, ThreadDisplayMode::LatestResponse);
+        QCOMPARE(account.threadMode(channel.id), ThreadDisplayMode::LatestResponse);
         ChannelPostSource mixed(account.posts(), channel, nullptr, ChannelHistoryMode::Inline);
         LatestResponsePostSource source(mixed, account.posts(), channel);
         QTRY_COMPARE(source.itemCount(), 1);
 
         ChatArea area(&account, channel, QString(), false);
+        QVERIFY(area.latestResponse());
         ChatLogWidget log;
         log.configure(account, area);
         log.resize(480, 400);
@@ -551,6 +557,9 @@ private slots:
         log.show();
         QTRY_COMPARE(log.visibleRange().first, 0);
         QTRY_VERIFY(source.canRequestBeforeFirst());
+        auto* bar = log.verticalScrollBar();
+        bar->setValue(bar->minimum());
+        QCOMPARE(bar->value(), bar->minimum());
         const int previous = server.requests.size();
         server.beforeLimit = 25;
         server.holdNextBefore = true;
