@@ -267,6 +267,8 @@ public:
                         body = QJsonDocument(uploadSession).toJson();
                     } else if (requestLine.startsWith("GET /api/v4/uploads/" + QByteArray(26, 's') + " ")) {
                         uploadInspectionOffsets.append(int(uploadedBytes.size()));
+                        if (holdFirstInspection && uploadInspectionOffsets.size() == 1)
+                            return;
                         uploadSession.insert("file_offset", int(uploadedBytes.size()));
                         body = QJsonDocument(uploadSession).toJson();
                     } else if (requestLine.startsWith("POST /api/v4/uploads/" + QByteArray(26, 's') + " ")) {
@@ -644,6 +646,7 @@ public:
     bool enableFileAttachments = true;
     QJsonObject uploadSession;
     QByteArray uploadedBytes;
+    bool holdFirstInspection = false;
     bool holdFirstUploadResponse = false;
     QPointer<QTcpSocket> heldUploadSocket;
     QList<int> uploadParts;
