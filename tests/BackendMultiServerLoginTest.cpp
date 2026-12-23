@@ -241,6 +241,7 @@ private slots:
         QFETCH(bool, modify);
         const QString me(26, QLatin1Char('a')), peer(26, QLatin1Char('b'));
         FakeMattermostServer server(me.toUtf8());
+        server.holdFirstUploadResponse = restage;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         Backend backend;
         bool ready = false;
@@ -273,8 +274,15 @@ private slots:
             return;
         }
         if (restage) {
+            // Simulate recovery on a fresh transport. Releasing the staged record
+            // alone leaves its multipart reply alive in the old connection pool.
+            QVERIFY(server.heldUploadSocket);
             uploads.release(id);
+            backend.httpTransport().reset();
+            QTRY_VERIFY(!server.heldUploadSocket);
+            QVERIFY(server.uploadInspectionOffsets.isEmpty());
             id = uploads.stage(*channel, file.fileName());
+            QVERIFY(!id.isEmpty());
         }
         DraftService drafts(storage);
         drafts.setBackend(&backend);
@@ -291,10 +299,10 @@ private slots:
         QCOMPARE(uploads.upload(id)->fileId, QString(26, QLatin1Char('f')));
         QCOMPARE(uploads.upload(id)->progressPercent, 100);
         QCOMPARE(server.uploadCreates, 1);
-        QCOMPARE(server.uploadInspections, 1);
-        QCOMPARE(server.uploadRequests, 0);
         QCOMPARE(server.uploadParts, QList<int>({8 * mb, 8 * mb, mb - 17}));
         QVERIFY(server.uploadedBytes == content);
+        QCOMPARE(server.uploadInspectionOffsets, QList<int>({5 * mb + 17}));
+        QCOMPARE(server.uploadRequests, 0);
         QTRY_COMPARE(server.postCreates.size(), 1);
         QCOMPARE(server.postCreates.first().value("file_ids").toArray(), QJsonArray{QString(26, QLatin1Char('f'))});
         QVERIFY(outbox.pendingPost(pending)->retryWindowStartedAt > 0);
