@@ -741,9 +741,15 @@ if(TARGET matterleast-widgets)
     add_test(NAME login-bootstrap-test COMMAND login-bootstrap-test)
     set_tests_properties(login-bootstrap-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    add_executable(channel-post-source-live-sync-test ChannelPostSourceLiveSyncTest.cpp)
+    add_executable(channel-post-source-live-sync-test ChannelPostSourceLiveSyncTest.cpp
+        "${CMAKE_SOURCE_DIR}/resource.qrc")
     target_link_libraries(channel-post-source-live-sync-test PRIVATE matterleast-widgets Qt${QT_VERSION_MAJOR}::Test)
-    add_test(NAME channel-post-source-live-sync-test COMMAND channel-post-source-live-sync-test)
+    if(WIN32)
+        add_test(NAME channel-post-source-live-sync-test COMMAND channel-post-source-live-sync-test
+            -o "${CMAKE_CURRENT_BINARY_DIR}/channel-post-source-live-sync-test.txt,txt")
+    else()
+        add_test(NAME channel-post-source-live-sync-test COMMAND channel-post-source-live-sync-test)
+    endif()
     set_tests_properties(channel-post-source-live-sync-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 

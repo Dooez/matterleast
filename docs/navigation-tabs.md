@@ -83,6 +83,11 @@ model merely to change its presentation.
 
 ## Desktop thread navigation
 
+**Appearance → General → Thread display → Show follow icon next to reply count** defaults to
+on. Turning it off hides the bell in existing and new thread summaries.
+The reply count still opens the thread. Post actions and the thread header
+retain their follow controls, and subscriptions are unchanged.
+
 **Navigation → Threads → Open threads in the current tab** is off by default
 (`navigation/openThreadsInCurrentTab`). When enabled, opening a thread from
 a post, sidebar or resolved thread link replaces the active unpinned destination.

@@ -75,6 +75,8 @@ public:
      * Persist one authoritative oldest->newest tail window. rootId is empty for
      * the main channel timeline and non-empty for thread replies.
      */
+    void storeActivity(const QString& channelId, const QJsonObject& data);
+    QJsonObject loadActivity(const QString& channelId);
     bool storeTailWindow(const QString& channelId,
                          const QString& rootId,
                          const QStringList& chronologicalPostIds, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);

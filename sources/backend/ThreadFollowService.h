@@ -20,6 +20,8 @@
 #include <optional>
 
 #include <QObject>
+#include <QCache>
+#include <QHash>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -70,6 +72,8 @@ public:
 
     void queryThread(const QString& teamId, const QString& threadId,
                      ThreadStateCallback callback);
+    // A floating toolbar must not initiate a membership request on hover.
+    std::optional<bool> cachedFollowing(const QString& threadId) const;
     void queryFollowing(const QString& teamId, const QString& threadId,
                         std::function<void(std::optional<bool>)> callback);
     /** Re-query server follow membership and publish the authoritative state. */
@@ -78,6 +82,7 @@ public:
     void applyServerFollowingState(const QString& teamId,
                                    const QString& threadId,
                                    bool following);
+    void acceptFollowingSnapshot(const QVector<ThreadSummary>& threads);
     void queryFollowingThreads(ThreadListCallback callback);
     void queryUnreadThreads(ThreadListCallback callback);
     void querySubscriptionHistory(ThreadListCallback callback);
@@ -87,6 +92,9 @@ public:
                            const QString& before = {}, uint64_t beforeTime = 0);
     void setFollowing(const QString& teamId, const QString& threadId, bool following,
                       std::function<void(bool)> callback = {});
+    // Invert the confirmed state, resolving unknown membership on demand.
+    void toggleFollowing(const QString& teamId, const QString& threadId,
+                         std::function<void(bool)> callback = {});
     bool followUpdatePending(const QString& threadId) const { return _pendingUpdates.contains(threadId); }
     void markThreadUnread(const QString& teamId, const QString& threadId,
                           const QString& postId,
@@ -105,12 +113,16 @@ signals:
      * metadata changes without changing follow membership.
      */
     void followingChanged(const QString& teamId, const QString& threadId, bool following);
+    // Membership decisions for open controls, without invalidating the list or restarting auto-unfollow.
+    void membershipResolved(const QString& threadId, bool following);
     // Actual follow commands/events only, never a membership lookup or read receipt.
     void subscriptionChanged(const QString& threadId, bool following);
     void followUpdateChanged(const QString& threadId);
 
 private:
     explicit ThreadFollowService(Backend& backend);
+    void changeFollowing(const QString& teamId, const QString& threadId,
+                         std::optional<bool> desired, std::function<void(bool)> callback);
     QString threadPath(const QString& teamId, const QString& threadId) const;
     enum class Listing { Following, Unread, Subscriptions };
     void queryThreads(Listing mode, ThreadListCallback callback);
@@ -124,6 +136,18 @@ private:
     Backend& _backend;
     HTTPConnector _httpConnector;
     QSet<QString> _pendingUpdates;
+    using MembershipCallback = std::function<void(std::optional<bool>)>;
+    struct Membership { bool following; qint64 expires; };
+    QCache<QString, Membership> _memberships{512};
+    QSet<QString> _snapshotRoots;
+    struct Lookup {
+        quint64 generation = 0;
+        QVector<MembershipCallback> callbacks;
+    };
+    quint64 _lookupGeneration = 0;
+    QHash<QString, Lookup> _lookups;
+    void startMembershipLookup(const QString& teamId, const QString& threadId, bool refresh);
+    void resolveMembership(const QString& root, std::optional<bool> state);
 };
 
 } // namespace Mattermost

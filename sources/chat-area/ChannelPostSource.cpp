@@ -73,6 +73,7 @@ ChannelPostSource::ChannelPostSource(PostRepository& repository,
     , hasRootCountEstimate(historyMode == ChannelHistoryMode::Inline || channelInstance.has_total_msg_count_root)
 {
     bindTypingContext({});
+    trackCachedTail(repository_, {}, historyMode);
     if (hasRootCountEstimate) {
         // A zero message counter is still only an estimate: a channel may
         // contain count-excluded system roots. Keep one unavailable bootstrap
@@ -777,6 +778,12 @@ void ChannelPostSource::requestRange(int first,
                     }
 
                     if (safeToPublish && pageFirst >= 0) {
+                        // A confirmed page supersedes cached provisional identities.
+                        // Navigation islands retain their own reconciliation above.
+                        if (!guard->provisionalWindow.isValid()) {
+                            for (const auto& id : result.postIds)
+                                guard->provisionalPostIds.remove(id);
+                        }
                         guard->publishExactWindow(guard->assignExactWindow(
                             pageFirst, result.postIds));
                     }
@@ -1917,7 +1924,7 @@ void ChannelPostSource::hydrateCachedTail()
     if (startupTailHandled) return;
     QPointer<ChannelPostSource> guard(this);
     repository.loadCachedChannelTail(
-        channel, ServerPageSize,
+        channel, historyMode == ChannelHistoryMode::Inline ? InlineCacheWindowSize : ClassicCacheWindowSize,
         [guard](const PostRepository::Page& result) {
             if (!guard || guard->startupTailHandled) {
                 return;

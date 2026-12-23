@@ -32,7 +32,7 @@ class OutboxPostSource final : public AbstractPostSource
 public:
     // Compose the existing channel/thread, visibility and outbox layers.
     static OutboxPostSource* create(PostRepository& repository, PendingPostService& outbox,
-                                    BackendChannel& channel, const QString& rootId, QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
+                                    BackendChannel& channel, const QString& rootId, QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed, bool latest = false);
 
     OutboxPostSource(AbstractPostSource& source,
                      PendingPostService& outbox,

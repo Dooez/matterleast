@@ -4,7 +4,51 @@
 <context>
     <name>ApplicationSettings</name>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="312"/>
+        <source>Show a bell on followed threads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show last reply time next to reply count</source>
+        <translation>Show last reply time next to reply count</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Classic</translation>
+    </message>
+    <message>
+        <source>Inline threads</source>
+        <translation>Inline threads</translation>
+    </message>
+    <message>
+        <source>Latest response</source>
+        <translation>Latest response</translation>
+    </message>
+    <message>
+        <source>Thread display</source>
+        <translation>Thread display</translation>
+    </message>
+    <message>
+        <source>Channel default</source>
+        <translation>Channel default</translation>
+    </message>
+    <message>
+        <source>Direct message default</source>
+        <translation>Direct message default</translation>
+    </message>
+    <message>
+        <source>Group message default</source>
+        <translation>Group message default</translation>
+    </message>
+    <message>
+        <source>Reorder interval (0 = instant)</source>
+        <translation>Reorder interval (0 = instant)</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="311"/>
         <source>Activity</source>
         <translation>Activity</translation>
     </message>
@@ -4676,7 +4720,11 @@
 <context>
     <name>Mattermost::ChatLogWidget</name>
     <message>
-        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2080"/>
+        <source>Loading older messages</source>
+        <translation>Loading older messages</translation>
+    </message>
+    <message>
+        <location filename="../sources/chat-area/ChatLogWidget.cpp" line="2052"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7631,8 +7679,32 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="317"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="318"/>
+        <source>Thread subscription</source>
+        <translation>Thread subscription</translation>
+    </message>
+    <message>
+        <source>Checking thread subscription…</source>
+        <translation>Checking thread subscription…</translation>
+    </message>
+    <message>
+        <source>Thread subscription unavailable</source>
+        <translation>Thread subscription unavailable</translation>
+    </message>
+    <message>
+        <source>Follow thread</source>
+        <translation>Follow thread</translation>
+    </message>
+    <message>
+        <source>Unfollow thread</source>
+        <translation>Unfollow thread</translation>
+    </message>
+    <message>
+        <source>Could not change thread subscription.</source>
+        <translation>Could not change thread subscription.</translation>
+    </message>
+    <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="257"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="258"/>
         <source>Select message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10378,6 +10450,26 @@ Option 3
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Thread display mode</source>
+        <translation>Thread display mode</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Classic</translation>
+    </message>
+    <message>
+        <source>Inline threads</source>
+        <translation>Inline threads</translation>
+    </message>
+    <message>
+        <source>Latest response</source>
+        <translation>Latest response</translation>
+    </message>
+    <message>
+        <source>Use default (%1)</source>
+        <translation>Use default (%1)</translation>
+    </message>
     <message>
         <location filename="../sources/SettingsWindowPlugins.cpp" line="161"/>
         <source>

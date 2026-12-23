@@ -91,6 +91,8 @@ static constexpr int EMOJI_ANIMATION_MODE_DEFAULT = 1;
 static constexpr const char* THREAD_RELATIVE_TIMESTAMPS =
     "chat/threadRelativeTimestamps";
 static constexpr bool THREAD_RELATIVE_TIMESTAMPS_DEFAULT = true;
+static constexpr const char* SHOW_LAST_REPLY_TIME = "chat/showLastReplyTime";
+static constexpr const char* SHOW_THREAD_FOLLOW_ICON = "chat/showThreadFollowIcon";
 
 static constexpr const char* INTERFACE_LANGUAGE = "appearance/interfaceLanguage";
 static constexpr const char* INTERFACE_LANGUAGE_DEFAULT = "system";

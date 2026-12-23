@@ -891,6 +891,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
         return;
     }
     const bool mixed = inlineThreadsEnabled && inlineThreadsEnabled(channel.id);
+    const bool latest = latestResponseEnabled && latestResponseEnabled(channel.id);
     const bool inlineTarget = mixed && destination == PostTarget::Automatic;
     if (BackendPost* cached = channel.postIdToPost.value(postId, nullptr)) {
         if (unreadContextRequired && cached->root_id.isEmpty()
@@ -973,7 +974,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
     const QString channelId = channel.id;
     repository.loadChannelAround(
         channel, postId,
-        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed](
+        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed, latest](
             const PostRepository::Context& context) {
             if (!guard || !guard->navigationRequests.isCurrent(navigationGeneration))
                 return;
@@ -982,7 +983,8 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                 return;
             }
 
-            if (mixed != (guard->inlineThreadsEnabled && guard->inlineThreadsEnabled(channelId)))
+            if (latest != (guard->latestResponseEnabled && guard->latestResponseEnabled(channelId))
+                || mixed != (guard->inlineThreadsEnabled && guard->inlineThreadsEnabled(channelId)))
                 return;
             if (destination == PostTarget::ParentChannel || (mixed && destination == PostTarget::Automatic)) {
                 guard->presentPost(channelId, postId, {}, context.postIds,
@@ -1010,7 +1012,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
                                inTab, destination == PostTarget::UnreadAutomatic
                                    || destination == PostTarget::ReplyThreadOnly);
         },
-        true, contextFetchPerSide, targetAlreadyFetched, channelHistoryMode(mixed));
+        true, contextFetchPerSide, targetAlreadyFetched, channelHistoryMode(mixed || latest));
 }
 
 } // namespace Mattermost

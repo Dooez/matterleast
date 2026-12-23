@@ -14,6 +14,7 @@
 #include <QToolButton>
 #include <QCoreApplication>
 #include <QPainter>
+#include <QPixmap>
 #include <QPointer>
 #include <QWidget>
 
@@ -51,9 +52,10 @@ private:
         painter.setPen(palette().color(QPalette::PlaceholderText));
         painter.drawText(QRect(0, 0, space, height()), Qt::AlignVCenter,
                          fontMetrics().elidedText(text(), Qt::ElideRight, space));
-        IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
-                                      ThreadAppearance::instance().colors().accentFor(root_, palette()))
-            .paint(&painter, width() - side, (height() - side) / 2, side, side);
+        const auto color = ThreadAppearance::instance().colors().accentFor(root_, palette());
+        const auto balloon = IconUtils::tintedSymbolicPixmap(
+            QStringLiteral(":/icons/message-balloon"), color, QSize(side, side), devicePixelRatioF());
+        painter.drawPixmap(width() - side, (height() - side) / 2, balloon);
     }
 
     QString root_;
@@ -127,9 +129,8 @@ private:
         // A reply can be loaded before its starter or its server summary.
         const auto* known = channel_.postIdToPost.value(knownReply_);
         if (known && !known->isDeleted) return true;
-        for (const auto& relation : std::as_const(channel_.rootIdAndPostList)) {
-            if (relation.first != root_) continue;
-            const auto* post = channel_.postIdToPost.value(relation.second);
+        for (const auto& replyId : channel_.replyIds(root_)) {
+            const auto* post = channel_.postIdToPost.value(replyId);
             if (post && !post->isDeleted) {
                 knownReply_ = post->id;
                 return true;

@@ -38,10 +38,14 @@ public:
 
     ~AbstractPostSource() override = default;
 
+    // The authoritative source decides how to place a pinned post and its context.
+    virtual bool adoptNavigationContext(const QString&, const QStringList&, bool, bool) { return false; }
+
     // Only the authoritative channel/thread source implements recovery.
     virtual void resyncAfterReconnect() {}
     // Keep recovery demand and dirty state with the logical source, not a view.
     void setRecoveryDemand(bool requested);
+    bool recoveryRequested() const { return recoveryDemand_; }
     void requestRecovery();
 
     // Only channel/thread sources own transient conversation activity.
@@ -182,6 +186,7 @@ protected:
     void mappingChanged(int first, int last) { emit layoutChanged(first, last); }
 
 signals:
+    void recoveryDemandChanged(bool active);
     void itemCountChanged(int count);
     void typingChanged();
 
@@ -214,6 +219,10 @@ signals:
     // Compatibility pagination has no logical range until the prepend is
     // resolved. Notify independently of ordinary range completions.
     void beforeFirstRequestFinished();
+
+protected:
+    // A queued or deferred recovery must not be overtaken by a live cursor.
+    bool recoveryPending() const { return recoveryPending_; }
 
 private:
     void scheduleRecovery();

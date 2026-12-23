@@ -113,6 +113,7 @@ ThreadPostSource::ThreadPostSource(PostRepository& repository,
     , rootId(std::move(sourceRootId))
 {
     bindTypingContext(rootId);
+    trackCachedTail(repository_, rootId, ChannelHistoryMode::Collapsed);
     postIds.resize(currentLogicalCount());
     if (!postIds.isEmpty()) {
         // The requested root identity exists even before its body/summary is
@@ -1236,7 +1237,7 @@ void ThreadPostSource::hydrateCachedTail()
     repository.recordChannelOpened(channel.id);
     QPointer<ThreadPostSource> guard(this);
     repository.loadCachedThreadTail(
-        channel, rootId, ServerBlockSize,
+        channel, rootId, ThreadCacheWindowSize,
         [guard](const PostRepository::Page& result) {
             if (!guard)
                 return;

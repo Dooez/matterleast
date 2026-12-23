@@ -127,7 +127,7 @@ void MainWindow::revealDockRoot(ChatArea* thread, quint64 navigationGeneration)
                                                        context.reachedOldest, context.reachedNewest)
                     && parent->lockNavigationToPost(rootId, 0))
                     parent->highlightPostWhenReady(rootId, {}, false);
-            }, true, 0, false, channelHistoryMode(parent->inlineThreads()));
+            }, true, 0, false, parent->historyMode());
     };
     if (parent->getChannel().postIdToPost.contains(rootId)) {
         QTimer::singleShot(0, parent, reveal);

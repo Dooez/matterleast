@@ -75,6 +75,12 @@ ThreadFollowService::ThreadFollowService(Backend& sourceBackend)
     , _backend(sourceBackend)
     , _httpConnector(&sourceBackend.networkSession())
 {
+    connect(&_backend, &Backend::onRealtimeRecovered, this, [this] {
+        _memberships.clear();
+        _snapshotRoots.clear();
+        const auto pending = _lookups.keys();
+        for (const auto& root : pending) resolveMembership(root, std::nullopt);
+    });
     // A GET for an unfollowed thread is expected to fail because the server's
     // GetThreadForUser path only exposes following memberships. Keep those
     // expected 4xx responses local instead of surfacing them as global errors.
@@ -123,29 +129,82 @@ void ThreadFollowService::queryThread(const QString& teamId,
         }));
 }
 
+void ThreadFollowService::acceptFollowingSnapshot(const QVector<ThreadSummary>& threads)
+{
+    // Absence from a paginated list does not establish non-membership.
+    _snapshotRoots.clear();
+    for (const auto& thread : threads) {
+        if (thread.id.isEmpty() || _snapshotRoots.contains(thread.id)) continue;
+        _snapshotRoots.insert(thread.id);
+        _memberships.remove(thread.id);
+        resolveMembership(thread.id, true);
+    }
+}
+
+void ThreadFollowService::resolveMembership(const QString& root, std::optional<bool> state)
+{
+    const auto callbacks = _lookups.take(root).callbacks;
+    if (state.has_value()) {
+        if (!*state) _snapshotRoots.remove(root);
+        if (!_snapshotRoots.contains(root))
+            _memberships.insert(root, new Membership{*state, QDateTime::currentMSecsSinceEpoch() + 60000});
+        emit membershipResolved(root, *state);
+    }
+    for (const auto& callback : callbacks)
+        if (callback) callback(state);
+}
+
+std::optional<bool> ThreadFollowService::cachedFollowing(const QString& threadId) const
+{
+    if (_snapshotRoots.contains(threadId))
+        return true;
+    if (const auto* cached = _memberships.object(threadId);
+        cached && cached->expires > QDateTime::currentMSecsSinceEpoch())
+        return cached->following;
+    return std::nullopt;
+}
+
 void ThreadFollowService::queryFollowing(const QString& teamId,
                                          const QString& threadId,
                                          std::function<void(std::optional<bool>)> callback)
 {
-    queryThread(teamId, threadId,
-        [callback = std::move(callback)](const ThreadState& state) {
-            if (!callback)
-                return;
-            if (state.available || state.notFound)
-                callback(state.available);
-            else
-                callback(std::nullopt);
-        });
+    if (const auto cached = cachedFollowing(threadId)) {
+        if (callback) callback(cached);
+        return;
+    }
+    auto& waiting = _lookups[threadId];
+    waiting.callbacks.append(std::move(callback));
+    if (!waiting.generation)
+        startMembershipLookup(teamId, threadId, false);
 }
 
 void ThreadFollowService::refreshFollowing(const QString& teamId,
                                            const QString& threadId)
 {
-    queryFollowing(teamId, threadId,
-        [this, teamId, threadId](std::optional<bool> following) {
-            if (following)
-                emit followingChanged(teamId, threadId, *following);
-        });
+    // An own reply may have changed membership. Keep existing waiters but
+    // supersede their GET and let new callers join the fresh lookup.
+    _snapshotRoots.remove(threadId);
+    _memberships.remove(threadId);
+    startMembershipLookup(teamId, threadId, true);
+}
+
+void ThreadFollowService::startMembershipLookup(const QString& teamId,
+                                                const QString& threadId, bool refresh)
+{
+    const auto generation = ++_lookupGeneration;
+    _lookups[threadId].generation = generation;
+    queryThread(teamId, threadId, [this, teamId, threadId, generation, refresh](const ThreadState& state) {
+        // Events, accepted snapshots and recovery retire older GETs.
+        const auto it = _lookups.constFind(threadId);
+        if (it == _lookups.cend() || it->generation != generation) return;
+        if (!state.available && !state.notFound) {
+            resolveMembership(threadId, std::nullopt);
+            return;
+        }
+        resolveMembership(threadId, state.available);
+        if (refresh)
+            emit followingChanged(teamId, threadId, state.available);
+    });
 }
 
 void ThreadFollowService::applyServerFollowingState(const QString& teamId,
@@ -154,9 +213,9 @@ void ThreadFollowService::applyServerFollowingState(const QString& teamId,
 {
     if (threadId.isEmpty())
         return;
+    // DM/GM events can omit the team. Membership belongs to the session and root.
     emit subscriptionChanged(threadId, following);
-    if (teamId.isEmpty())
-        return;
+    resolveMembership(threadId, following);
     emit followingChanged(teamId, threadId, following);
 }
 
@@ -504,34 +563,64 @@ void ThreadFollowService::setFollowing(const QString& teamId,
                                        bool following,
                                        std::function<void(bool)> callback)
 {
+    changeFollowing(teamId, threadId, following, std::move(callback));
+}
+
+void ThreadFollowService::toggleFollowing(const QString& teamId,
+                                         const QString& threadId,
+                                         std::function<void(bool)> callback)
+{
+    changeFollowing(teamId, threadId, std::nullopt, std::move(callback));
+}
+
+void ThreadFollowService::changeFollowing(const QString& teamId, const QString& threadId,
+                                           std::optional<bool> desired, std::function<void(bool)> callback)
+{
     if (teamId.isEmpty() || threadId.isEmpty() || _backend.getLoginUser().id.isEmpty()
         || _backend.networkSession().retired() || followUpdatePending(threadId)) {
-        if (callback) {
+        if (callback)
             callback(false);
-        }
         return;
     }
 
+    // Reserve the mutation before resolving membership. A second control
+    // must not start another toggle while the first click awaits a GET.
     _pendingUpdates.insert(threadId);
     emit followUpdateChanged(threadId);
-    NetworkRequest request(_backend.networkSession(), threadPath(teamId, threadId) + QStringLiteral("/following"));
-    const auto completed = HttpResponseCallback(
-        [this, teamId, threadId, following, callback = std::move(callback)](
-            const QJsonDocument&, const QNetworkReply& reply) {
-            const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            const bool success = reply.error() == QNetworkReply::NoError
-                && status >= 200 && status < 300;
-            if (success)
-                applyServerFollowingState(teamId, threadId, following);
-            _pendingUpdates.remove(threadId);
-            emit followUpdateChanged(threadId);
-            if (callback)
-                callback(success);
+    auto finish = [this, threadId, callback = std::move(callback)](bool success) {
+        _pendingUpdates.remove(threadId);
+        emit followUpdateChanged(threadId);
+        if (callback)
+            callback(success);
+    };
+    auto send = [this, teamId, threadId, finish](std::optional<bool> following) {
+        if (!following || _backend.networkSession().retired()) {
+            finish(false);
+            return;
+        }
+        NetworkRequest request(_backend.networkSession(), threadPath(teamId, threadId) + QStringLiteral("/following"));
+        const auto completed = HttpResponseCallback(
+            [this, teamId, threadId, following = *following, finish](
+                const QJsonDocument&, const QNetworkReply& reply) {
+                const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                const bool success = reply.error() == QNetworkReply::NoError
+                    && status >= 200 && status < 300;
+                if (success)
+                    applyServerFollowingState(teamId, threadId, following);
+                finish(success);
+            });
+        if (*following)
+            _httpConnector.put(request, QByteArrayCreator(QJsonObject{}), completed);
+        else
+            _httpConnector.del(request, QByteArrayCreator(QByteArray()), completed);
+    };
+    if (desired.has_value()) {
+        send(desired);
+    } else {
+        queryFollowing(teamId, threadId, [send](std::optional<bool> current) {
+            send(current.has_value() ? std::optional<bool>(!*current) : std::nullopt);
         });
-    if (following)
-        _httpConnector.put(request, QByteArrayCreator(QJsonObject{}), completed);
-    else
-        _httpConnector.del(request, QByteArrayCreator(QByteArray()), completed);
+    }
 }
 
 void ThreadFollowService::markThreadUnread(const QString& teamId,

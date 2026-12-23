@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QLoggingCategory>
@@ -386,6 +387,7 @@ int PostCacheStore::storePosts(const QJsonObject& postsObject)
     }
 
     const qint64 timestamp = nowMs();
+    QHash<QString, bool> channelEligibility;
     QJsonObject eligiblePosts;
     for (auto it = postsObject.constBegin(); it != postsObject.constEnd(); ++it) {
         if (!it->isObject()) {
@@ -394,8 +396,12 @@ int PostCacheStore::storePosts(const QJsonObject& postsObject)
         const QJsonObject post = it->toObject();
         const QString postId = post.value(QStringLiteral("id")).toString(it.key());
         const QString channelId = post.value(QStringLiteral("channel_id")).toString();
-        if (postId.isEmpty() || channelId.isEmpty()
-            || !isChannelEligible(channelId, timestamp)) {
+        if (postId.isEmpty() || channelId.isEmpty()) continue;
+        auto eligible = channelEligibility.find(channelId);
+        if (eligible == channelEligibility.end()) {
+            eligible = channelEligibility.insert(channelId, isChannelEligible(channelId, timestamp));
+        }
+        if (!eligible.value()) {
             continue;
         }
         eligiblePosts.insert(postId, post);
@@ -556,6 +562,35 @@ QJsonObject PostCacheStore::loadThread(const QString& channelId,
     return result;
 }
 
+// A separate discriminator keeps projection metadata out of both cursor windows.
+void PostCacheStore::storeActivity(const QString& channelId, const QJsonObject& data)
+{
+    if (!hasAccount() || !isChannelEligible(channelId, nowMs())) return;
+    QSqlQuery q(database);
+    q.prepare(QStringLiteral(
+        "INSERT INTO tail_windows(account_id,channel_id,root_id,include_replies,observed_at,post_ids)"
+        " VALUES(?,?,'',2,?,?) ON CONFLICT(account_id,channel_id,root_id,include_replies)"
+        " DO UPDATE SET observed_at=excluded.observed_at,post_ids=excluded.post_ids"
+        " WHERE excluded.observed_at>=tail_windows.observed_at"));
+    q.addBindValue(accountId);
+    q.addBindValue(channelId);
+    q.addBindValue(data.value("edge").toVariant().toLongLong());
+    q.addBindValue(QJsonDocument(data).toJson(QJsonDocument::Compact));
+    q.exec();
+}
+
+QJsonObject PostCacheStore::loadActivity(const QString& channelId)
+{
+    if (!hasAccount() || !isChannelEligible(channelId, nowMs())) return {};
+    QSqlQuery q(database);
+    q.prepare(QStringLiteral("SELECT post_ids FROM tail_windows WHERE account_id=? AND channel_id=?"
+                             " AND root_id='' AND include_replies=2"));
+    q.addBindValue(accountId);
+    q.addBindValue(channelId);
+    if (!q.exec() || !q.next()) return {};
+    return QJsonDocument::fromJson(q.value(0).toByteArray()).object();
+}
+
 bool PostCacheStore::storeTailWindow(const QString& channelId,
                                          const QString& rootId,
                                          const QStringList& chronologicalPostIds, ChannelHistoryMode mode)
@@ -569,6 +604,8 @@ bool PostCacheStore::storeTailWindow(const QString& channelId,
     // provenance deliberately uses the non-null empty string as its root key.
     const QString storageRootId = rootId.isNull() ? QStringLiteral("") : rootId;
 
+    const int limit = !rootId.isEmpty() ? ThreadCacheWindowSize
+        : mode == ChannelHistoryMode::Inline ? InlineCacheWindowSize : ClassicCacheWindowSize;
     QJsonArray ids;
     QSet<QString> seen;
     for (const QString& postId : chronologicalPostIds) {
@@ -579,6 +616,27 @@ bool PostCacheStore::storeTailWindow(const QString& channelId,
         ids.push_back(postId);
     }
 
+    if (!ids.isEmpty() && ids.size() < limit) {
+        QSqlQuery prior(database);
+        prior.prepare(QStringLiteral("SELECT post_ids FROM tail_windows WHERE account_id=? AND channel_id=?"
+                                     " AND root_id=? AND include_replies=?"));
+        prior.addBindValue(accountId);
+        prior.addBindValue(channelId);
+        prior.addBindValue(storageRootId);
+        prior.addBindValue(int(mode));
+        if (prior.exec() && prior.next()) {
+            const auto old = QJsonDocument::fromJson(prior.value(0).toByteArray()).array();
+            for (int i = 0; i < old.size(); ++i) {
+                if (old.at(i) != ids.first()) continue;
+                for (int j = i - 1; j >= 0 && ids.size() < limit; --j) {
+                    if (seen.contains(old.at(j).toString())) break;
+                    ids.prepend(old.at(j));
+                }
+                break;
+            }
+        }
+    }
+    while (ids.size() > limit) ids.removeFirst();
     QSqlQuery query(database);
     query.prepare(QStringLiteral(
         "INSERT INTO tail_windows(account_id, channel_id, root_id, include_replies, observed_at, post_ids) "

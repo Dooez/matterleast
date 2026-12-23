@@ -277,6 +277,30 @@ Thread follow membership is server-owned. MatterLeast must not assume that posti
 a reply always enables following because the server can disable
 `ThreadAutoFollow`.
 
+The desktop floating action bar borrows one bell for the active row. Show a
+filled, foreground bell for a confirmed subscription and a secondary outline
+otherwise. Read existing session membership and track decisions for the bound
+root only. Moving the mouse must not start membership lookups. Clicking the
+bell toggles the subscription directly. If membership is unknown, resolve it
+first under the same per-root pending mutation guard. A failed lookup cannot
+send a follow or unfollow command. The context menu and tooltip share action
+labels. Standalone and list-owned buttons use the same command path.
+
+A confirmed subscription marks the channel root even before the first reply.
+Bubble places a passive bell above the delivery mark with the same inset.
+Modern places it after the time, restoring a continuation's header only while
+the indicator is shown. The reply chip has no subscription action. With the
+indicator enabled, roots with replies resolve membership after 120 ms of chip
+exposure. Other roots use existing session state without a per-post request.
+A confirmed Following snapshot establishes positive membership only, because the normal list
+is paginated. Other roots share in-flight lookups in the session's ThreadFollowService and
+reuse up to 512 direct results for one minute. Realtime recovery clears these cached results.
+A failed lookup supplies no membership decision. Positive snapshot entries update
+already-open controls, including ones that previously saw a negative result.
+Read receipts and snapshot refreshes do not count as follow commands or restart
+the automatic unfollow timer. The unread reply count uses the shared Following
+entry even if the user hides the bell.
+
 After a confirmed websocket `posted` event for the logged-in user's thread
 reply, `ThreadFollowService` re-queries the thread membership and publishes the
 authoritative result through `followingChanged`. This point is intentionally
@@ -286,6 +310,10 @@ the server has created the post and applied auto-follow.
 MatterLeast also consumes Mattermost's `thread_follow_changed` websocket event.
 That keeps an already-open thread bell and `FollowingModel` synchronized when
 follow/unfollow is changed from another client or another server path.
+Membership is keyed by session and thread root, including DM/GM events with
+no team ID. A confirmed change, a positive snapshot entry or realtime recovery
+supersedes outstanding membership requests for that root, including the
+refresh after an own reply.
 
 MatterLeast also consumes the user-scoped `thread_read_changed` event. Mattermost
 emits three forms: one concrete thread, all threads in one channel (notably

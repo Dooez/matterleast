@@ -101,6 +101,11 @@ A model decorator such as `FilteredPostSource` may intentionally map that index 
 `ChannelPostSource` index; geometry still sees only one contiguous logical sequence and never a fake
 row for filtered data.
 
+During delayed Latest Response history loading the desktop list allows scrolling one default
+row height before row zero. Negative offsets expose the indicator and have no logical hit target.
+A prepend captures the old first row with its signed offset and removes the spacer in the same
+transaction, even if paging continues. Completion and source replacement clear any remaining space.
+
 ## Semantic navigation and provisional indices
 
 A permalink, Attention item or unread-thread target is identified by **post ID**, not by its current

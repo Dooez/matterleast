@@ -232,6 +232,15 @@ public:
         return store->loadThread(channelId, rootId, limit);
     }
 
+    QJsonObject activityWindow(const QString& server, const QString& userId,
+                               const QString& channelId, const QJsonObject& write)
+    {
+        if (!selectAccount(server, userId)) return {};
+        if (write.isEmpty()) return store->loadActivity(channelId);
+        store->storeActivity(channelId, write);
+        return {};
+    }
+
     void storeTailWindow(const QString& server,
                          const QString& userId,
                          const QString& channelId,
@@ -609,6 +618,22 @@ void PostCacheService::loadThread(const QString& server,
                 Qt::QueuedConnection);
         },
         Qt::QueuedConnection);
+}
+
+void PostCacheService::activityWindow(const QString& server, const QString& userId,
+                                      const QString& channelId, QJsonObject write, ReadCallback read)
+{
+    if (!worker) {
+        if (read) read({});
+        return;
+    }
+    QPointer<QObject> context(&callbackContext);
+    auto* current = worker;
+    QMetaObject::invokeMethod(current, [=] {
+        const auto result = current->activityWindow(server, userId, channelId, write);
+        if (read && context)
+            QMetaObject::invokeMethod(context.data(), [=] { read(result); }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
 }
 
 void PostCacheService::storeChannelTailWindow(

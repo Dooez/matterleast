@@ -136,11 +136,13 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContex
     ui->listWidget->configure(account_, *this);
     setupHeaderUi();
     setupComposerUi();
-    mixedTimeline = account_.inlineThreads(channel.id);
-    connect(&account_, &Account::inlineThreadsChanged, this, [this](const QString& id, bool enabled) {
-        if (id != this->channel.id || enabled == mixedTimeline) return;
-        mixedTimeline = enabled;
-        account_.posts().setChannelUpdatesRequested(*this, this->channel, session() && isVisible(), channelHistoryMode(enabled));
+    displayMode = account_.threadMode(channel.id);
+    connect(&account_, &Account::threadModeChanged, this, [this](const QString& id) {
+        if (!id.isEmpty() && id != this->channel.id) return;
+        const auto mode = account_.threadMode(this->channel.id);
+        if (mode == displayMode) return;
+        displayMode = mode;
+        account_.posts().setChannelUpdatesRequested(*this, this->channel, session() && isVisible(), historyMode());
         replyInline({});
         if (!postSource) return;
         auto* list = ui->listWidget;
@@ -150,7 +152,7 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContex
             const int row = list->visibleRange().first;
             if (row >= 0 && row < postSource->itemCount()) {
                 if (const auto* post = postSource->postAt(row))
-                    anchor = !enabled && !post->root_id.isEmpty() ? post->root_id : post->id;
+                    anchor = !inlineThreads() && !post->root_id.isEmpty() ? post->root_id : post->id;
             }
         }
         if (active) list->setSource(nullptr);
@@ -166,7 +168,7 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContex
                             && ensurePinnedPostVisible(anchor, context.postIds,
                                                        context.reachedOldest, context.reachedNewest))
                             ensurePostVisible(anchor);
-                    }, true, 0, this->channel.postIdToPost.contains(anchor), channelHistoryMode(enabled));
+                    }, true, 0, this->channel.postIdToPost.contains(anchor), historyMode());
             }
         }
     });
@@ -911,7 +913,7 @@ void ChatArea::replyInline(const QString& root)
 void ChatArea::setupPostSource(const ChannelPostTarget* target)
 {
     if (!postSource) {
-        postSource = account_.createPostSource(channel, root_id, *this, channelHistoryMode(mixedTimeline));
+        postSource = account_.createPostSource(channel, root_id, *this, historyMode(), latestResponse());
         if (!postSource)
             return;
         auto* source = postSource->authoritativeSource();
@@ -1281,7 +1283,7 @@ void ChatArea::setSessionViewVisible(Backend* transport, bool visible)
         source->setTypingRequested(transport && visible);
         source->setRecoveryDemand(transport && visible);
     }
-    account_.posts().setChannelUpdatesRequested(*this, channel, transport && visible, channelHistoryMode(mixedTimeline));
+    account_.posts().setChannelUpdatesRequested(*this, channel, transport && visible, historyMode());
 }
 
 void ChatArea::onActivate(const ChannelPostTarget* target)

@@ -1,4 +1,5 @@
 #include "ChatLogWidget.h"
+#include "LatestResponsePostSource_p.h"
 #include "AttentionFlashLifetime.h"
 
 #include <functional>
@@ -17,6 +18,7 @@
 #include <QEvent>
 
 #include "ChatArea.h"
+#include "TypingIndicatorToast.h"
 #include "channel-tree/AttentionActivationPolicy.h"
 #include "OutboxPostSource.h"
 #include "backend/Account.h"
@@ -63,6 +65,19 @@ const char* sourceName(const AbstractPostSource* source)
     return source ? source->metaObject()->className() : "none";
 }
 
+bool latestResponseAtEnd(const AbstractPostSource& source, const BackendChannel& channel,
+                         const ConversationsManager& conversations, quint64 at, const QString& id)
+{
+    const auto* latest = dynamic_cast<const LatestResponsePostSource*>(source.authoritativeSource());
+    if (!latest || !latest->isNewestRoot(at, id))
+        return false;
+
+    // Match FollowingModel::observeVisiblePost for DMs whose unread span includes replies.
+    const bool direct = channel.type == BackendChannel::directChannel
+        || channel.type == BackendChannel::groupChannel;
+    return !direct || conversations.usesRootUnreadCounts(channel) || at >= channel.last_post_at;
+}
+
 } // namespace
 
 ChatLogWidget::ChatLogWidget(QWidget* parent)
@@ -80,6 +95,18 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
     // backwards without any upward user scroll. Preserve the arrow sequence.
     connect(this, &LongListWidget::userScrolledUp, this, [this] {
         unreadEdgeShortcut_.reset();
+    });
+
+    // Wheel steps can stay inside a tall post or hit an unmoving edge.
+    // The active cursor walk already continues until it fills the visible
+    // starter budget, so repeated steps must not queue another full walk.
+    connect(this, &LongListWidget::userScrollStep, this, [this](int direction) {
+        if (direction >= 0 || !chatArea || !chatArea->latestResponse() || !postSource
+            || !postSource->canRequestBeforeFirst())
+            return;
+        const auto visible = visibleRange();
+        if (visible.isValid() && visible.first <= std::clamp(2 * visible.count(), 15, 100))
+            requestOlderActivity();
     });
 
     connect(this, &LongListWidget::rangeRequested, this,
@@ -118,7 +145,10 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
         if (!postSource || first < 0 || first > lead || !postSource->canRequestBeforeFirst()) {
             return;
         }
-        postSource->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
+        if (chatArea && chatArea->latestResponse())
+            requestOlderActivity();
+        else
+            postSource->authoritativeSource()->requestEarlier(plan.direction < 0 ? plan.rows : 10);
     });
 
     connect(this, &LongListWidget::materializedRangeChanged, this,
@@ -128,6 +158,8 @@ ChatLogWidget::ChatLogWidget(QWidget* parent)
             << " source=" << sourceName(postSource)
             << " range=[" << first << ',' << last << ']'
             << " count=" << materializedCount();
+        if (historyToast_ && historyToast_->isVisible())
+            historyToast_->raise();
         if (_initialScrollBarPulsePending && first >= 0 && last >= first
             && OverlayScrollBarManager::pulse(*this)) {
             _initialScrollBarPulsePending = false;
@@ -266,6 +298,42 @@ void ChatLogWidget::bindSession(Backend* session)
     scheduleReadCursorUpdate();
 }
 
+void ChatLogWidget::requestOlderActivity()
+{
+    if (!historyToast_) {
+        historyToast_ = new TypingIndicatorToast(viewport(), TypingIndicatorToast::Purpose::LoadingHistory);
+        const QString label = tr("Loading older messages");
+        historyToast_->setMessage(label);
+        historyToast_->setAccessibleName(label);
+        historyDelay_ = new QTimer(historyToast_);
+        historyDelay_->setSingleShot(true);
+        connect(historyDelay_, &QTimer::timeout, this, [this] {
+            positionHistoryToast();
+            setLeadingSpacer(historyToast_);
+            historyToast_->raise();
+        });
+        const auto done = [this] {
+            historyDelay_->stop();
+            setLeadingSpacer(nullptr);
+        };
+        sourceConnections.push_back(connect(postSource, &AbstractPostSource::beforeFirstRequestFinished,
+                                            this, done));
+        sourceConnections.push_back(connect(postSource, &QObject::destroyed, this, done));
+    }
+    historyDelay_->start(150);
+    postSource->requestBeforeFirst(AbstractPostSource::RequestReason::Scroll, 0);
+}
+
+void ChatLogWidget::positionHistoryToast()
+{
+    if (!historyToast_)
+        return;
+    const int width = std::min(historyToast_->preferredWidth(), std::max(0, viewport()->width() - 16));
+    const int height = std::max(36, historyToast_->fontMetrics().height() + 16);
+    historyToast_->resize(width, height);
+    historyToast_->move((viewport()->width() - width) / 2, historyToast_->y());
+}
+
 void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
 {
     if (postSource == sourceInstance && (sourceInstance || itemCount() == 0))
@@ -287,6 +355,10 @@ void ChatLogWidget::setSource(AbstractPostSource* sourceInstance)
     for (const QMetaObject::Connection& connection : sourceConnections)
         disconnect(connection);
     sourceConnections.clear();
+    setLeadingSpacer(nullptr);
+    delete historyToast_;
+    historyToast_ = nullptr;
+    historyDelay_ = nullptr;
     navigationFinalizePending_ = false;
     clearNavigationLock();
     cancelMessageSelection();
@@ -703,6 +775,16 @@ uint64_t ChatLogWidget::unreadEdgeCount(bool span) const
         : conversations_->channelUnreadSpan(
               chatArea->getChannel(), true);
 
+    if (chatArea->latestResponse()) {
+        if (latestResponseAtEnd(*postSource, chatArea->getChannel(), *conversations_,
+                                observedReadAt_, observedReadPostId_))
+            return 0;
+        if (auto* source = dynamic_cast<LatestResponsePostSource*>(postSource->authoritativeSource()))
+            return source->remainingRoots(count, conversations_->channelLastViewedTime(channelId),
+                observedReadAt_, observedReadPostId_,
+                span ? QHash<QString, quint64>{} : conversations_->readRoots(channelId));
+        return count;
+    }
     if (!chatArea->isThread) {
         return postSource->unreadCountAfter(count, observedReadPostId_,
             span ? QHash<QString, quint64>{} : conversations_->readRoots(channelId),
@@ -734,6 +816,21 @@ int ChatLogWidget::firstUnreadEdgeIndex() const
     }
     const auto roots = chatArea && !chatArea->isThread && conversations_
         ? conversations_->readRoots(chatArea->getChannel().id) : QHash<QString, quint64>{};
+    if (chatArea && chatArea->latestResponse()) {
+        const auto count = unreadEdgeCount(true);
+        if (!count) return -1;
+        const int explicitRow = postSource->indexOfPost(firstUnreadPostId);
+        if (const auto* post = explicitRow >= 0 ? postSource->postAt(explicitRow) : nullptr) {
+            if (!post->isDeleted && !post->delete_at && !post->isOwnPost()
+                && !roots.contains(firstUnreadPostId) && (post->create_at > observedReadAt_
+                || (post->create_at == observedReadAt_ && post->id > observedReadPostId_)))
+                return explicitRow;
+        }
+        if (auto* source = dynamic_cast<LatestResponsePostSource*>(postSource->authoritativeSource()))
+            return postSource->indexOfPost(source->firstRemainingRoot(
+                count, observedReadAt_, observedReadPostId_, roots));
+        return -1;
+    }
     return postSource->firstUnreadIndex(unreadEdgeCount(true), observedReadPostId_, firstUnreadPostId, roots);
 }
 
@@ -938,12 +1035,13 @@ void ChatLogWidget::captureUnreadEntryBoundary()
             || readThrough.isEmpty())) {
         readThrough = entry->readThroughPostId;
     }
-    const auto count = postSource->unreadCountAfter(unreadEdgeCount(true), readThrough);
+    const auto count = chatArea->latestResponse() ? unreadEdgeCount(true)
+        : postSource->unreadCountAfter(unreadEdgeCount(true), readThrough);
     if (!count) {
         unreadBoundaryEntryPending_ = false;
         return;
     }
-    const int index = postSource->firstUnreadIndex(
+    const int index = chatArea->latestResponse() ? firstUnreadEdgeIndex() : postSource->firstUnreadIndex(
         count, readThrough, entry ? entry->firstUnreadPostId : QString(),
         chatArea->isThread ? QHash<QString, quint64>{} : conversations_->readRoots(chatArea->getChannel().id));
     if (index < 0 || !postSource->isAuthoritativeRow(index))
@@ -1047,6 +1145,8 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     int readIndex = -1;
     BackendPost* readPost = postSource->newestAuthoritativePost(
         materializedIndices(), [this](int index) {
+            if (chatArea->latestResponse()
+                && !postSource->isPostPositionAuthoritative(postSource->postIdAt(index))) return false;
             if (chatArea->inlineThreads()) {
                 const auto* post = postSource->postAt(index);
                 if (!post || !post->root_id.isEmpty()) return false;
@@ -1139,14 +1239,16 @@ void ChatLogWidget::updateReadCursorFromVisibility()
     // Layout and page arrivals can report the same bottom edge repeatedly.
     // Debounce actual progress, but allow a retry when the next row arrives.
     if (advanced || !readProgressTimer_->isActive()
-        || readIndex >= postSource->authoritativeItemCount() - 1)
+        || (!chatArea->latestResponse() && readIndex >= postSource->authoritativeItemCount() - 1))
         queueReadProgress(*readPost, readIndex);
 
     BackendChannel& channel = chatArea->getChannel();
     auto& followingModel = (*following_);
     auto& sidebar = (*conversations_);
     const int authoritativeCount = postSource->authoritativeItemCount();
-    const bool sourceTailRead = readIndex == authoritativeCount - 1;
+    const bool sourceTailRead = chatArea->latestResponse()
+        ? latestResponseAtEnd(*postSource, channel, sidebar, readPost->create_at, readPost->id)
+        : readIndex == authoritativeCount - 1;
     qCDebug(lcTimelineTrace).nospace()
         << "READ_CURSOR list=" << static_cast<const void*>(this)
         << " source=" << sourceName(postSource)
@@ -1180,7 +1282,10 @@ void ChatLogWidget::queueReadProgress(const BackendPost& post, int index)
 {
     if (!following_ || !conversations_ || !chatArea || !postSource)
         return;
-    if (index >= postSource->authoritativeItemCount() - 1) {
+    const bool atEnd = chatArea->latestResponse()
+        ? latestResponseAtEnd(*postSource, chatArea->getChannel(), *conversations_, post.create_at, post.id)
+        : index >= postSource->authoritativeItemCount() - 1;
+    if (atEnd) {
         readProgressTimer_->stop(); // Full read owns the authoritative tail.
         return;
     }
@@ -1196,8 +1301,13 @@ void ChatLogWidget::flushReadProgress()
         || observedReadPostId_.isEmpty() || observedReadAt_ <= readProgressSentAt_)
         return;
     const int index = postSource->indexOfPost(observedReadPostId_);
-    if (index < 0 || !postSource->isAuthoritativeRow(index)
-        || index >= postSource->authoritativeItemCount() - 1)
+    if (index < 0 || !postSource->isAuthoritativeRow(index))
+        return;
+    const bool atEnd = chatArea->latestResponse()
+        ? latestResponseAtEnd(*postSource, chatArea->getChannel(), *conversations_,
+                              observedReadAt_, observedReadPostId_)
+        : index >= postSource->authoritativeItemCount() - 1;
+    if (atEnd)
         return;
 
     const QString channelId = chatArea->getChannel().id;
@@ -1211,13 +1321,19 @@ void ChatLogWidget::flushReadProgress()
             || guard->readProgressGeneration_ != generation)
             return;
         guard->readProgressInFlight_ = false;
+        const bool latest = guard->chatArea && guard->chatArea->latestResponse();
+        const bool latestAtEnd = latest && guard->postSource && guard->conversations_
+            && latestResponseAtEnd(*guard->postSource, guard->chatArea->getChannel(),
+                                   *guard->conversations_, guard->observedReadAt_, guard->observedReadPostId_);
         if (success) {
             guard->readProgressSentAt_ = std::max<uint64_t>(guard->readProgressSentAt_, timestamp);
             if (guard->following_ && guard->conversations_ && guard->chatArea && guard->postSource) {
                 const auto* source = guard->postSource.data();
                 const int tail = source->authoritativeItemCount() - 1;
                 const auto& id = guard->observedReadPostId_;
-                const bool repairTail = tail >= 0 && !id.isEmpty()
+                const bool repairTail = latest
+                    ? latestAtEnd && source->isPostPositionAuthoritative(id)
+                    : tail >= 0 && !id.isEmpty()
                     && source->isAuthoritativeRow(tail) && source->postIdAt(tail) == id
                     && source->isPostPositionAuthoritative(id);
                 guard->following_->reconcileReadCheckpoint(*guard->conversations_,
@@ -1226,13 +1342,16 @@ void ChatLogWidget::flushReadProgress()
             }
             guard->refreshUnreadEdgeBadge();
         }
-        if (guard->postSource && !guard->isAtEnd()
+        if (guard->postSource && !(latest ? latestAtEnd : guard->isAtEnd())
             && (!success || guard->observedReadAt_ > timestamp))
             guard->readProgressTimer_->start(success ? 1500 : 3000);
     };
 
     QString nextUnreadPostId;
-    if (threadId.isEmpty() && postSource->isAuthoritativeRow(index + 1)) {
+    if (chatArea->latestResponse()) {
+        if (auto* source = dynamic_cast<LatestResponsePostSource*>(postSource->authoritativeSource()))
+            nextUnreadPostId = source->nextRoot(timestamp, observedReadPostId_);
+    } else if (threadId.isEmpty() && postSource->isAuthoritativeRow(index + 1)) {
         if (const auto* next = postSource->postAt(index + 1))
             nextUnreadPostId = next->id;
     }
@@ -1676,6 +1795,8 @@ void ChatLogWidget::reconnectSource()
         }
         if (pendingUnread_.index >= first)
             pendingUnread_.index += count;
+        if (first == 0 && historyDelay_)
+            historyDelay_->stop();
         insertItems(first, count, viewportPolicy);
         reconcileUnreadTarget();
         restoreNavigationTarget();
@@ -1735,7 +1856,7 @@ void ChatLogWidget::reconnectSource()
             << "SOURCE_LAYOUT_CHANGED list=" << static_cast<const void*>(this)
             << " source=" << sourceName(postSource)
             << " range=[" << first << ',' << last << ']';
-        reconcileItemLayout(first, last, postSource->itemCount());
+        reconcileItemLayout(first, last, postSource->itemCount(), chatArea && chatArea->latestResponse());
         reconcileUnreadTarget(true);
         restoreNavigationTarget();
         scheduleAuthorRunRefresh();
@@ -1884,6 +2005,7 @@ void ChatLogWidget::resizeEvent(QResizeEvent* event)
 {
     PostListWidget::resizeEvent(event);
     positionSelectionToolbar();
+    positionHistoryToast();
 }
 
 void ChatLogWidget::beginMessageSelectionDrag(const QString& anchorPostId,
@@ -2091,9 +2213,8 @@ void ChatLogWidget::ensureSelectionToolbar()
 void ChatLogWidget::updateSelectionToolbar()
 {
     if (!messageSelectionMode_) {
-        if (selectionToolbar_) {
+        if (selectionToolbar_)
             selectionToolbar_->hide();
-        }
         return;
     }
     ensureSelectionToolbar();

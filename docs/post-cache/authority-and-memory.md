@@ -93,6 +93,10 @@ that retain excess capacity should be rebuilt or `squeeze()`d where applicable. 
 are released immediately; global allocator RSS returning to the OS remains allocator/platform
 specific and is not a correctness invariant.
 
+`BackendChannel` retains known reply IDs grouped by starter across body eviction. Both history
+and live delivery use the same index so replay cannot increment the count twice. Summary lookups
+visit only the requested thread and must check body availability and deletion separately.
+
 Before true resident eviction is enabled, raw pointer lifetime has to be made explicit. In
 particular:
 

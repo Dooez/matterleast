@@ -43,7 +43,7 @@ public:
     bool adoptNavigationContext(const QString& targetPostId,
                                 const QStringList& chronologicalIds,
                                 bool reachedOldest,
-                                bool reachedNewest);
+                                bool reachedNewest) override;
 
     void requestRange(int first,
                       int last,

@@ -173,7 +173,9 @@ subclasses do not inspect scrollbar values.
 Page Up/Down use the same relative momentum animation as discrete
 accelerated wheel scrolling, with the scrollbar's page step as the impulse.
 Repeated key presses and wheel steps share pending travel, and reversing
-direction drops the unconsumed distance. Precision trackpads retain their
+direction drops the unconsumed distance. The animation timer keeps its frame cadence
+throughout a burst. New impulses rebase pending travel at the last frame so that
+input faster than the refresh rate cannot postpone movement. Precision trackpads retain their
 native motion. Other keyboard and scrollbar actions keep their existing behavior.
 
 Each pixel movement performs only the work that belongs to pixel geometry first:

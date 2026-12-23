@@ -18,6 +18,7 @@
  */
 
 #pragma once
+#include "backend/ChannelHistoryMode.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -94,7 +95,9 @@ public:
 public:
 	Ui::ChatArea* getUi ();
     Account* account() const;
-    bool inlineThreads() const { return mixedTimeline; }
+    bool inlineThreads() const { return displayMode == ThreadDisplayMode::Inline; }
+    bool latestResponse() const { return displayMode == ThreadDisplayMode::LatestResponse; }
+    ChannelHistoryMode historyMode() const { return channelHistoryMode(inlineThreads() || latestResponse()); }
     void replyInline(const QString& root);
     Backend* session() const;
     // Temporary accessor for navigation callers that still require a live session.
@@ -248,7 +251,7 @@ private:
 	QString storedViewportPostId;
 	std::uint64_t viewportNavigationGeneration = 0;
     unsigned readObservationHolds_ = 0;
-	bool mixedTimeline = false;
+	ThreadDisplayMode displayMode = ThreadDisplayMode::Classic;
     QWidget* inlinePreview = nullptr;
     QWidget* threadBar = nullptr;
     void refreshThreadColors();

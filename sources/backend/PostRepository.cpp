@@ -563,7 +563,30 @@ void PostRepository::searchPosts(const QString& teamId,
         }));
 }
 
-void PostRepository::loadPost(const QString& postId, PostCallback callback)
+void PostRepository::storeConfirmedTail(const QString& channelId, const QString& rootId,
+                                        const QStringList& ids, ChannelHistoryMode mode)
+{
+    const auto account = currentCacheAccount();
+    if (!account.isValid() || ids.isEmpty()) return;
+    if (rootId.isEmpty())
+        postCache.storeChannelTailWindow(account.server, account.userId, channelId, ids, mode);
+    else
+        postCache.storeThreadTailWindow(account.server, account.userId, channelId, rootId, ids);
+}
+
+void PostRepository::activityWindow(const QString& channelId, QJsonObject write,
+                                    std::function<void(QJsonObject)> read)
+{
+    const auto account = currentCacheAccount();
+    if (!account.isValid()) return;
+    QPointer<PostRepository> guard(this);
+    postCache.activityWindow(account.server, account.userId, channelId, write,
+        [guard, read, generation = sessionGeneration](QJsonObject result) {
+            if (guard && generation == guard->sessionGeneration && read) read(result);
+        });
+}
+
+void PostRepository::loadPost(const QString& postId, PostCallback callback, bool cacheOnly)
 {
     if (postId.isEmpty()) {
         if (callback) {
@@ -595,6 +618,7 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback)
         }
     };
 
+    state->httpDone = cacheOnly;
     if (cacheAccount.isValid()) {
         postCache.loadPost(
             cacheAccount.server, cacheAccount.userId, postId,
@@ -635,7 +659,11 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback)
         state->cacheDone = true;
     }
 
-    // HTTP validation always runs, even after a fast cache hit. It keeps normal
+    if (cacheOnly) {
+        deliverFailureIfDone();
+        return;
+    }
+    // Normal direct lookups validate even after a fast cache hit. This keeps
     // request coalescing and carries the physical request's observation sequence.
     coalescedGet(QStringLiteral("posts/") + postId,
         [guard, state, postId, deliverSuccess, deliverFailureIfDone](
@@ -805,20 +833,61 @@ void PostRepository::loadChannelPage(BackendChannel& channel,
 
             guard->ingest(*channelGuard, posts, requestContext.observationSequence);
             result.postIds = channelHistoryOrder(channelPagePosts(root, mode), mode);
-            if (safePage == 0 && safePerPage >= 10
+            if (safePage == 0
                 && requestContext.cacheAccount.isValid()) {
                 guard->postCache.storeChannelTailWindow(
                     requestContext.cacheAccount.server,
                     requestContext.cacheAccount.userId,
-                    channelGuard->id, result.postIds.mid(std::max(0, int(result.postIds.size()) - 10)),
+                    channelGuard->id, result.postIds,
                     mode);
             }
             result.prevPostId = root.value(QStringLiteral("prev_post_id")).toString();
+            result.hasNextKnown = root.contains(QStringLiteral("prev_post_id"));
+            result.hasNext = !result.prevPostId.isEmpty();
             result.nextPostId = root.value(QStringLiteral("next_post_id")).toString();
             if (callback) {
                 callback(result);
             }
         });
+}
+
+void PostRepository::loadActivityBefore(BackendChannel& channel, const QString& cursor, int count,
+                                        std::function<void(const ActivityPage&)> callback)
+{
+    const auto mode = ChannelHistoryMode::Inline;
+    const QString path = QStringLiteral("channels/") + channel.id + QStringLiteral("/posts?before=")
+        + cursor + QStringLiteral("&per_page=") + QString::number(count) + channelHistoryQuery(mode);
+    coalescedGet(path, [guard = QPointer<PostRepository>(this), c = QPointer<BackendChannel>(&channel),
+                        cursor, callback = std::move(callback), mode](QVariant status, const QJsonDocument& doc,
+                                                                     const RequestContext& context) {
+        ActivityPage page;
+        if (guard && c && status.toInt() == QNetworkReply::NoError && doc.isObject()) {
+            const auto response = doc.object();
+            const auto posts = response.value("posts").toObject();
+            auto ordered = channelHistoryOrder(channelPagePosts(response, mode), mode);
+            ordered.removeAll(cursor);
+            QJsonObject starters;
+            for (auto it = posts.begin(); it != posts.end(); ++it) {
+                const auto body = it.value().toObject();
+                if (body.value("root_id").toString().isEmpty()) starters.insert(it.key(), body);
+            }
+            for (const auto& id : ordered) {
+                const auto body = posts.value(id).toObject();
+                page.roots.insert(id, body.value("root_id").toString());
+                page.createAtById.insert(id, body.value("create_at").toVariant().toULongLong());
+            }
+            page.postIds = ordered;
+            page.success = true;
+            page.hasNextKnown = response.contains("prev_post_id");
+            page.prevPostId = response.value("prev_post_id").toString();
+            page.hasNext = !page.prevPostId.isEmpty();
+            if (!starters.isEmpty()) {
+                guard->cachePosts(context.cacheAccount, starters, context.observationSequence);
+                guard->ingest(*c, starters, context.observationSequence, true);
+            }
+        }
+        callback(page);
+    });
 }
 
 void PostRepository::loadChannelBefore(BackendChannel& channel,
@@ -1145,6 +1214,55 @@ void PostRepository::loadCachedThreadTail(BackendChannel& channel,
             result.success = !result.postIds.isEmpty();
             if (callback) {
                 callback(result);
+            }
+        });
+}
+
+void PostRepository::ensureLastReplyTime(BackendChannel& channel, const QString& rootId, uint64_t followedAt)
+{
+    auto* root = channel.postIdToPost.value(rootId);
+    if (!root || root->last_reply_at || root->reply_count <= 0 || root->isDeleted
+        || !root->root_id.isEmpty() || root->channel_id != channel.id) return;
+
+    if (followedAt > root->create_at) {
+        root->last_reply_at = followedAt;
+        emit channel.onThreadSummaryChanged(*root);
+        return;
+    }
+
+    // A partial history can contain only old replies. Use resident timestamps
+    // directly only when all counted replies are present.
+    uint64_t newest = 0;
+    int count = 0;
+    for (const auto& replyId : channel.replyIds(rootId)) {
+        const auto* reply = channel.postIdToPost.value(replyId);
+        if (!reply || reply->isDeleted || reply->delete_at || reply->root_id != rootId) continue;
+        newest = std::max(newest, reply->create_at);
+        ++count;
+    }
+    if (count == root->reply_count && newest) {
+        root->last_reply_at = newest;
+        emit channel.onThreadSummaryChanged(*root);
+        return;
+    }
+
+    // Use the read-only descending endpoint. Ingesting a partial starter here
+    // could replace its summary or disturb a separately open thread.
+    const QPointer<BackendChannel> guard(&channel);
+    const auto original = root->weak_from_this();
+    loadThreadSearchPage(channel, rootId, {}, 0, 1,
+        [guard, original, rootId, replies = root->reply_count](const ThreadSearchPage& page) {
+            const auto current = original.lock();
+            if (!page.success || !guard || !current || guard->postIdToPost.value(rootId) != current.get()
+                || current->isDeleted || current->last_reply_at || current->reply_count != replies) return;
+            for (const auto& id : page.postIds) {
+                if (!page.messages.contains(id)) continue;
+                const auto at = page.createAtById.value(id);
+                if (at && at >= current->create_at) {
+                    current->last_reply_at = at;
+                    emit guard->onThreadSummaryChanged(*current);
+                    return;
+                }
             }
         });
 }

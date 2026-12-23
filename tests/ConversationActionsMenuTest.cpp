@@ -192,9 +192,9 @@ private slots:
         QMenu normal(&host);
         ConversationActionsMenu::populate(normal, account, channelId, {}, &host);
         emit normal.aboutToShow();
-        const auto name = QStringLiteral("inlineThreadsAction");
-        QVERIFY(!actionNamed(thread, name));
-        auto* toggle = actionNamed(normal, name);
+        const auto name = QStringLiteral("threadMode1");
+        QVERIFY(!thread.findChild<QAction*>(name));
+        auto* toggle = normal.findChild<QAction*>(name);
         QVERIFY(toggle && toggle->isCheckable() && !toggle->isChecked());
         ChatArea chat(&account, *channel, QStringLiteral("team"), false);
         toggle->trigger();
@@ -202,10 +202,22 @@ private slots:
         QVERIFY(!account.inlineThreads(QStringLiteral("channel-b")));
         QMenu second;
         ConversationActionsMenu::populate(second, account, channelId, {}, &host);
-        auto* other = actionNamed(second, name);
+        auto* other = second.findChild<QAction*>(name);
         QVERIFY(other && other->isChecked());
-        other->trigger();
+        second.findChild<QAction*>("threadMode2")->trigger();
+        QVERIFY(chat.latestResponse());
+        second.findChild<QAction*>("threadMode-1")->trigger();
+        QVERIFY(!chat.latestResponse());
         QVERIFY(!toggle->isChecked() && !chat.inlineThreads());
+        auto* options = MLOptions::instance();
+        const int previous = options->value<int>(ChannelModeKey, 0);
+        options->setValue(ChannelModeKey, int(ThreadDisplayMode::LatestResponse));
+        QVERIFY(chat.latestResponse());
+        account.setThreadMode(channelId, ThreadDisplayMode::Classic);
+        options->setValue(ChannelModeKey, int(ThreadDisplayMode::Inline));
+        QVERIFY(!chat.inlineThreads() && !chat.latestResponse());
+        options->setValue(ChannelModeKey, previous);
+        account.setThreadMode(channelId, ThreadDisplayMode::Default);
         copy = actionNamed(normal, QStringLiteral("copyConversationLinkAction"));
         QVERIFY(copy && copy->isEnabled());
         copy->trigger();
@@ -228,7 +240,7 @@ private slots:
             {"id", "reply-a"}, {"root_id", rootId}, {"channel_id", channelId},
             {"user_id", "user-b"}, {"message", "Reply A"}, {"create_at", 2000}});
         QVERIFY(root && reply);
-        account.setInlineThreads(channelId, true);
+        account.setThreadMode(channelId, ThreadDisplayMode::Inline);
         ChatArea chat(&account, *channel, QStringLiteral("team"), false);
         chat.resize(480, 600);
         chat.show();
@@ -316,7 +328,7 @@ private slots:
         chat.replyInline({});
         QTRY_VERIFY(pos(attach).x() < pos(editor).x());
         QCOMPARE(editor->toPlainText(), text);
-        account.setInlineThreads(channelId, false);
+        account.setThreadMode(channelId, ThreadDisplayMode::Classic);
     }
 
     void desktopNotificationRulesFollowMembershipAndExpire()

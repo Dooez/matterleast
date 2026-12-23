@@ -81,6 +81,7 @@ class TestLongListWidget : public Mattermost::LongListWidget
 public:
     using Mattermost::LongListWidget::LongListWidget;
     using Mattermost::LongListWidget::hoverHighlightOverlayColor;
+    using Mattermost::LongListWidget::setLeadingSpacer;
 
     void setSyntheticHeight(int index, int height)
     {
@@ -285,6 +286,16 @@ private slots:
         up();
         QCOMPARE(bar->value(), bottom);
         QTRY_COMPARE(bar->value(), bottom - 240);
+
+        // High-rate wheel events must leave animation frames time to run.
+        // Observe movement before stopping the input, not just the final offset.
+        const int beforeBurst = bar->value();
+        QTimer burst;
+        burst.setTimerType(Qt::PreciseTimer);
+        connect(&burst, &QTimer::timeout, &list, up);
+        burst.start(1);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->value() < beforeBurst, 1000);
+        burst.stop();
         up();
         list.scrollToEnd();
         QTest::qWait(250);
@@ -1457,6 +1468,43 @@ private slots:
         list.scrollToEndAnimated(20);
         QTRY_VERIFY_WITH_TIMEOUT(list.isAtEnd(), 1000);
         QTRY_VERIFY_WITH_TIMEOUT(list.visibleRange().contains(20), 1000);
+    }
+
+    void leadingSpacerIsConsumedByPrepend()
+    {
+        TestLongListWidget list;
+        list.resize(480, 320);
+        list.setDefaultItemHeight(64);
+        list.setItemCount(20);
+        list.setRangeAvailable(0, 19);
+        list.show();
+        settleEvents();
+        QWidget indicator(list.viewport());
+        indicator.resize(80, 24);
+        auto* bar = list.verticalScrollBar();
+        bar->setValue(25);
+        list.setLeadingSpacer(&indicator);
+        QCOMPARE(bar->value(), 25);
+        QVERIFY(indicator.isHidden());
+        bar->setValue(bar->minimum());
+        QVERIFY(indicator.isVisible());
+        const int top = indicator.y();
+        bar->setValue(-48);
+        QCOMPARE(indicator.y(), top - 16);
+        bar->setValue(0);
+        QVERIFY(indicator.isHidden());
+        list.setLeadingSpacer(nullptr);
+        QCOMPARE(bar->minimum(), 0);
+        list.setLeadingSpacer(&indicator);
+        QCOMPARE(list.itemWidget(0)->y(), 64);
+        list.insertItems(0, 3);
+        QVERIFY(indicator.isHidden());
+        QCOMPARE(bar->minimum(), 0);
+        QCOMPARE(list.itemWidget(3)->y(), 64);
+        list.setRangeAvailable(0, 2);
+        settleEvents();
+        QVERIFY(list.indexAtViewportPosition(0) < 3);
+        QVERIFY(list.indexAtViewportPosition(0) >= 0);
     }
 
     void prependShiftsLogicalAnchorWithoutMovingContent()

@@ -50,7 +50,10 @@ public:
     ~Account() override;
 
     bool inlineThreads(const QString& channelId) const;
-    void setInlineThreads(const QString& channelId, bool enabled);
+    ThreadDisplayMode threadMode(const QString& channelId) const;
+    ThreadDisplayMode threadOverride(const QString& channelId) const;
+    ThreadDisplayMode defaultThreadMode(const QString& channelId) const;
+    void setThreadMode(const QString& channelId, ThreadDisplayMode mode);
     QString id() const { return _accountId; }
     const WorkspaceLayout::Account* record() const;
     Backend* backend() const;
@@ -71,7 +74,7 @@ public:
     // One source chain per live presentation. A retired thread can transfer
     // its confirmed logical history to the bounded account-local idle cache.
     AbstractPostSource* createPostSource(BackendChannel& channel, const QString& rootId,
-                                         QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
+                                         QObject& owner, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed, bool latest = false);
     void retainThreadPostSource(BackendChannel& channel, AbstractPostSource& source);
     bool loginInProgress() const { return _state == AccountConnectionState::Connecting; }
     const LoginFailure& lastLoginFailure() const { return _lastLoginFailure; }
@@ -90,7 +93,7 @@ public:
     void recoverNotificationLabels();
 
 signals:
-    void inlineThreadsChanged(const QString& channelId, bool enabled);
+    void threadModeChanged(const QString& channelId);
     void stateChanged();
     void savedSearchesChanged();
     // Published only for authenticated sessions, and cleared on retirement.

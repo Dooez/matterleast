@@ -25,6 +25,7 @@
 class QEvent;
 class QHBoxLayout;
 class QLabel;
+class QTimer;
 
 namespace Mattermost {
 
@@ -40,15 +41,17 @@ class ThreadSummaryWidget final : public QWidget
 public:
 
     ThreadSummaryWidget(Backend* session, BackendChannel& channel, BackendPost& rootPost,
-                        QWidget* parent = nullptr, Account* account = nullptr);
+                        QWidget* parent, Account* account);
     void setSession(Backend* session);
     void retirePresentation();
     QWidget* openThreadControl() const { return chip; }
+    void setUnreadEmphasis(bool enabled);
     void setReplyChipFirst(bool first);
 
 signals:
     void clicked();
     void middleClicked();
+    void subscriptionVisible();
 
 public slots:
     void refresh();
@@ -58,8 +61,11 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    void positionControls();
     void applyPresentationFont();
     void refreshTheme();
+    void refreshReplyTime();
+    void requestMissingReplyTime();
     void rebuildParticipantAvatars();
     void watchUser(const BackendUser* user);
 
@@ -67,13 +73,20 @@ private:
     QPointer<Backend> backend;
     QPointer<BackendChannel> channel;
     QString rootId;
+    bool unreadEmphasis_ = false;
     bool retired_ = false;
+    bool subscriptionRequested_ = false;
+    qint64 requestedReplyCount_ = 0;
     bool replyChipFirst_ = false;
     QHBoxLayout* layout = nullptr;
     QWidget* chip = nullptr;
     QHBoxLayout* chipLayout = nullptr;
     QLabel* chipIcon = nullptr;
+    qreal iconDpr_ = 0;
     QLabel* chipCount = nullptr;
+    QLabel* separator = nullptr;
+    QLabel* replyTime = nullptr;
+    QTimer* replyTimer = nullptr;
 };
 
 } // namespace Mattermost

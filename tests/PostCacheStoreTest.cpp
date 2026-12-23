@@ -1,3 +1,4 @@
+#include <QJsonArray>
 #include <QtTest>
 
 #include <QDateTime>
@@ -153,6 +154,19 @@ void PostCacheStoreTest::tailWindowRequiresProvenanceAndKeepsCompleteSuffix()
                                QStringLiteral("r2"), 23));
     QCOMPARE(cache.storePosts(posts), posts.size());
 
+    QStringList many;
+    QJsonObject batch;
+    for (int i = 0; i < 60; ++i) {
+        many.append(QStringLiteral("starter-%1").arg(i));
+        insertPost(batch, makePost(many.last(), "c1", {}, 100 + i));
+    }
+    QCOMPARE(cache.storePosts(batch), 60);
+    QVERIFY(cache.storeTailWindow("c1", {}, many, ChannelHistoryMode::Inline));
+    const auto retained = cache.loadTailWindow("c1", {}, 100, ChannelHistoryMode::Inline);
+    QCOMPARE(retained.size(), 50);
+    QVERIFY(retained.contains(many.at(10)));
+    QVERIFY(!retained.contains(many.at(9)));
+
     // A row bag alone never becomes an adjacency proof.
     QVERIFY(cache.loadTailWindow(QStringLiteral("c1"), QString(), 10).isEmpty());
 
@@ -166,6 +180,13 @@ void PostCacheStoreTest::tailWindowRequiresProvenanceAndKeepsCompleteSuffix()
                                   { QStringLiteral("r2"), QStringLiteral("t1"),
                                     QStringLiteral("t2"), QStringLiteral("t3") }, ChannelHistoryMode::Inline));
     QCOMPARE(cache.loadTailWindow(QStringLiteral("c1"), QString(), 10, ChannelHistoryMode::Inline).size(), 4);
+
+    QVERIFY(cache.storeTailWindow("c1", {}, {"r2", "r3"}));
+    QCOMPARE(cache.loadTailWindow("c1", {}, 50).size(), 3);
+    const QJsonObject activity{{"edge", 30}, {"items", QJsonArray{QJsonArray{"r3", 30}}}};
+    cache.storeActivity("c1", activity);
+    cache.storeActivity("c1", {{"edge", 20}});
+    QCOMPARE(cache.loadActivity("c1"), activity);
 
     // Invalidating a middle row leaves only the newer contiguous suffix usable.
     QVERIFY(cache.removePost(QStringLiteral("r2")));
@@ -318,10 +339,14 @@ void PostCacheStoreTest::admitsOnlyRecentlyOpenedChannels()
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QVERIFY(cache.recordChannelOpened(QStringLiteral("hot-channel"), now));
-    QJsonObject hotPosts;
+    QJsonObject hotPosts = posts;
     insertPost(hotPosts, makePost(QStringLiteral("hot"), QStringLiteral("hot-channel"),
                                   QString(), 2));
-    QCOMPARE(cache.storePosts(hotPosts), 1);
+    insertPost(hotPosts, makePost(QStringLiteral("hot-b"), QStringLiteral("hot-channel"),
+                                  QString(), 3));
+    QCOMPARE(cache.storePosts(hotPosts), 2);
+    QVERIFY(cache.loadPost(QStringLiteral("cold")).isEmpty());
+    QVERIFY(!cache.loadPost(QStringLiteral("hot-b")).isEmpty());
     QVERIFY(!cache.loadPost(QStringLiteral("hot")).isEmpty());
 
     // A deliberately old visit may seed metadata, but it must not admit data.

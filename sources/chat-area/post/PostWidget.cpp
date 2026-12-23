@@ -23,6 +23,8 @@
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
 #include "backend/Account.h"
+#include "backend/FollowingModel.h"
+#include "backend/ThreadFollowService.h"
 #include "plugins/PluginManager.h"
 
 #include <QApplication>
@@ -154,7 +156,9 @@ public:
 protected:
     void keyPressEvent(QKeyEvent* event) override
     {
-        QPointer<QAction> action = actionsByKey.value(event->key());
+        const int key = event->text().compare(QStringLiteral("е"), Qt::CaseInsensitive) == 0
+            ? Qt::Key_T : event->key();
+        QPointer<QAction> action = actionsByKey.value(key);
         if (event->modifiers() != Qt::NoModifier || !action || !action->isEnabled() || !action->isVisible()) {
             QMenu::keyPressEvent(event);
             return;
@@ -424,9 +428,8 @@ PostWidget::PostWidget(Account& account,
                 followAffordance_ = createThreadFollowButton(actionsContainer);
                 followAffordance_->installEventFilter(this);
                 actionsLayout->addWidget(followAffordance_);
-                connect(followAffordance_, &QPushButton::clicked, this, [this] {
-                    showThreadFollowMenu(followAffordance_->mapToGlobal(QPoint(0, followAffordance_->height())));
-                });
+                connect(followAffordance_, &QPushButton::clicked,
+                        this, &PostWidget::toggleThreadFollowing);
             }
         }
 
@@ -711,7 +714,12 @@ PostWidget::PostWidget(Account& account,
 
 	if (presentationMode_ != PresentationMode::Pending
         && parentChatArea && !parentChatArea->isThread) {
-		addThreadButton();
+        if (presentationMode_ == PresentationMode::Interactive && post.root_id.isEmpty()) {
+            connect(MLOptions::instance()->optionObject<bool>(SHOW_THREAD_FOLLOW_ICON, true),
+                    &MLOptionObject::changed, presentationConnections_,
+                    [this] { updateFollowIndicator(); });
+        }
+        addThreadButton();
 	}
 
     connect(chatFontOption, &MLOptionObject::changed, presentationConnections_,
@@ -787,10 +795,15 @@ void PostWidget::bindSession(Backend* transport)
     sessionConnections_ = nullptr;
     session_ = transport;
     if (postThreadFollow_) postThreadFollow_->clear();
+    if (!transport) setThreadFollowed(false);
     updateReceiptIndicator();
     refreshCallActions();
     if (reactionAffordance_) reactionAffordance_->setEnabled(transport != nullptr);
-    if (followAffordance_) followAffordance_->setVisible(!postThreadFollowTeam().isEmpty());
+    if (followAffordance_) {
+        bindFollowAffordance(followAffordance_);
+        if (!postListWidget())
+            followAffordance_->setVisible(!postThreadFollowTeam().isEmpty());
+    }
     if (!postListWidget()) refreshSaveAffordance();
     if (poll) poll->setSession(transport);
     if (ktalkMeeting_) ktalkMeeting_->setSession(transport);
@@ -799,6 +812,18 @@ void PostWidget::bindSession(Backend* transport)
     if (!transport) return;
     sessionConnections_ = new QObject(this);
     if (presentationMode_ == PresentationMode::Interactive) {
+        if (parentChatArea && !parentChatArea->isThread && post.root_id.isEmpty() && !post.id.isEmpty()) {
+            auto& service = ThreadFollowService::instance(*transport);
+            const auto refresh = [this, &service] {
+                setThreadFollowed(service.cachedFollowing(post.id).value_or(false));
+            };
+            connect(&service, &ThreadFollowService::membershipResolved, sessionConnections_,
+                    [this](const QString& id, bool followed) {
+                if (id == post.id) setThreadFollowed(followed);
+            });
+            connect(transport, &Backend::onRealtimeRecovered, sessionConnections_, refresh);
+            refresh();
+        }
         auto& receipts = transport->readReceipts();
         connect(&receipts, &ReadReceiptService::changed, sessionConnections_,
             [this](const QString& channelId) {
@@ -893,6 +918,7 @@ void PostWidget::retirePresentation()
 {
     if (presentationRetired_) return;
     presentationRetired_ = true;
+    bindFollowAffordance(nullptr);
     delete presentationConnections_;
     presentationConnections_ = nullptr;
     delete sessionConnections_;
@@ -973,6 +999,9 @@ void PostWidget::changeEvent(QEvent* event)
 
 bool PostWidget::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == followIndicator_ && event && event->type() == QEvent::Paint
+        && !qFuzzyCompare(followIndicatorDpr_, devicePixelRatioF()))
+        updateFollowPixmap();
     if (watched == ui->postBody && event && event->type() == QEvent::Resize)
         updateContinuationChrome(hoverActionsWanted_);
     if (scheduledActions_ && watched == ui->time && event
@@ -1254,6 +1283,7 @@ void PostWidget::applyChatTheme(const QString& theme)
     // decision so switching back to Modern restores the original layout.
     {
         const QSignalBlocker blocker(this);
+        updateFollowIndicator();
         setAuthorRunContinuation(requestedAuthorRunContinuation_);
     }
     updateReceiptIndicator();
@@ -1444,7 +1474,8 @@ void PostWidget::setAuthorRunContinuation(bool continuation)
     requestedAuthorRunContinuation_ = continuation;
     // An edited message needs its own header for the persistent edit marker.
     continuation = continuation && !(parentChatArea && parentChatArea->inlineThreads()
-        && !post.root_id.isEmpty()) && !bubbleTheme_ && !post.edit_at && post.priority.isEmpty();
+        && !post.root_id.isEmpty()) && !bubbleTheme_ && !post.edit_at && post.priority.isEmpty()
+        && (!followIndicator_ || followIndicator_->isHidden());
     if (authorRunContinuation_ == continuation) {
         return;
     }
@@ -1714,6 +1745,12 @@ void PostWidget::updateTimestampPresentation()
         updateReceiptIndicator();
 }
 
+int PostWidget::headerMarkerIndex() const
+{
+    const int time = ui->horizontalLayout->indexOf(ui->time);
+    return time + (followIndicator_ && !followIndicator_->isHidden() ? 2 : 1);
+}
+
 void PostWidget::updateEditedIndicator()
 {
     if (!post.edit_at || post.isDeleted) {
@@ -1726,7 +1763,7 @@ void PostWidget::updateEditedIndicator()
         editedIndicator_->setObjectName(QStringLiteral("postEditedIndicator"));
         editedIndicator_->setAlignment(Qt::AlignCenter);
         editedIndicator_->setAccessibleName(tr("Edited"));
-        ui->horizontalLayout->insertWidget(ui->horizontalLayout->indexOf(ui->time) + 1,
+        ui->horizontalLayout->insertWidget(headerMarkerIndex(),
                                            editedIndicator_, 0, Qt::AlignVCenter);
     }
     const int size = qMax(10, QFontMetrics(ui->time->font()).height());
@@ -1755,7 +1792,7 @@ void PostWidget::updatePriorityIndicator()
         priorityIndicator_ = new QLabel(ui->postBody);
         priorityIndicator_->setObjectName(QStringLiteral("postPriorityIndicator"));
         priorityIndicator_->setTextFormat(Qt::PlainText);
-        ui->horizontalLayout->insertWidget(ui->horizontalLayout->indexOf(ui->time) + 1,
+        ui->horizontalLayout->insertWidget(headerMarkerIndex(),
                                             priorityIndicator_, 0, Qt::AlignVCenter);
     }
     const bool urgent = post.priority == QLatin1String("urgent");
@@ -1774,12 +1811,71 @@ void PostWidget::updatePriorityIndicator()
     priorityIndicator_->show();
 }
 
+void PostWidget::setThreadFollowed(bool followed)
+{
+    if (threadFollowed_ == followed) return;
+    threadFollowed_ = followed;
+    updateFollowIndicator();
+}
+
+void PostWidget::updateFollowPixmap()
+{
+    followIndicatorDpr_ = devicePixelRatioF();
+    followIndicator_->setPixmap(IconUtils::tintedSymbolicPixmap(
+        QStringLiteral(":/icons/bell-filled"), ui->time->palette().color(QPalette::WindowText),
+        followIndicator_->contentsRect().size(), followIndicatorDpr_));
+}
+
+void PostWidget::updateFollowIndicator()
+{
+    const bool show = threadFollowed_ && !post.isDeleted
+        && MLOptions::instance()->value<bool>(SHOW_THREAD_FOLLOW_ICON, true);
+    if (!show && !followIndicator_) return;
+    if (!followIndicator_) {
+        followIndicator_ = new QLabel(ui->postBody);
+        followIndicator_->setObjectName(QStringLiteral("postFollowIndicator"));
+        followIndicator_->setAttribute(Qt::WA_TransparentForMouseEvents);
+        followIndicator_->installEventFilter(this);
+        ui->postBody->installEventFilter(this);
+    }
+    const bool wasShown = !followIndicator_->isHidden();
+    if (show) {
+        const auto metrics = ui->time->fontMetrics();
+        const int size = qMax(10, metrics.capHeight() + 3);
+        int padding = 0;
+        if (!bubbleTheme_) {
+            // Align the icon with the ink of the clock digits. A one-sided
+            // margin shifts the centre by half its size within a centred row.
+            const auto digits = metrics.tightBoundingRect(QStringLiteral("0123456789"));
+            padding = metrics.ascent() - metrics.descent() + 2 * digits.y() + digits.height();
+        }
+        followIndicator_->setContentsMargins(0, qMax(0, padding), 0, qMax(0, -padding));
+        followIndicator_->setFixedSize(size, size + qAbs(padding));
+        updateFollowPixmap();
+        const int index = ui->horizontalLayout->indexOf(ui->time) + 1;
+        const int current = ui->horizontalLayout->indexOf(followIndicator_);
+        if (bubbleTheme_ && current >= 0)
+            ui->horizontalLayout->removeWidget(followIndicator_);
+        else if (!bubbleTheme_ && current != index)
+            ui->horizontalLayout->insertWidget(index, followIndicator_, 0, Qt::AlignVCenter);
+    }
+    followIndicator_->setVisible(show);
+    const bool wasContinuation = authorRunContinuation_;
+    setAuthorRunContinuation(requestedAuthorRunContinuation_);
+    if (wasContinuation == authorRunContinuation_) {
+        updateReceiptIndicator();
+        if (wasShown != show && !bubbleTheme_) emit dimensionsChanged();
+    }
+}
+
 void PostWidget::updateReceiptIndicator()
 {
     const QFontMetrics metrics(ui->time->font());
     const int markHeight = qMax(7, qRound((metrics.xHeight() + metrics.capHeight()) / 2.0));
     const int readWidth = qRound(markHeight * 1.62);
     const auto reserveBubbleSlot = [this](int width) {
+        if (followIndicator_ && !followIndicator_->isHidden())
+            width = qMax(width, followIndicator_->width());
         const int padding = width ? qMax(10, 6 + width + 4) : 10;
         if (bubbleTheme_ && ui->verticalLayout->contentsMargins().right() != padding) {
             ui->verticalLayout->setContentsMargins(10, 6, padding, 6);
@@ -1860,7 +1956,7 @@ void PostWidget::updateReceiptIndicator()
             receiptIndicator_->setParent(parent);
     } else if (ui->horizontalLayout->indexOf(receiptIndicator_) < 0) {
         receiptIndicator_->setParent(ui->postBody);
-        ui->horizontalLayout->insertWidget(ui->horizontalLayout->indexOf(ui->time) + 1,
+        ui->horizontalLayout->insertWidget(headerMarkerIndex(),
                                            receiptIndicator_, 0, Qt::AlignVCenter);
     }
     receiptIndicator_->setAlignment(bubbleTheme_ ? Qt::AlignRight | Qt::AlignVCenter
@@ -1908,6 +2004,11 @@ void PostWidget::updateContinuationChrome(bool showTime)
 {
     QWidget* delivery = pendingDeliveryIndicator_
         ? static_cast<QWidget*>(pendingDeliveryIndicator_) : receiptIndicator_;
+    if (bubbleTheme_ && followIndicator_ && !followIndicator_->isHidden()) {
+        const int inset = ui->verticalLayout->contentsMargins().bottom();
+        followIndicator_->move(qMax(0, ui->postBody->width() - inset - followIndicator_->width()), inset);
+        followIndicator_->raise();
+    }
     if (bubbleTheme_ && delivery && delivery->parentWidget() == ui->postBody) {
         const int inset = ui->verticalLayout->contentsMargins().bottom();
         delivery->move(qMax(0, ui->postBody->width() - inset - delivery->width()),
@@ -1958,6 +2059,7 @@ void PostWidget::updateTimestampPalette()
     ui->time->setPalette(timePalette);
     updateEditedIndicator();
     updatePriorityIndicator();
+    updateFollowIndicator();
     updateReceiptIndicator();
 
     if (continuationTime_) {
@@ -2093,6 +2195,7 @@ QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
     button->setObjectName(QStringLiteral("postThreadFollowButton"));
     button->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/bell"));
     button->setProperty(ThemeIconToolbarProperty, true);
+    button->setProperty(ThemeIconSubtextProperty, true);
     button->setFlat(true);
     button->setFixedSize(28, 28);
     button->setIconSize(QSize(18, 18));
@@ -2102,29 +2205,83 @@ QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
     return button;
 }
 
-void PostWidget::addThreadFollowAction(QMenu& menu)
+QString PostWidget::threadFollowActionText(bool known, bool following, bool loading, bool resolveOnClick)
 {
-    const auto team = postThreadFollowTeam();
-    if (team.isEmpty())
+    if (loading)
+        return tr("Checking thread subscription…");
+    if (!known)
+        return resolveOnClick ? tr("Thread subscription") : tr("Thread subscription unavailable");
+    return following ? tr("Unfollow thread") : tr("Follow thread");
+}
+
+void PostWidget::bindFollowAffordance(QPushButton* button)
+{
+    disconnect(followAffordanceConnection_);
+    disconnect(followAffordancePendingConnection_);
+    disconnect(followAffordanceRecoveryConnection_);
+    followAffordance_ = button;
+    if (!button)
         return;
+
+    // The list lends one button to successive rows. Hover alone never fetches
+    // membership, and a lookup or mutation can only update the current root.
+    const auto display = [button](std::optional<bool> following, bool pending) {
+        button->setProperty(ThemeIconResourceProperty, following.value_or(false)
+            ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
+        button->setProperty(ThemeIconSubtextProperty, !following.value_or(false));
+        button->setProperty(ThemeIconBusyProperty, pending);
+        const auto label = threadFollowActionText(following.has_value(), following.value_or(false),
+                                                  pending && !following.has_value(), true);
+        button->setToolTip(label);
+        button->setAccessibleName(label);
+        button->setEnabled(!pending);
+        button->update();
+    };
+    if (!session() || postThreadFollowTeam().isEmpty()) {
+        display(std::nullopt, false);
+        return;
+    }
+    auto& service = ThreadFollowService::instance(*session());
     const auto root = post.root_id.isEmpty() ? post.id : post.root_id;
+    const auto refresh = [display, &service, root] {
+        display(service.cachedFollowing(root), service.followUpdatePending(root));
+    };
+    refresh();
+    followAffordanceConnection_ = connect(&service, &ThreadFollowService::membershipResolved,
+        button, [refresh, root](const QString& id, bool) {
+            if (id == root)
+                refresh();
+        });
+    followAffordancePendingConnection_ = connect(&service, &ThreadFollowService::followUpdateChanged,
+        button, [refresh, root](const QString& id) {
+            if (id == root)
+                refresh();
+        });
+    followAffordanceRecoveryConnection_ = connect(session(), &Backend::onRealtimeRecovered,
+        button, refresh);
+}
+
+ThreadFollowModel* PostWidget::threadFollowModel()
+{
     if (!postThreadFollow_) {
         postThreadFollow_ = new ThreadFollowModel;
         postThreadFollow_->setParent(this);
-        connect(postThreadFollow_, &ThreadFollowModel::failed, this, [this] {
-            auto* warning = new QMessageBox(QMessageBox::Warning, tr("Thread subscription"),
-                tr("Could not change thread subscription."), QMessageBox::Ok, window());
-            warning->setAttribute(Qt::WA_DeleteOnClose);
-            warning->open();
-        });
+        connect(postThreadFollow_, &ThreadFollowModel::failed, this, &PostWidget::showThreadFollowFailure);
     }
-    auto* model = postThreadFollow_;
+    return postThreadFollow_;
+}
+
+QAction* PostWidget::addThreadFollowAction(QMenu& menu)
+{
+    const auto team = postThreadFollowTeam();
+    if (team.isEmpty())
+        return nullptr;
+    const auto root = post.root_id.isEmpty() ? post.id : post.root_id;
+    auto* model = threadFollowModel();
     QAction* action = menu.addAction(QString());
     action->setObjectName(QStringLiteral("postThreadFollowAction"));
     const auto refresh = [action, model] {
-        action->setText(model->loading() ? tr("Checking thread subscription…")
-            : !model->known() ? tr("Thread subscription unavailable")
-            : model->following() ? tr("Unfollow thread") : tr("Follow thread"));
+        action->setText(threadFollowActionText(model->known(), model->following(), model->loading()));
         action->setEnabled(model->canToggle());
         IconUtils::setMenuActionIcon(*action, model->following()
             ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
@@ -2136,21 +2293,40 @@ void PostWidget::addThreadFollowAction(QMenu& menu)
     });
     model->bind(session(), team, root);
     refresh();
+    return action;
 }
 
-void PostWidget::showThreadFollowMenu(const QPoint& globalPos)
+void PostWidget::toggleThreadFollowing()
 {
-    auto* menu = new QMenu(this);
-    addThreadFollowAction(*menu);
-    if (menu->isEmpty()) {
-        delete menu;
+    const auto team = postThreadFollowTeam();
+    if (team.isEmpty())
         return;
-    }
-    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
-    menu->popup(globalPos);
+    const auto root = post.root_id.isEmpty() ? post.id : post.root_id;
+    auto& service = ThreadFollowService::instance(*session());
+    if (service.followUpdatePending(root))
+        return;
+    const QPointer<PostWidget> guard(this);
+    const QPointer<Backend> transport(session());
+    service.toggleFollowing(team, root, [guard, transport](bool success) {
+        if (!success && guard && transport && guard->session() == transport)
+            guard->showThreadFollowFailure();
+    });
 }
 
-void PostWidget::showPostContextMenu(const QPoint& globalPos)
+void PostWidget::showThreadFollowFailure()
+{
+    auto* warning = new QMessageBox(QMessageBox::Warning, tr("Thread subscription"),
+        tr("Could not change thread subscription."), QMessageBox::Ok, window());
+    warning->setAttribute(Qt::WA_DeleteOnClose);
+    warning->open();
+}
+
+void PostWidget::openHintMenu(const QPoint& globalPos)
+{
+    if (menuHintAnchor()) showPostContextMenu(globalPos, false);
+}
+
+void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
 {
     if (post.isDeleted) {
         return;
@@ -2163,7 +2339,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos)
     const auto icon = [](const QString& path) { return IconUtils::symbolicIcon(path); };
     // PostContextMenuRouter delivers every descendant's ContextMenu here, so
     // image targets are resolved from the original click point.
-    QWidget* hit = childAt(mapFromGlobal(globalPos));
+    QWidget* hit = resolveHit ? childAt(mapFromGlobal(globalPos)) : nullptr;
     AttachedImageFile* attachedImage = nullptr;
     AttachedBinaryFile* attachedBinary = nullptr;
 #if BUILD_MULTIMEDIA
@@ -2395,7 +2571,8 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos)
         emit markUnreadRequested(post.id);
     });
 
-    addThreadFollowAction(menu);
+    if (auto* follow = addThreadFollowAction(menu))
+        menu.bind(follow, Qt::Key_T);
 
     const bool saved = session() && session()->isPostFlagged(post.id);
     QAction* saveAction = menu.addAction(
@@ -3326,6 +3503,25 @@ void PostWidget::addThreadButton()
     if (!threadSummary) {
         threadSummary = new ThreadSummaryWidget(
             session(), parentChatArea->getChannel(), post, this, _account.data());
+        const auto updateEmphasis = [this, summary = threadSummary] {
+            if (!presentationActive()) return;
+            // The unread projection is available even when the bell is hidden.
+            const auto* entry = _account->following().findEntry(post.channel_id, post.id);
+            summary->setUnreadEmphasis(entry && !entry->synthetic
+                && (entry->unreadReplies > 0 || entry->unreadMentions > 0));
+        };
+        if (_account) {
+            connect(&_account->following(), &FollowingModel::changed, threadSummary,
+                    [this, updateEmphasis](const QString& id) {
+                if (presentationActive() && (id.isEmpty() || id == post.channel_id)) updateEmphasis();
+            });
+        }
+        updateEmphasis();
+        connect(threadSummary, &ThreadSummaryWidget::subscriptionVisible, this, [this] {
+            const auto team = postThreadFollowTeam();
+            if (!team.isEmpty())
+                ThreadFollowService::instance(*session()).queryFollowing(team, post.id, {});
+        });
         if (!chatFont_.family().isEmpty()) {
             threadSummary->setFont(chatFont_);
         }
@@ -3375,13 +3571,17 @@ void PostWidget::activateDefault()
         openThreadWindow();
 }
 
+QWidget* PostWidget::menuHintAnchor() const
+{
+    if (!parentChatArea || post.id.isEmpty() || post.isDeleted || !presentationActive()
+        || wholeMessageSelectionMode_ || presentationMode_ != PresentationMode::Interactive)
+        return nullptr;
+    return ui->postBody;
+}
+
 QWidget* PostWidget::threadHintAnchor() const
 {
-    if (!parentChatArea || parentChatArea->isThread || post.id.isEmpty()
-        || post.isDeleted || !presentationActive() || wholeMessageSelectionMode_
-        || presentationMode_ != PresentationMode::Interactive) {
-        return nullptr;
-    }
+    if (!menuHintAnchor() || parentChatArea->isThread) return nullptr;
 
     // Prefer the persistent, clickable reply-count chip. Even a root with no
     // replies has the usual message-click action, represented by its body.
@@ -3419,6 +3619,7 @@ void PostWidget::openThreadWindow()
 void PostWidget::markAsDeleted()
 {
 	post.isDeleted = true;
+    setThreadFollowed(false);
     refreshInlineThreadButton();
     updateEditedIndicator();
     updatePriorityIndicator();

@@ -31,6 +31,7 @@ class PendingPostService;
 class AttentionFlashLifetime;
 class Account;
 class ChatArea;
+class TypingIndicatorToast;
 class PostWidget;
 struct PendingPost;
 
@@ -128,6 +129,10 @@ protected:
 private:
     static AbstractPostSource::RequestReason toSourceReason(RequestReason reason);
     void reconnectSource();
+    void requestOlderActivity();
+    void positionHistoryToast();
+    TypingIndicatorToast* historyToast_ = nullptr;
+    QTimer* historyDelay_ = nullptr;
     bool restoreNavigationTarget();
     bool finalizeNavigationLock();
     void scheduleNavigationFinalize();

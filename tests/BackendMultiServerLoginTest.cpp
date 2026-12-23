@@ -318,17 +318,21 @@ private slots:
     {
         QTest::addColumn<bool>("restage");
         QTest::addColumn<bool>("modify");
-        QTest::newRow("lost-response") << false << false;
-        QTest::newRow("recovered-path") << true << false;
-        QTest::newRow("changed-file") << false << true;
+        QTest::addColumn<bool>("replay");
+        QTest::newRow("lost-response") << false << false << false;
+        QTest::newRow("recovered-path") << true << false << false;
+        QTest::newRow("replayed-inspection") << true << false << true;
+        QTest::newRow("changed-file") << false << true << false;
     }
 
     void resumeAttachment()
     {
         QFETCH(bool, restage);
         QFETCH(bool, modify);
+        QFETCH(bool, replay);
         const QString me(26, QLatin1Char('a')), peer(26, QLatin1Char('b'));
         FakeMattermostServer server(me.toUtf8());
+        server.holdFirstInspection = replay;
         server.holdFirstUploadResponse = restage;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         Backend backend;
@@ -372,6 +376,12 @@ private slots:
             id = uploads.stage(*channel, file.fileName());
             QVERIFY(!id.isEmpty());
         }
+        if (replay) {
+            QTRY_COMPARE(server.uploadInspectionOffsets.size(), 1);
+            // Replay the in-flight GET on a fresh transport. The abandoned
+            // append must never be replayed or advance the checkpoint.
+            backend.httpTransport().restartTransport();
+        }
         DraftService drafts(storage);
         drafts.setBackend(&backend);
         PendingPostService outbox(storage, drafts);
@@ -389,7 +399,10 @@ private slots:
         QCOMPARE(server.uploadCreates, 1);
         QCOMPARE(server.uploadParts, QList<int>({8 * mb, 8 * mb, mb - 17}));
         QVERIFY(server.uploadedBytes == content);
-        QCOMPARE(server.uploadInspectionOffsets, QList<int>({5 * mb + 17}));
+        QList<int> expectedOffsets{5 * mb + 17};
+        if (replay)
+            expectedOffsets.append(5 * mb + 17);
+        QCOMPARE(server.uploadInspectionOffsets, expectedOffsets);
         QCOMPARE(server.uploadRequests, 0);
         QTRY_COMPARE(server.postCreates.size(), 1);
         QCOMPARE(server.postCreates.first().value("file_ids").toArray(), QJsonArray{QString(26, QLatin1Char('f'))});

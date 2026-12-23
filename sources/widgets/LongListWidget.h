@@ -191,7 +191,7 @@ public:
      * logical index and geometry change. If filtering changes cardinality during
      * a genuine remap, pass the new count to commit it in the same transaction.
      */
-    void reconcileItemLayout(int first, int last, int count = -1);
+    void reconcileItemLayout(int first, int last, int count = -1, bool preferStableNeighbor = false);
 
     QWidget* itemWidget(int index) const;
     QVector<int> materializedIndices() const;
@@ -282,6 +282,9 @@ signals:
     void viewportLockReleased();
 
 protected:
+    // A viewport child centered before row zero until the next prepend.
+    void setLeadingSpacer(QWidget* indicator);
+
     /** Return a new widget for an available logical item. Ownership is transferred. */
     virtual QWidget* createItemWidget(int index) = 0;
 
@@ -423,6 +426,7 @@ private:
     void emitRangeChanges(VisibilityChangeReason reason = VisibilityChangeReason::LayoutChange);
     void updateItemVisibilities(VisibilityChangeReason reason);
 
+    QPointer<QWidget> leadingIndicator;
     int defaultHeight = 96;
     int maxMaterializedItems = 200;
     int blockSize = 10;
@@ -448,6 +452,7 @@ private:
     qreal wheelRemainder = 0;
     QTimer momentumAnimation;
     ScrollMomentum::Time momentumStart = 0;
+    ScrollMomentum::Time lastMomentumFrame = 0;
     ScrollMomentum momentum;
     ScrollMomentum::Time lastPixelTime = 0;
     ScrollMomentum::Time requestStarted = 0;

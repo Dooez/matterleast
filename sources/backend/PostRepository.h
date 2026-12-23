@@ -117,7 +117,11 @@ public:
                                     ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Fetch one post by id and quietly merge it into its known channel cache. */
-    void loadPost(const QString& postId, PostCallback callback);
+    void loadPost(const QString& postId, PostCallback callback, bool cacheOnly = false);
+    void storeConfirmedTail(const QString& channelId, const QString& rootId,
+                            const QStringList& ids, ChannelHistoryMode mode);
+    void activityWindow(const QString& channelId, QJsonObject write,
+                        std::function<void(QJsonObject)> read = {});
 
     /**
      * Quietly ingest one authoritative post snapshot that was fetched by a
@@ -159,6 +163,13 @@ public:
     void loadCachedChannelTail(BackendChannel& channel,
                                int limit,
                                PageCallback callback, ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
+
+    /** Mixed history for activity ordering. Only starter bodies enter the cache. */
+    struct ActivityPage : Page {
+        QHash<QString, QString> roots;
+    };
+    void loadActivityBefore(BackendChannel& channel, const QString& cursor, int count,
+                            std::function<void(const ActivityPage&)> callback);
 
     /** Extend an arbitrary channel window toward older posts from a known post. */
     void loadChannelBefore(BackendChannel& channel,
@@ -225,6 +236,9 @@ public:
                         const QString& rootId,
                         int perPage,
                         PageCallback callback);
+
+    /** Fill an omitted starter timestamp without loading a thread into the timeline. */
+    void ensureLastReplyTime(BackendChannel& channel, const QString& rootId, uint64_t followedAt);
 
     /** Load a provenance-backed cached newest thread-reply suffix. */
     void loadCachedThreadTail(BackendChannel& channel,

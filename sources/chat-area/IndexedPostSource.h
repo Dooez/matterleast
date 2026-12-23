@@ -9,11 +9,13 @@
 #include <QVector>
 
 #include "AbstractPostSource.h"
+#include "backend/ChannelHistoryMode.h"
 #include "backend/TypingActivityState.h"
 
 namespace Mattermost {
 
 class BackendChannel;
+class PostRepository;
 
 /**
  * Shared logical-index bookkeeping for post sources.
@@ -40,6 +42,7 @@ public:
     QStringList typingUsers() const override;
 
 protected:
+    void trackCachedTail(PostRepository& repository, const QString& rootId, ChannelHistoryMode mode);
     void bindTypingContext(const QString& rootId);
 
     struct ExactWindowMutation {

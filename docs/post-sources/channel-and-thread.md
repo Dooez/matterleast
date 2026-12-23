@@ -187,6 +187,69 @@ may grow the tail only if a producer delivers the reply before the root metadata
 This ordering is thread-specific. The generic base only supplies safe tail resize and exact single-slot
 identity assignment.
 
+## Missing reply times
+
+In all three display modes, recovery applies to public and private channels, direct and group
+messages, and Personal (the self-DM). When a starter has a reply count
+but lacks a last reply time, the optional desktop timestamp uses followed-thread metadata
+or a complete resident set of replies. If neither is available, a visible summary requests
+one newest reply through the repository's coalesced read-only thread endpoint. This lookup
+does not insert posts, move read cursors or establish paging boundaries. A late result cannot
+replace a newer timestamp or apply to a different starter instance or changed reply count.
+An unchanged count without a timestamp preserves the displayed time across partial refreshes.
+Recovery runs only when the setting is enabled and the control stays visible for 150 ms.
+Failed lookups can retry on renewed visibility or realtime recovery. Latest response applies
+recovered activity through its usual reorder cooldown.
+
+## Latest response
+
+Latest response uses the mixed channel history for discovery and recovery. LatestResponsePostSource
+owns the confirmed mixed cursors directly below FilteredPostSource. Only discovered
+starters occupy display slots. A deque with a moving index origin keeps ordinary history
+prepends from reindexing existing starters. Outbox and automatic reply navigation retain
+Classic behavior. Only a confirmed channel root can advance the channel read cursor. Test
+the newest visible root by creation time and ID against the channel watermark. Apply the
+same membership-event policy as the display filter when computing read adjacency, while
+retaining the unfiltered mixed transport cursors. Own posts do not spend the unread span.
+
+During queued, inactive or in-flight recovery, show live arrivals provisionally. Resume
+after the previous continuous mixed cursor before accepting the live suffix for reads.
+If the cursor fails, refresh page zero once. A disjoint tail starts a new coverage window.
+Confirming a resident provisional row also publishes availability even without a move.
+Remove deleted roots from read coverage immediately. Retain a resident tombstone until
+eviction, then remove its slot with an exact removal notification.
+
+Each starter appears once. Activity uses the newest known reply or starter creation time, with
+starter creation time and ID breaking ties. The source requests older mixed pages directly from
+PostRepository and never uses displayed starter positions as transport coordinates.
+Upward wheel steps prefetch within two screens (15–100 rows) and can renew demand even
+when the viewport cannot move. Repeated steps share the active walk without queuing a
+second walk. Each demand walks mixed pages of 100 posts
+until 30 distinct new older starters have resident bodies accepted by the main timeline
+filter. Replies to known threads, unresolved placeholders and concurrent live arrivals
+do not count. Paging continues while starter lookups are pending so a slow individual
+lookup cannot stall the entire walk. Stop at the oldest boundary, loss of active demand or lack of cursor
+progress. Pause after five pages even if none produced visible rows. Fresh upward input resumes
+from the last confirmed cursor, including at a stationary edge.
+Use the oldest confirmed mixed identity as the cursor. Cached positions do not establish
+adjacency, and the estimated remaining slot count must not limit the cursor page size.
+Compare cursor identities because short pages and count repairs can change the span.
+Publish a contiguous history prepend as one insertion, independent of the live reorder cooldown.
+The desktop list shows a delayed indicator in a scrollable spacer above the oldest row.
+The first prepend consumes the spacer even if the walk continues. It has no logical index
+and does not participate in read tracking.
+
+Starter bodies are shared with the channel. A missing body can be looked up in SQLite without
+starting an HTTP request. Retry requested cache misses after tail validation. At most four
+concurrent starter lookups run per active projection. A late starter body can change the
+activity or break a tie, so it follows the same ordering rules as live updates.
+
+The first live reorder happens immediately and starts a cooldown (1000 ms by default).
+Replies during a cooldown accumulate without extending it. At expiry, any resulting reorder
+starts another cooldown. Zero disables throttling. A real permutation publishes
+one identity remap for the changed interval. The desktop list preserves bottom intent or uses a
+visible neighbor when the reading anchor moves forward. Explicit viewport locks retain priority.
+
 ## Inline channel history
 
 For inline pages and cursor responses, the server's `order` array identifies
@@ -195,8 +258,10 @@ previews but cannot occupy a slot or become a paging cursor. The cached newest
 window uses the same membership. Responses without an order retain the
 chronological fallback.
 
-Desktop channel views opt into inline threads through the shared conversation menu.
-Account stores the local choice by account and channel in MLOptions. Changing it
+The desktop conversation menu selects Classic, Inline threads, Latest response or Use default.
+Account resolves local overrides by account and channel before applying the separate channel,
+direct and group message defaults. All three initially use Classic. A stored inline boolean remains
+an explicit choice until the user selects a new mode or returns to inheritance. Changing it
 replaces the channel source chain in each open desktop view. A visible reply
 falls back to its starter when switching back to collapsed history.
 

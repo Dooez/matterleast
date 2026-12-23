@@ -769,6 +769,7 @@ void FollowingModel::refreshThreads()
             }
             guard->threadRefreshInFlight_ = false;
             if (success && !guard->threadSnapshotDirty_) {
+                ThreadFollowService::instance(*guard->backend_).acceptFollowingSnapshot(threads);
                 guard->applyThreadSnapshot(std::move(threads));
                 emit guard->changed({});
             } else {

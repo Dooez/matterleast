@@ -237,6 +237,33 @@ private slots:
                  "Once the server proves leading logical slots are phantom, the oldest real post must occupy the top");
     }
 
+    void promotedAnchorKeepsNeighborStationary()
+    {
+        TestList list;
+        list.resize(480, 320);
+        list.setDefaultItemHeight(64);
+        QStringList ids;
+        for (int i = 0; i < 40; ++i) ids.append(QStringLiteral("item-%1").arg(i));
+        list.setIdentities(ids);
+        list.setItemCount(ids.size());
+        list.setRangeAvailable(0, ids.size() - 1);
+        list.show();
+        settleEvents();
+        list.verticalScrollBar()->setValue(640);
+        settleEvents();
+        const int first = list.visibleRange().first;
+        QVERIFY(first > 0 && first < 38);
+        auto* neighbor = list.itemWidget(first + 1);
+        QVERIFY(neighbor);
+        const int y = neighbor->y();
+        ids.move(first, ids.size() - 1);
+        list.setIdentities(ids);
+        list.reconcileItemLayout(first, ids.size() - 1, ids.size(), true);
+        settleEvents();
+        QCOMPARE(list.itemWidget(first), neighbor);
+        QVERIFY(qAbs(neighbor->y() - y) <= 2);
+    }
+
     void identityRemapKeepsConcreteWidgetsAndViewportLock()
     {
         TestList list;
