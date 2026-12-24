@@ -9,12 +9,22 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QString>
+#include <QToolButton>
 
 class QEvent;
 class QPaintEvent;
 class QWidget;
 
 namespace Mattermost {
+
+class ThemeToolButton final : public QToolButton
+{
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+};
 
 inline constexpr char ComposerBusyTextProperty[] = "_mmqt_composer_busy_text";
 inline constexpr char ComposerMessageLoadingProperty[] = "_mmqt_composer_message_loading";

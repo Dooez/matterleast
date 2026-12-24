@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+#include "ui/CompactPushButton.h"
+#include "ui/ThemeIconWidgets.h"
 #include "ColorSchemeEditor.h"
 #include "ChatWallpaper.h"
 #include "graphics/AppearancePalette.h"
@@ -315,7 +317,7 @@ public:
         };
         grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Interface")), controls), 0, 0, 1, 4);
         grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Chat")), controls), 8, 0, 1, 4);
-        disclosure_ = new QToolButton(controls);
+        disclosure_ = new ThemeToolButton(controls);
         disclosure_->setObjectName(QStringLiteral("schemeThreadAccents"));
         disclosure_->setText(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Thread accents")));
         disclosure_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -526,7 +528,7 @@ private:
                     updatePreview();
                 }
             });
-            auto* remove = new QPushButton(QStringLiteral("−"), fixedColors_);
+            auto* remove = new CompactPushButton(QStringLiteral("−"), fixedColors_);
             remove->setEnabled(palette_.threads.accents.size() > 1);
             remove->setAccessibleName(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Remove thread color")));
             connect(remove, &QPushButton::clicked, this, [this, i] {

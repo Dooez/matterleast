@@ -1,3 +1,4 @@
+#include "ui/ThemeIconWidgets.h"
 #include "QuotedReplyController.h"
 
 #include <QByteArray>
@@ -47,7 +48,7 @@ QuotedReplyController::QuotedReplyController(ChatArea& sourceArea)
 
 QToolButton* QuotedReplyController::addCloseButton(QHBoxLayout& layout)
 {
-    auto* button = new QToolButton(layout.parentWidget());
+    auto* button = new ThemeToolButton(layout.parentWidget());
     button->setText(QString::fromUtf8("×"));
     button->setAutoRaise(true);
     button->setCursor(Qt::PointingHandCursor);

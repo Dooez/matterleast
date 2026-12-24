@@ -40,7 +40,6 @@
 #include "chat-area/ChatArea.h"
 #include "choose-emoji-dialog/ChooseEmojiDialog.h"
 #include "post/PostWidget.h"
-#include "ui/IconUtils.h"
 #include "ui/OverlayScrollBarManager.h"
 
 namespace Mattermost {
@@ -269,7 +268,6 @@ void PostListWidget::changeEvent(QEvent* event)
         || type == QEvent::ApplicationPaletteChange
         || type == QEvent::StyleChange) {
         refreshChatWallpaper();
-        refreshToolbarIcons();
         if (toolbarPost_) {
             updatePostHoverActionsPalette(*toolbarPost_);
         }
@@ -359,13 +357,7 @@ void PostListWidget::ensureHoverActions()
 
     const auto makeButton = [this, actionsContainer, actionsLayout](
         const QString& iconPath, const QString& tooltip) {
-        auto* button = new QPushButton(actionsContainer);
-        button->setFlat(true);
-        button->setFixedSize(28, 28);
-        button->setCursor(Qt::PointingHandCursor);
-        button->setIcon(IconUtils::symbolicIcon(iconPath));
-        button->setToolTip(tooltip);
-        button->setAccessibleName(tooltip);
+        auto* button = PostWidget::createHoverButton(actionsContainer, iconPath, tooltip);
         button->installEventFilter(this);
         actionsLayout->addWidget(button);
         return button;
@@ -381,7 +373,6 @@ void PostListWidget::ensureHoverActions()
     saveButton_ = makeButton(QStringLiteral(":/icons/bookmark"), tr("Save message"));
     saveButton_->setObjectName(QStringLiteral("postSaveButton"));
     moreButton_ = makeButton(QStringLiteral(":/icons/more-horizontal"), tr("More actions"));
-    _toolbarIconTint = QGuiApplication::palette().color(QPalette::WindowText);
 
     connect(reactionButton_, &QPushButton::clicked, this, [this] {
         QPointer<PostWidget> target = toolbarPost_;
@@ -467,23 +458,6 @@ void PostListWidget::ensureHoverActions()
             animateToolbar(false);
         }
     });
-}
-
-void PostListWidget::refreshToolbarIcons()
-{
-    if (!toolbar_) {
-        return;
-    }
-    const QColor tint = QGuiApplication::palette().color(QPalette::WindowText);
-    if (_toolbarIconTint == tint) {
-        return;
-    }
-    _toolbarIconTint = tint;
-    reactionButton_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/emoji")));
-    threadButton_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/message-balloon")));
-    replyButton_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/reply")));
-    if (toolbarPost_) toolbarPost_->refreshSaveAffordance();
-    moreButton_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/more-horizontal")));
 }
 
 void PostListWidget::setToolbarTarget(PostWidget* post)

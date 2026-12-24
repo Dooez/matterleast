@@ -8,7 +8,7 @@
 #include <QTimer>
 #include <QFrame>
 #include <QPushButton>
-#include <QToolButton>
+#include <QAbstractButton>
 #include <QLayout>
 #include <QTreeView>
 
@@ -195,7 +195,7 @@ private slots:
         AccountManager manager;
         QVERIFY(manager.load(initial.toJson()));
         ServersSidebarPage page(manager);
-        auto* edit = page.findChild<QToolButton*>(QStringLiteral("serversEditLayout"));
+        auto* edit = page.findChild<QAbstractButton*>(QStringLiteral("serversEditLayout"));
         QVERIFY(edit);
         QSignalSpy changed(&manager, &AccountManager::layoutChanged);
         for (bool save : {false, true}) {
@@ -328,8 +328,8 @@ private slots:
         QCOMPARE(tree->model(), manager.workspaceTreeModel());
         QCOMPARE(tree->frameShape(), QFrame::NoFrame);
         QCOMPARE(tree->model()->rowCount(), 1);
-        auto* layouts = page.findChild<QToolButton*>(QStringLiteral("serversEditLayout"));
-        auto* add = page.findChild<QToolButton*>(QStringLiteral("serversAdd"));
+        auto* layouts = page.findChild<QAbstractButton*>(QStringLiteral("serversEditLayout"));
+        auto* add = page.findChild<QAbstractButton*>(QStringLiteral("serversAdd"));
         auto* toolbar = page.findChild<QWidget*>(QStringLiteral("serversToolbar"));
         QVERIFY(layouts);
         QVERIFY(add);

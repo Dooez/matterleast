@@ -4,6 +4,7 @@
  * This file is part of MatterLeast.
  */
 
+#include "ui/ButtonFeedback.h"
 #include "ThemeIconWidgets.h"
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <QPalette>
 #include <QPen>
 #include <QSizePolicy>
+#include <QStyleOptionToolButton>
 #include <QVector>
 #include <QWidget>
 
@@ -208,6 +210,25 @@ void tintPixmap(QPixmap& pixmap, const QColor& color)
 
 } // namespace
 
+void ThemeToolButton::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    paintButtonFeedback(painter, *this, property(ThemeIconToolbarProperty).toBool()
+        ? ButtonSelection::Solid : ButtonSelection::Tinted);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    option.state &= ~(QStyle::State_MouseOver | QStyle::State_Sunken | QStyle::State_Raised);
+    if (menu() && !text().isEmpty() && icon().isNull()) {
+        const int extent = style()->pixelMetric(QStyle::PM_MenuButtonIndicator, &option, this);
+        QStyleOption arrow = option;
+        arrow.rect = QStyle::visualRect(layoutDirection(), rect(),
+            QRect(width() - extent, (height() - extent) / 2, extent, extent));
+        style()->drawPrimitive(QStyle::PE_IndicatorArrowDown, &arrow, &painter, this);
+        option.rect = QStyle::visualRect(layoutDirection(), rect(), rect().adjusted(0, 0, -extent, 0));
+    }
+    style()->drawControl(QStyle::CE_ToolButtonLabel, &option, &painter, this);
+}
+
 ThemeIconButton::ThemeIconButton(QWidget* parent)
     : QPushButton(parent)
 {
@@ -357,29 +378,11 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         // Checked toolbar toggles use a persistent, contrasting selection
         // background. Mouse focus must not look like another checked toggle.
         color.setAlphaF((subtext ? color.alphaF() : 1.0) * (isEnabled() ? 1.0 : 0.35));
-        if (checkedToolbarAction || (isEnabled() && (underMouse() || isDown()))) {
-            QColor background = currentPalette.color(QPalette::Highlight);
-            background.setAlphaF(checkedToolbarAction
-                ? (isEnabled() ? 1.0 : 0.35)
-                : (isDown() ? 0.26 : 0.14));
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(background);
-            painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 4, 4);
-        }
-        if (isEnabled() && hasFocus()
-            && window()->testAttribute(Qt::WA_KeyboardFocusChange)) {
-            // Keep keyboard navigation visible without filling the background
-            // of the last mouse-clicked action.
-            QPen focusPen(currentPalette.color(checkedToolbarAction
-                ? QPalette::HighlightedText : QPalette::Highlight));
-            focusPen.setStyle(Qt::DotLine);
-            painter.setPen(focusPen);
-            painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 3, 3);
-        }
     } else if (!underMouse() && !isChecked()) {
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
+
+    paintButtonFeedback(painter, *this, toolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
 
     const QString resource = symbolicResource();
     // Some toolbar glyphs are already supplied as symbolic QIcons by the

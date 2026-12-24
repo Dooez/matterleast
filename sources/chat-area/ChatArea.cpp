@@ -477,7 +477,7 @@ void ChatArea::setupHeaderUi()
                       || channel.type == BackendChannel::groupChannel)
         && PluginManager::instance()) {
         auto& calls = *PluginManager::instance();
-        chatCallButton = new QToolButton(this);
+        chatCallButton = new ThemeToolButton(this);
         chatCallButton->setObjectName(QStringLiteral("chatCallButton"));
         chatCallButton->setAutoRaise(true);
         chatCallButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -503,7 +503,7 @@ void ChatArea::setupHeaderUi()
         refreshCallButton();
     }
 
-    chatActionsButton = new QToolButton(this);
+    chatActionsButton = new ThemeToolButton(this);
     chatActionsButton->setObjectName(QStringLiteral("chatActionsButton"));
     chatActionsButton->setAutoRaise(true);
     chatActionsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);

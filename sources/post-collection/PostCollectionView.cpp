@@ -595,7 +595,7 @@ void PostCollectionView::buildUi()
 
         auto* modifiers = new QHBoxLayout;
         auto addModifier = [this, modifiers](const QString& label, const QString& token) {
-            auto* button = new QToolButton(this);
+            auto* button = new ThemeToolButton(this);
             button->setText(label);
             button->setAutoRaise(true);
             connect(button, &QToolButton::clicked, this,
@@ -604,7 +604,7 @@ void PostCollectionView::buildUi()
         };
         auto addDateModifier = [this, modifiers](const QString& label,
                                                  const QString& token) {
-            auto* button = new QToolButton(this);
+            auto* button = new ThemeToolButton(this);
             button->setText(label);
             button->setAutoRaise(true);
             button->setPopupMode(QToolButton::InstantPopup);

@@ -1,3 +1,4 @@
+#include "ui/ThemeIconWidgets.h"
 #include "CompactAttachmentRow.h"
 
 #include <algorithm>
@@ -80,7 +81,7 @@ CompactAttachmentRow::CompactAttachmentRow(
 
     const auto makeButton = [this, layout](QStyle::StandardPixmap iconId,
                                           const QString& tip) {
-        auto* button = new QToolButton(this);
+        auto* button = new ThemeToolButton(this);
         button->setAutoRaise(true);
         button->setIcon(style()->standardIcon(iconId));
         button->setIconSize(QSize(16, 16));

@@ -2018,7 +2018,7 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
     auto* tabButton = area->findChild<QToolButton*>(
         QStringLiteral("threadTabButton"));
     if (!tabButton) {
-        tabButton = new QToolButton(area);
+        tabButton = new ThemeToolButton(area);
         tabButton->setObjectName(QStringLiteral("threadTabButton"));
         tabButton->setAutoRaise(true);
         tabButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -2045,7 +2045,7 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
     auto* presentationButton = area->findChild<QToolButton*>(
         QStringLiteral("threadPresentationButton"));
     if (!presentationButton) {
-        presentationButton = new QToolButton(area);
+        presentationButton = new ThemeToolButton(area);
         presentationButton->setObjectName(QStringLiteral("threadPresentationButton"));
         presentationButton->setAutoRaise(true);
         presentationButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -2070,7 +2070,7 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
 
     auto* closeButton = area->findChild<QToolButton*>(QStringLiteral("threadCloseButton"));
     if (!closeButton) {
-        closeButton = new QToolButton(area);
+        closeButton = new ThemeToolButton(area);
         closeButton->setObjectName(QStringLiteral("threadCloseButton"));
         closeButton->setAutoRaise(true);
         closeButton->setToolButtonStyle(Qt::ToolButtonIconOnly);

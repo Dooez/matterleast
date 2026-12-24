@@ -2,7 +2,7 @@
 #include <QAbstractItemModel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QToolButton>
+#include <QAbstractButton>
 #include <QTabWidget>
 #include <QSystemTrayIcon>
 #include <QTreeView>
@@ -43,7 +43,7 @@ private slots:
         QCOMPARE(tree->model()->rowCount(), 0);
 
         QSignalSpy add(&page, &MainWindow::addServerRequested);
-        auto* button = page.findChild<QToolButton*>(
+        auto* button = page.findChild<QAbstractButton*>(
             QStringLiteral("serversAdd"));
         QVERIFY(button);
         QVERIFY(button->text().isEmpty());

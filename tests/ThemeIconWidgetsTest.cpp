@@ -14,7 +14,7 @@
 #include <QPalette>
 #include <QProxyStyle>
 #include <QStyleOptionButton>
-#include <QToolButton>
+#include "ui/CompactPushButton.h"
 #include <QWidget>
 
 #include "channel-tree/ChannelIcons.h"
@@ -52,7 +52,7 @@ public:
     }
 };
 
-QImage renderButton(ThemeIconButton& button)
+QImage renderButton(QAbstractButton& button)
 {
     QImage image(button.size(), QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -473,50 +473,52 @@ private slots:
         }
     }
 
-    void unreadFilterTintUsesToolbarPaletteNotStylesheetButtonPalette()
+    void compactButtonCorners()
     {
         QWidget toolbar;
-        QToolButton filter(&toolbar);
+        ThemeToolButton filter(&toolbar);
         filter.setCheckable(true);
-        filter.setStyleSheet(QStringLiteral(
-            "QToolButton:checked { background-color: palette(highlight); "
-            "color: palette(highlighted-text); border: none; border-radius: 4px; }"));
-        toolbar.show();
-        QCoreApplication::processEvents();
-
-        // A stylesheet can leave an explicit button palette behind when
-        // the parent has already switched from dark to light.
-        QPalette stale = filter.palette();
-        stale.setColor(QPalette::ButtonText, Qt::white);
-        filter.setPalette(stale);
-        QPalette light = toolbar.palette();
-        light.setColor(QPalette::ButtonText, Qt::black);
-        toolbar.setPalette(light);
-        QCoreApplication::processEvents();
-
-        const QColor parentTint = filter.parentWidget()->palette().color(
-            QPalette::ButtonText);
-        QCOMPARE(parentTint, QColor(Qt::black));
-        const QIcon inactive = IconUtils::tintedSymbolicIcon(
-            QStringLiteral(":/icons/filter-variant"), parentTint);
-        const QIcon staleIcon = IconUtils::tintedSymbolicIcon(
-            QStringLiteral(":/icons/filter-variant"), Qt::white);
-        const auto luma = changedPixelLuma(
-            staleIcon.pixmap(24, 24).toImage(),
-            inactive.pixmap(24, 24).toImage());
-        QVERIFY(luma.first > luma.second + 100);
-
-        filter.setChecked(true);
-        QPalette checked = toolbar.palette();
-        checked.setColor(QPalette::HighlightedText, QColor(16, 80, 210));
-        toolbar.setPalette(checked);
-        QCOMPARE(filter.parentWidget()->palette().color(
-                     QPalette::HighlightedText), QColor(16, 80, 210));
-        const QIcon checkedIcon = IconUtils::tintedSymbolicIcon(
-            QStringLiteral(":/icons/filter-variant"),
-            filter.parentWidget()->palette().color(QPalette::HighlightedText));
-        QCOMPARE(checkedIcon.pixmap(24, 24).toImage().pixelColor(11, 7),
-                 QColor(16, 80, 210));
+        filter.setAutoRaise(true);
+        filter.setProperty(ThemeIconToolbarProperty, true);
+        ThemeIconButton action(&toolbar);
+        for (const QSize size : { QSize(17, 26), QSize(28, 28), QSize(60, 32) }) {
+            filter.setFixedSize(size);
+            action.setFixedSize(size);
+            for (const qreal scale : { 1.0, 1.5 }) {
+                QPalette palette = toolbar.palette();
+                palette.setColor(QPalette::Window, scale == 1 ? Qt::white : Qt::black);
+                palette.setColor(QPalette::Highlight, scale == 1 ? Qt::red : Qt::blue);
+                toolbar.setPalette(palette);
+                const auto render = [scale, size](QAbstractButton& button) {
+                    QImage image(size * scale, QImage::Format_ARGB32_Premultiplied);
+                    image.setDevicePixelRatio(scale);
+                    image.fill(Qt::transparent);
+                    button.render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+                    return image;
+                };
+                filter.setChecked(false);
+                filter.setAttribute(Qt::WA_UnderMouse);
+                action.setAttribute(Qt::WA_UnderMouse);
+                QCOMPARE(render(filter), render(action));
+                filter.setDown(true);
+                action.setDown(true);
+                QCOMPARE(render(filter), render(action));
+                filter.setDown(false);
+                action.setDown(false);
+                filter.setAttribute(Qt::WA_UnderMouse, false);
+                filter.setChecked(true);
+                const auto solid = render(filter);
+                QCOMPARE(solid.pixelColor(solid.width() / 2, solid.height() / 2),
+                         palette.color(QPalette::Highlight));
+                QCOMPARE(solid.pixelColor(qRound(scale), qRound(scale)).alpha(), 0);
+                QVERIFY(solid.pixelColor(qRound(4 * scale), qRound(2 * scale)).alpha() > 200);
+                filter.setProperty(ThemeIconToolbarProperty, false);
+                const auto outlined = render(filter);
+                for (int x = 0; x < outlined.width(); ++x)
+                    QCOMPARE(outlined.pixelColor(x, 0).alpha(), 0);
+                filter.setProperty(ThemeIconToolbarProperty, true);
+            }
+        }
     }
 
     void symbolicIconTracksApplicationPalette()
@@ -658,6 +660,54 @@ private slots:
         }
     }
 
+    void compactButtonFeedback()
+    {
+        ThemeIconButton ordinary;
+        ThemeIconButton toolbar;
+        toolbar.setProperty(ThemeIconToolbarProperty, true);
+        CompactPushButton attachment;
+        attachment.setIcon(attachment.style()->standardIcon(QStyle::SP_DialogOpenButton));
+        ThemeToolButton modifier;
+        modifier.setText(QStringLiteral("on:"));
+        QMenu calendar;
+        modifier.setMenu(&calendar);
+        modifier.setPopupMode(QToolButton::InstantPopup);
+        ThemeToolButton header;
+        header.setAutoRaise(true);
+        header.setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        header.setText(QStringLiteral("12"));
+        for (QAbstractButton* button : QList<QAbstractButton*>{ &ordinary, &toolbar, &header, &attachment, &modifier }) {
+            button->setFixedSize(64, 28);
+            button->setCheckable(true);
+            QPalette palette = button->palette();
+            palette.setColor(QPalette::Highlight, Qt::red);
+            palette.setColor(QPalette::Window, Qt::white);
+            button->setPalette(palette);
+            const auto sample = [&] { return renderButton(*button).pixelColor(4, 14); };
+            button->setAttribute(Qt::WA_UnderMouse, false);
+            const auto idle = sample();
+            button->setAttribute(Qt::WA_UnderMouse);
+            const auto hover = sample();
+            QVERIFY(hover.green() < idle.green());
+            button->setDown(true);
+            QVERIFY(sample().green() < hover.green());
+            button->setDown(false);
+            palette.setColor(QPalette::Highlight, Qt::blue);
+            palette.setColor(QPalette::Window, Qt::black);
+            button->setPalette(palette);
+            const auto darkHover = sample();
+            QVERIFY(darkHover.blue() > darkHover.red());
+            button->setAttribute(Qt::WA_UnderMouse, false);
+            button->setChecked(true);
+            QVERIFY(sample() != darkHover);
+            button->setChecked(false);
+            button->setEnabled(false);
+            const auto disabled = sample();
+            button->setAttribute(Qt::WA_UnderMouse);
+            QCOMPARE(sample(), disabled);
+        }
+    }
+
     void toolbarMouseFocusDoesNotFillUncheckedButton()
     {
         QWidget host;
@@ -681,6 +731,11 @@ private slots:
         // The pointer has left the button, but focus can remain after a click.
         button.setAttribute(Qt::WA_UnderMouse, false);
         const auto focused = renderButton(button);
+        host.setAttribute(Qt::WA_KeyboardFocusChange, true);
+        const auto keyboard = renderButton(button);
+        QVERIFY(keyboard != focused);
+        QCOMPARE(keyboard.pixelColor(1, 1), focused.pixelColor(1, 1));
+        QCOMPARE(keyboard.pixelColor(14, 14), focused.pixelColor(14, 14));
         button.clearFocus();
         const auto resting = renderButton(button);
         QCOMPARE(focused.pixelColor(2, 14), resting.pixelColor(2, 14));

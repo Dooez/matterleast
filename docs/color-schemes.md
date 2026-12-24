@@ -71,11 +71,27 @@ Styled reaction chips observe their immediate parent's palette changes as
 well as their own because Qt stylesheet polish can prevent child palette
 inheritance. The existing label updates without recreating its reaction widget.
 The sidebar menu and search icons both follow the header's `ButtonText`
-brush. The menu indicator stylesheet can keep the button's own palette
-unchanged when the application switches schemes.
+brush through live theme changes.
 A new scheme becomes available in the selector but does not automatically
 replace the active scheme. Quick can resolve and display stored custom
 schemes; the editor itself is desktop-only.
+
+## Desktop compact buttons
+
+Compact buttons use a 4 px corner radius and a 1 px inset in logical
+coordinates. Selection borders stay inside this outline. The channel
+unread filter uses the solid toolbar selection.
+
+Compact actions share the widget palette highlight at 14% on hover and
+26% on press. Checked toolbar actions use solid highlight and highlighted
+text. Team pills, emoji tabs and checked header controls retain their own
+foreground over a tinted selection with an accent outline. Keyboard focus
+uses a separate dotted outline so mouse focus cannot imply selection.
+
+Shared and standalone post toolbars use the same symbolic button factory.
+Changing saved state changes the SVG resource. The button paints it with
+the current palette. Compact file actions keep their platform icons, and
+media controls retain a translucent surface beneath the interaction tint.
 
 ## Desktop backgrounds
 

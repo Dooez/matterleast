@@ -58,14 +58,14 @@
            <property name="rightMargin"><number>0</number></property>
            <property name="bottomMargin"><number>0</number></property>
            <item>
-            <widget class="QToolButton" name="usersButton">
+            <widget class="Mattermost::ThemeToolButton" name="usersButton">
              <property name="text"><string>N</string></property>
              <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
              <property name="autoRaise"><bool>true</bool></property>
             </widget>
            </item>
            <item>
-            <widget class="QToolButton" name="pinnedPostsButton">
+            <widget class="Mattermost::ThemeToolButton" name="pinnedPostsButton">
              <property name="text"><string>N</string></property>
              <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
              <property name="autoRaise"><bool>true</bool></property>
@@ -73,7 +73,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QToolButton" name="loadOldPosts">
+            <widget class="Mattermost::ThemeToolButton" name="loadOldPosts">
              <property name="text"><string>Load older messages</string></property>
              <property name="autoRaise"><bool>true</bool></property>
             </widget>
@@ -227,6 +227,7 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget><class>Mattermost::ThemeToolButton</class><extends>QToolButton</extends><header>ui/ThemeIconWidgets.h</header></customwidget>
   <customwidget><class>Mattermost::ChannelHeaderTextLabel</class><extends>QLabel</extends><header>chat-area/ChannelHeaderTextLabel.h</header></customwidget>
   <customwidget><class>Mattermost::PresenceAvatarLabel</class><extends>QLabel</extends><header>ui/PresenceAvatarLabel.h</header></customwidget>
   <customwidget><class>Mattermost::ChatLogWidget</class><extends>QAbstractScrollArea</extends><header>chat-area/ChatLogWidget.h</header></customwidget>

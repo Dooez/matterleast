@@ -1,3 +1,4 @@
+#include "ui/ButtonFeedback.h"
 #include "EmojiPickerWidget.h"
 
 #include <algorithm>
@@ -114,14 +115,7 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, true);
 
-        if (isChecked() || underMouse()) {
-            QColor background = palette().color(
-                isChecked() ? QPalette::Highlight : QPalette::Button);
-            background.setAlpha(isChecked() ? 62 : 38);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(background);
-            painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 4, 4);
-        }
+        paintButtonFeedback(painter, *this, ButtonSelection::Tinted);
 
         if (!tabIcon_.isNull()) {
             const QSize iconSize(20, 20);

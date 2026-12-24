@@ -1,3 +1,4 @@
+#include "ui/ThemeIconWidgets.h"
 #include "build-config.h"
 
 #if BUILD_MULTIMEDIA
@@ -118,7 +119,7 @@ AttachedVideoFile::AttachedVideoFile(
     // The filename must not force a 4K-wide item when the attachment title
     // happens to be longer than its video preview.
     _ui->videoName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    _launch = new QToolButton(this);
+    _launch = new ThemeToolButton(this);
     _launch->setObjectName(QStringLiteral("attachmentMediaLaunch"));
     _launch->setAutoRaise(true);
     _launch->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);

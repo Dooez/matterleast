@@ -159,7 +159,7 @@
         </layout>
        </item>
        <item>
-        <widget class="QToolButton" name="searchButton">
+        <widget class="Mattermost::ThemeToolButton" name="searchButton">
          <property name="minimumSize">
           <size>
            <width>32</width>
@@ -193,7 +193,7 @@
         </widget>
        </item>
        <item>
-        <widget class="QToolButton" name="toolButton">
+        <widget class="Mattermost::ThemeToolButton" name="toolButton">
          <property name="minimumSize">
           <size>
            <width>32</width>
@@ -211,9 +211,6 @@
            <width>20</width>
            <height>20</height>
           </size>
-         </property>
-         <property name="styleSheet">
-          <string notr="true">QToolButton::menu-indicator { image: none; width: 0px; }</string>
          </property>
          <property name="text">
           <string>...</string>
@@ -324,6 +321,7 @@
    <extends>QToolButton</extends>
    <header>ui/TeamSelectorLabel.h</header>
   </customwidget>
+  <customwidget><class>Mattermost::ThemeToolButton</class><extends>QToolButton</extends><header>ui/ThemeIconWidgets.h</header></customwidget>
  </customwidgets>
  <tabstops>
   <tabstop>channelList</tabstop>

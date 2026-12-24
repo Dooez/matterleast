@@ -1,3 +1,4 @@
+#include "ui/ThemeIconWidgets.h"
 #include "ServersSidebarPage.h"
 
 #include <algorithm>
@@ -248,16 +249,16 @@ public:
         _profiles->setObjectName(QStringLiteral("serverLayoutProfiles"));
         profileRow->addWidget(new QLabel(tr("Profile"), this));
         profileRow->addWidget(_profiles, 1);
-        auto* addProfile = new QToolButton(this);
+        auto* addProfile = new ThemeToolButton(this);
         addProfile->setText(QStringLiteral("+"));
         addProfile->setToolTip(tr("New profile"));
-        auto* removeProfile = new QToolButton(this);
+        auto* removeProfile = new ThemeToolButton(this);
         removeProfile->setText(QStringLiteral("−"));
         removeProfile->setToolTip(tr("Delete profile"));
-        auto* upProfile = new QToolButton(this);
+        auto* upProfile = new ThemeToolButton(this);
         upProfile->setText(QStringLiteral("↑"));
         upProfile->setToolTip(tr("Move profile up"));
-        auto* downProfile = new QToolButton(this);
+        auto* downProfile = new ThemeToolButton(this);
         downProfile->setText(QStringLiteral("↓"));
         downProfile->setToolTip(tr("Move profile down"));
         profileRow->addWidget(upProfile);
@@ -286,16 +287,16 @@ public:
         _views->setObjectName(QStringLiteral("serverLayoutViews"));
         viewRow->addWidget(new QLabel(tr("View"), this));
         viewRow->addWidget(_views, 1);
-        auto* addView = new QToolButton(this);
+        auto* addView = new ThemeToolButton(this);
         addView->setText(QStringLiteral("+"));
         addView->setToolTip(tr("New view"));
-        auto* removeView = new QToolButton(this);
+        auto* removeView = new ThemeToolButton(this);
         removeView->setText(QStringLiteral("−"));
         removeView->setToolTip(tr("Delete view"));
-        auto* upView = new QToolButton(this);
+        auto* upView = new ThemeToolButton(this);
         upView->setText(QStringLiteral("↑"));
         upView->setToolTip(tr("Move view up"));
-        auto* downView = new QToolButton(this);
+        auto* downView = new ThemeToolButton(this);
         downView->setText(QStringLiteral("↓"));
         downView->setToolTip(tr("Move view down"));
         viewRow->addWidget(upView);
@@ -595,24 +596,21 @@ ServersSidebarPage::ServersSidebarPage(AccountManager& accounts, QWidget* parent
     toolbarLayout->setSpacing(3);
     // The tab already names this surface; keep its toolbar icon-only.
     toolbarLayout->addStretch();
-    auto* add = new QToolButton(toolbar);
+    auto* add = new ThemeIconButton(toolbar);
     add->setObjectName(QStringLiteral("serversAdd"));
-    add->setAutoRaise(true);
+    add->setProperty(ThemeIconToolbarProperty, true);
     add->setIconSize(QSize(20, 20));
     add->setFixedSize(30, 28);
-    add->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/add"),
-                 palette().color(QPalette::ButtonText)));
+    add->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/add"));
     add->setToolTip(tr("Add server"));
     add->setAccessibleName(tr("Add server"));
     toolbarLayout->addWidget(add);
-    auto* editLayout = new QToolButton(toolbar);
+    auto* editLayout = new ThemeIconButton(toolbar);
     editLayout->setObjectName(QStringLiteral("serversEditLayout"));
-    editLayout->setAutoRaise(true);
+    editLayout->setProperty(ThemeIconToolbarProperty, true);
     editLayout->setIconSize(QSize(20, 20));
     editLayout->setFixedSize(28, 28);
-    editLayout->setIcon(IconUtils::tintedSymbolicIcon(
-        QStringLiteral(":/icons/menu-settings"),
-        palette().color(QPalette::ButtonText)));
+    editLayout->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/menu-settings"));
     editLayout->setToolTip(tr("Edit layout"));
     editLayout->setAccessibleName(tr("Edit layout"));
     toolbarLayout->addWidget(editLayout);
@@ -664,8 +662,8 @@ ServersSidebarPage::ServersSidebarPage(AccountManager& accounts, QWidget* parent
                        &ServersSidebarPage::editLayout);
         menu.exec(_tree->viewport()->mapToGlobal(point));
     });
-    connect(add, &QToolButton::clicked, this, &ServersSidebarPage::addServerRequested);
-    connect(editLayout, &QToolButton::clicked, this, &ServersSidebarPage::editLayout);
+    connect(add, &QPushButton::clicked, this, &ServersSidebarPage::addServerRequested);
+    connect(editLayout, &QPushButton::clicked, this, &ServersSidebarPage::editLayout);
     connect(_accounts.workspaceTreeModel(), &QAbstractItemModel::rowsInserted,
             this, [this] { _tree->expandAll(); });
     connect(&_accounts, &AccountManager::layoutChanged,

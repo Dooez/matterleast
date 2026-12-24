@@ -253,6 +253,7 @@ private:
     void toggleThreadFollowing();
     void showThreadFollowFailure();
     static QString threadFollowActionText(bool known, bool following, bool loading, bool resolveOnClick = false);
+    static QPushButton* createHoverButton(QWidget* parent, const QString& resource, const QString& tooltip);
     static QPushButton* createThreadFollowButton(QWidget* parent);
     void inviteEphemeralMentionedUsers();
     void animateHoverActions(bool visible, bool immediate = false);

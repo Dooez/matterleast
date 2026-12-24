@@ -655,13 +655,11 @@ void MainWindow::setupChannelTabs()
 	ui->teamSelectorLabel->hide();
     connect(ui->channelList, &ChannelTree::teamSelectionChanged,
             this, &MainWindow::refreshChannelUnreadFilter);
-	unreadFilterButton = new QToolButton(channelsPage);
+	unreadFilterButton = new ThemeToolButton(channelsPage);
 	unreadFilterButton->setObjectName(QStringLiteral("channelsUnreadFilterButton"));
 	unreadFilterButton->setCheckable(true);
 	unreadFilterButton->setAutoRaise(true);
-	unreadFilterButton->setStyleSheet(QStringLiteral(
-		"QToolButton:checked { background-color: palette(highlight); "
-		"color: palette(highlighted-text); border: none; border-radius: 4px; }"));
+	unreadFilterButton->setProperty(ThemeIconToolbarProperty, true);
 	unreadFilterButton->setFixedSize(28, 28);
 	unreadFilterButton->setIconSize(QSize(20, 20));
 	unreadFilterButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -1540,8 +1538,6 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 
 void MainWindow::refreshSidebarHeaderIcons()
 {
-    // The menu-indicator stylesheet can leave the menu button on the old
-    // palette. Both glyphs belong to the same unstyled header.
     const QColor tint = ui->lefttop_frame->palette().color(QPalette::ButtonText);
     ui->toolButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/burger"), tint));
     ui->searchButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/search"), tint));
@@ -1559,9 +1555,7 @@ void MainWindow::refreshUnreadFilterIcon()
     // Compass icon-filter-variant (F0236), the same glyph as the official
     // Mattermost client. Never depend on theme icons or private-use fonts:
     // Windows has neither and used to fall back to an information icon.
-    // The checked-state stylesheet can retain an outdated button palette
-    // across system theme changes. The surrounding team toolbar receives the
-    // correct inherited palette (also used for the plus icon), so use that instead.
+    // Use the same toolbar palette as the adjacent team actions.
     const QWidget* toolbar = unreadFilterButton->parentWidget();
     const QPalette palette = toolbar ? toolbar->palette()
                                      : QApplication::palette();
