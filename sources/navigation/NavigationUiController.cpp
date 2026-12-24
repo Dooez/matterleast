@@ -80,17 +80,35 @@ public:
     using QTabBar::QTabBar;
 
 protected:
+    static constexpr int edgeGap = 8;
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::Move || event->type() == QEvent::Show) {
+            auto* holder = qobject_cast<QWidget*>(watched);
+            if (holder && holder->parentWidget() == this) {
+                const int tab = tabAt(holder->geometry().center());
+                if (tab >= 0 && tabButton(tab, RightSide) == holder) {
+                    // Qt styles inset side widgets differently. Measure the actual trailing edge.
+                    auto* button = holder->findChild<QToolButton*>();
+                    const int x = tabRect(tab).right() + 1 - edgeGap - holder->x() - button->width();
+                    button->move(qBound(0, x, holder->width() - button->width()), 0);
+                }
+            }
+        }
+        return QTabBar::eventFilter(watched, event);
+    }
+
     void tabInserted(int tab) override
     {
         QTabBar::tabInserted(tab);
-        // Keep the trailing gap in the holder. Qt styles differ in whether tab padding shifts side widgets.
         auto* holder = new QWidget(this);
         auto* close = makeCloseButton(holder, QCoreApplication::translate("Shortcuts", "Close tab"));
         close->setFocusPolicy(Qt::NoFocus);
         close->setProperty(ThemeTabCloseProperty, true);
         close->resize(close->sizeHint());
-        constexpr int edgeGap = 8;
-        holder->resize(close->width() + edgeGap - 1, close->height()); // Allow for the tab border.
+        holder->resize(close->width() + edgeGap, close->height());
+        holder->installEventFilter(this);
         setTabButton(tab, QTabBar::RightSide, holder);
         connect(close, &QToolButton::clicked, this, [this, holder] {
             // Tabs can move after the button is created.
