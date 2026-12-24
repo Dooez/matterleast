@@ -143,7 +143,8 @@ public:
     ~MobileController() override;
     QAbstractItemModel* workspace() const;
     QString activeViewId() const;
-    void restoreWorkspaceSelection();
+    void restoreWorkspaceSelection(bool preferSavedAccount = true);
+    void cancelSidebarRestore();
     void saveViewportBookmark();
     void setApplicationActive(bool active);
     void checkpointForSuspend();
@@ -532,6 +533,8 @@ private:
     SidebarTreeModel _sidebarModel;
     MobileSidebarProxy _sidebarProxy;
     QTimer _initialTeamWait;
+    MobileSidebarProxy::TeamKey _pendingSidebarTeam;
+    bool _keepSidebarFallback = false;
     QPersistentModelIndex _announcedTeamRoot;
     QString _announcedTeamTitle;
     int _announcedTeamCount = 0;

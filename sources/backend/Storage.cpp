@@ -80,6 +80,7 @@ void Storage::reset ()
     localPostDeleteTracker.clear();
     ownChannelIds_.clear();
     unconfirmedChannels_.clear();
+    sidebarOwnerId_.clear();
 	teams.clear();
 
 	directChannels.channels.clear();
@@ -325,11 +326,17 @@ QJsonObject Storage::sidebarCatalog() const
     return {{"teams", teamData}, {"channels", channelData}, {"users", userData}};
 }
 
-bool Storage::restoreSidebarCatalog(const QJsonObject& catalog)
+const BackendChannel* Storage::sidebarPersonalChannel() const
 {
-    // Only a verified identity with a cold catalog may consume the seed.
-    // In-process reconnect must keep all existing QObject identities.
-    if (!loginUser || !teams.empty() || !channels.isEmpty()
+    const auto& id = loginUser ? loginUser->id : sidebarOwnerId_;
+    return id.isEmpty() ? nullptr : getDirectChannelByUserId(id);
+}
+
+bool Storage::restoreSidebarCatalog(const QJsonObject& catalog, const QString& savedUserId)
+{
+    // A provisional catalog has no login user. Never synthesize one from disk.
+    const QString ownerId = loginUser ? loginUser->id : savedUserId;
+    if (ownerId.isEmpty() || !teams.empty() || !channels.isEmpty()
         || !catalog.value("teams").isArray() || !catalog.value("channels").isArray()
         || !catalog.value("users").isArray())
         return false;
@@ -347,7 +354,7 @@ bool Storage::restoreSidebarCatalog(const QJsonObject& catalog)
     };
     QSet<QString> teamIds, channelIds, userIds;
     if (!validIds(teamData, teamIds) || !validIds(channelData, channelIds)
-        || !validIds(userData, userIds) || userIds.contains(loginUser->id))
+        || !validIds(userData, userIds) || userIds.contains(ownerId))
         return false;
     for (const auto& row : channelData) {
         const auto data = row.toObject();
@@ -376,19 +383,30 @@ bool Storage::restoreSidebarCatalog(const QJsonObject& catalog)
             user->cachedSidebarProfile = true;
         }
     }
+    sidebarOwnerId_ = ownerId;
     reconcileOwnTeams(teamData);
-    reconcileOwnChannels(channelData);
-    // Keep these IDs in the removal set for /users/me/channels, but require
-    // live confirmation before navigation, sending or read receipts.
-    unconfirmedChannels_ = ownChannelIds_;
+    // Cached direct names are already peer IDs and group labels are final.
+    // Live reconciliation must still remove missing channels and confirm
+    // membership before navigation, sending or read receipts.
     for (const auto& row : channelData) {
         const auto data = row.toObject();
-        auto* channel = getChannelById(data.value("id").toString());
-        // GM titles are normalized client-side. Do not split or normalize
-        // the already resolved cached label a second time.
-        if (channel && (channel->type == BackendChannel::groupChannel
-                        || channel->type == BackendChannel::directChannel))
-            channel->display_name = data.value("display_name").toString();
+        const auto type = BackendChannel::getChannelType(data);
+        const auto id = data.value("id").toString();
+        if (type == BackendChannel::directChannel || type == BackendChannel::groupChannel) {
+            auto& bucket = type == BackendChannel::directChannel ? directChannels : groupChannels;
+            auto* channel = new BackendChannel(*this, data);
+            bucket.channels.emplace_back(channel);
+            channels[id] = channel;
+            if (type == BackendChannel::directChannel) {
+                directChannelsByUser[channel->name] = channel;
+                if (auto* peer = getUserById(channel->name))
+                    directChannels.members.push_back(peer);
+            }
+        } else if (!addOwnChannel(data)) {
+            continue;
+        }
+        ownChannelIds_.insert(id);
+        unconfirmedChannels_.insert(id);
     }
     return true;
 }
