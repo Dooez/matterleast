@@ -6,6 +6,9 @@
 #include <cmath>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QMenu>
+#include <QStyleFactory>
+#include <QStyleOptionMenuItem>
 #include <QImage>
 #include <QPainter>
 #include <QPalette>
@@ -94,6 +97,51 @@ class ThemeIconWidgetsTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void highlightedMenuIconsFollowPalette()
+    {
+        const auto saved = qApp->palette();
+        QMenu menu;
+        auto* action = menu.addMenu(QStringLiteral("Group A"))->addAction(QStringLiteral("Action A"));
+        const auto path = QStringLiteral(":/icons/edit");
+        IconUtils::setMenuActionIcon(*action, path);
+        for (const auto& id : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            auto palette = AppearancePalette::builtinForScheme(id).widgetPalette();
+            palette.setColor(QPalette::HighlightedText, id == "light" ? Qt::red : Qt::green);
+            qApp->setPalette(palette);
+            IconUtils::refreshMenuActionIcons(menu);
+            for (auto mode : {QIcon::Normal, QIcon::Active, QIcon::Selected}) {
+                const auto expected = palette.color(mode == QIcon::Normal
+                    ? QPalette::WindowText : QPalette::HighlightedText);
+                QCOMPARE(action->icon().pixmap(16, 16, mode).toImage(),
+                         IconUtils::tintedSymbolicIcon(path, expected).pixmap(16, 16).toImage());
+            }
+            QVERIFY(!action->icon().pixmap(16, 16, QIcon::Disabled).isNull());
+
+            // Render an icon-only item so text cannot satisfy the color check.
+            QScopedPointer<QStyle> style(QStyleFactory::create(QStringLiteral("Fusion")));
+            if (style) {
+                QStyleOptionMenuItem item;
+                item.initFrom(&menu);
+                item.rect = QRect(0, 0, 120, 32);
+                item.state = QStyle::State_Enabled | QStyle::State_Selected;
+                item.palette = palette;
+                item.maxIconWidth = 20;
+                item.icon = action->icon();
+                QImage image(item.rect.size(), QImage::Format_ARGB32_Premultiplied);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                style->drawControl(QStyle::CE_MenuItem, &item, &painter, &menu);
+                painter.end();
+                bool found = false;
+                for (int y = 0; y < image.height(); ++y)
+                    for (int x = 0; x < image.width(); ++x)
+                        found |= image.pixelColor(x, y) == palette.color(QPalette::HighlightedText);
+                QVERIFY(found);
+            }
+        }
+        qApp->setPalette(saved);
+    }
+
     void manualSchemesHaveCoherentWidgetRoles()
     {
         const auto light = AppearancePalette::forScheme(QStringLiteral("light"));

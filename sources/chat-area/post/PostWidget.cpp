@@ -2414,7 +2414,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     update();
 
     PostActionMenu menu(this);
-    const auto icon = [](const QString& path) { return IconUtils::symbolicIcon(path); };
+    const auto icon = [](const QString& path) { return IconUtils::menuIcon(path); };
     // PostContextMenuRouter delivers every descendant's ContextMenu here, so
     // image targets are resolved from the original click point.
     QWidget* hit = resolveHit ? childAt(mapFromGlobal(globalPos)) : nullptr;

@@ -119,6 +119,16 @@ private slots:
             const auto palette = AppearancePalette::builtinForScheme(id);
             const auto entry = palette.toEntry(AppearanceCatalog::builtinName(id), AppearanceCatalog::builtinDark(id));
             QVERIFY(AppearanceCatalog::validEntry(entry));
+            QCOMPARE(palette.unreadChannel, palette.text);
+            auto legacy = entry;
+            auto colors = legacy.value("colors").toObject();
+            colors.remove("unreadChannel");
+            legacy.insert("colors", colors);
+            QVERIFY(AppearanceCatalog::validEntry(legacy));
+            QCOMPARE(AppearancePalette::fromEntry(legacy).unreadChannel, palette.text);
+            colors.insert("unreadChannel", "#123456");
+            legacy.insert("colors", colors);
+            QCOMPARE(AppearancePalette::fromEntry(legacy).unreadChannel, QColor("#123456"));
             QCOMPARE(AppearancePalette::fromEntry(entry).toEntry(
                 AppearanceCatalog::builtinName(id), AppearanceCatalog::builtinDark(id)), entry);
         }
@@ -908,8 +918,15 @@ private slots:
             QCOMPARE(QApplication::palette().color(QPalette::Window), expected.color(QPalette::Window));
             QCOMPARE(QApplication::palette().color(QPalette::WindowText), expected.color(QPalette::WindowText));
         }
+        auto dark = AppearancePalette::builtinForScheme(QStringLiteral("dark"));
+        dark.unreadChannel = QColor("#123456");
+        AppearanceCatalog catalog;
+        QVERIFY(catalog.setEntry(QStringLiteral("dark"), dark.toEntry(QStringLiteral("Theme A"), true)));
+        options->setValue(APPEARANCE_CUSTOM_SCHEMES, catalog.toJson());
+        QTRY_COMPARE(qApp->property(UnreadChannelProperty).value<QColor>(), dark.unreadChannel);
         options->setValue(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
         QTRY_COMPARE(effectiveApplicationColorScheme(), QStringLiteral("default"));
+        QVERIFY(!qApp->property(UnreadChannelProperty).value<QColor>().isValid());
         QCOMPARE(QApplication::palette().color(QPalette::Window), native.color(QPalette::Window));
         QCOMPARE(QApplication::palette().color(QPalette::WindowText), native.color(QPalette::WindowText));
         QVERIFY(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME).isEmpty());

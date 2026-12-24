@@ -199,6 +199,7 @@ public:
         auto sidebarPalette = palette;
         sidebarPalette.setColor(QPalette::Base, appearance.window);
         sidebar_->setPalette(sidebarPalette);
+        sidebar_->item(1)->setForeground(appearance.unreadChannel);
         sidebar_->item(0)->setForeground(appearance.muted);
         sidebar_->item(3)->setForeground(appearance.muted);
         QPixmap avatar(16, 16);
@@ -294,7 +295,7 @@ public:
         scroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
         columns->addWidget(scroll, 1);
 
-        std::array<QString, 15> names{
+        std::array<QString, roleCount> names{
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Window")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Surface")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Header")),
@@ -307,19 +308,20 @@ public:
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Accent text")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Divider")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Avatar")),
+            editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Unread channel")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Chat background")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Incoming")),
             editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Outgoing"))
         };
         grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Interface")), controls), 0, 0, 1, 4);
-        grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Chat")), controls), 7, 0, 1, 4);
+        grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Chat")), controls), 8, 0, 1, 4);
         disclosure_ = new QToolButton(controls);
         disclosure_->setObjectName(QStringLiteral("schemeThreadAccents"));
         disclosure_->setText(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Thread accents")));
         disclosure_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         disclosure_->setCheckable(true);
         disclosure_->setArrowType(Qt::RightArrow);
-        grid->addWidget(disclosure_, 11, 0, 1, 4);
+        grid->addWidget(disclosure_, 12, 0, 1, 4);
         auto* section = new QWidget(controls);
         auto* options = new QGridLayout(section);
         options->setContentsMargins(0, 0, 0, 0);
@@ -348,7 +350,7 @@ public:
         auto* threads = new QGridLayout(fixedColors_);
         threads->setContentsMargins(0, 0, 0, 0);
         threadGrid_ = threads;
-        grid->addWidget(section, 12, 0, 1, 4);
+        grid->addWidget(section, 13, 0, 1, 4);
         section->hide();
         connect(disclosure_, &QToolButton::toggled, this, [this, section](bool expanded) {
             disclosure_->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
@@ -357,9 +359,9 @@ public:
         });
         threadGrid_ = threads;
         for (size_t i = 0; i < names.size(); ++i) {
-            const int index = int(i);
+            const int index = int(i) + (i >= 13 ? 1 : 0);
             auto* target = grid;
-            const int row = index / 2 + (i < 12 ? 1 : 2);
+            const int row = index / 2 + (i < 13 ? 1 : 2);
             const int col = index % 2 * 2;
             auto* button = new QPushButton(controls);
             button->setObjectName(QStringLiteral("schemeColor%1").arg(int(i)));
@@ -394,11 +396,11 @@ public:
         opacity_->setObjectName(QStringLiteral("schemePatternOpacity"));
         opacity_->setRange(0, 100);
         opacity_->setSuffix(QStringLiteral("%"));
-        grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Pattern")), controls), 9, 2);
-        grid->addWidget(opacity_, 9, 3);
+        grid->addWidget(label(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Pattern")), controls), 10, 2);
+        grid->addWidget(opacity_, 10, 3);
         dark_ = new QCheckBox(editorTr(QT_TRANSLATE_NOOP("ColorSchemeEditor", "Dark scheme")), controls);
         dark_->setObjectName(QStringLiteral("schemeDark"));
-        grid->addWidget(dark_, 10, 0, 1, 4);
+        grid->addWidget(dark_, 11, 0, 1, 4);
         threadOpacity_ = new QSpinBox(section);
         threadOpacity_->setObjectName(QStringLiteral("schemeThreadOpacity"));
         threadOpacity_->setRange(0, 100);
@@ -412,7 +414,7 @@ public:
             store();
             updatePreview();
         });
-        grid->setRowStretch(13, 1);
+        grid->setRowStretch(14, 1);
         connect(opacity_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value) {
             palette_.chat.patternOpacity = value / 100.0;
             store();
@@ -649,7 +651,7 @@ private:
     QSpinBox* opacity_;
     QCheckBox* dark_;
     SchemePreview* preview_;
-    static constexpr size_t roleCount = 15;
+    static constexpr size_t roleCount = 16;
     size_t previewAccent_ = 0;
     QToolButton* disclosure_;
     QSpinBox* threadOpacity_;
@@ -657,7 +659,7 @@ private:
     QGridLayout* threadGrid_;
     QPushButton* addColor_;
     QWidget* fixedColors_;
-    std::array<QPushButton*, 15> swatches_{};
+    std::array<QPushButton*, roleCount> swatches_{};
 };
 
 } // namespace

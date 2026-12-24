@@ -1,4 +1,7 @@
 #include <QtTest>
+#include "ui/ApplicationAppearance.h"
+#include "Settings.h"
+#include "options/MLOptions.h"
 
 #include <QImage>
 #include <QListView>
@@ -84,6 +87,58 @@ private:
     }
 
 private slots:
+    void independentCompactOptions()
+    {
+        QListView tree, list;
+        ChannelItemDelegate channels(&tree), activity(&list, ACTIVITY_COMPACT);
+        auto* first = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+        auto* second = MLOptions::instance()->optionObject<bool>(ACTIVITY_COMPACT, true);
+        const auto savedFirst = first->value(), savedSecond = second->value();
+        for (bool a : {true, false}) {
+            for (bool b : {true, false}) {
+                first->setValue(a);
+                second->setValue(b);
+                QCOMPARE(channels.compact, a);
+                QCOMPARE(activity.compact, b);
+            }
+        }
+        first->setValue(savedFirst);
+        second->setValue(savedSecond);
+    }
+
+    void unreadColorAndThreadGlyph()
+    {
+        const auto saved = qApp->property(UnreadChannelProperty);
+        for (bool compact : {true, false}) {
+            const auto render = [compact](SidebarItem::Kind kind, bool selected = false, bool unread = true) {
+                return renderItem(kind, BackendChannel::publicChannel, {}, unread, 0,
+                                  Qt::black, selected, false, false, Qt::white, compact);
+            };
+            qApp->setProperty(UnreadChannelProperty, QColor(Qt::black));
+            const auto channel = render(SidebarItem::Channel);
+            const auto selected = render(SidebarItem::Channel, true);
+            const auto thread = render(SidebarItem::Thread);
+            const auto readThread = render(SidebarItem::Thread, false, false);
+            const auto selectedThread = render(SidebarItem::Thread, true);
+            qApp->setProperty(UnreadChannelProperty, QColor(Qt::red));
+            const QRect glyph(0, 0, 30, channel.height());
+            QVERIFY(channel.copy(glyph) != thread.copy(glyph));
+            QVERIFY(channel.copy(glyph) != render(SidebarItem::Channel).copy(glyph));
+            QCOMPARE(selected, render(SidebarItem::Channel, true));
+            QCOMPARE(selectedThread, render(SidebarItem::Thread, true));
+            const auto unreadThread = render(SidebarItem::Thread);
+            QVERIFY(thread.copy(glyph) != unreadThread.copy(glyph));
+            // Check the title independently of the balloon and expanded preview.
+            const QRect title(60, 0, 180, compact ? 32 : 28);
+            QCOMPARE(channel.copy(title), thread.copy(title));
+            QCOMPARE(render(SidebarItem::Channel, false, false).copy(title), readThread.copy(title));
+            QCOMPARE(selected.copy(title), selectedThread.copy(title));
+            QVERIFY(thread.copy(title) != unreadThread.copy(title));
+            QCOMPARE(readThread, render(SidebarItem::Thread, false, false));
+        }
+        qApp->setProperty(UnreadChannelProperty, saved);
+    }
+
     void expandedPreviewResolvesAccountScopedEmoji()
     {
         QTemporaryDir cache;

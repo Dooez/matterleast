@@ -24,6 +24,8 @@
         <file alias="add">img/add.svg</file>
         <file alias="bookmark">img/bookmark.svg</file>
         <file alias="bookmark-filled">img/bookmark-filled.svg</file>
+        <file alias="history-back">img/history-back.svg</file>
+        <file alias="history-forward">img/history-forward.svg</file>
         <file alias="jump">img/jump.svg</file>
         <file alias="trash">img/trash.svg</file>
         <file alias="refresh">img/refresh.svg</file>

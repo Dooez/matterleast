@@ -47,7 +47,8 @@ public:
                                         const QSize& logicalSize, qreal devicePixelRatio);
     static QIcon tintedSymbolicIcon(const QString& path, const QColor& color);
     static QIcon symbolicIcon(const QString& path);
-    // Keep the menu's palette-aware resource path on the QAction itself.
+    static QIcon menuIcon(const QString& path);
+    // Keep the menu resource path on persistent actions for palette changes.
     static void setMenuActionIcon(QAction& action, const QString& path);
     static void refreshMenuActionIcons(QMenu& menu);
     static QIcon applicationIcon(uint32_t notificationCount = 0,

@@ -126,8 +126,12 @@
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="310"/>
-        <source>Compact mode</source>
-        <translation>Компактный режим</translation>
+        <source>Compact Channels</source>
+        <translation>Компактный режим каналов</translation>
+    </message>
+    <message>
+        <source>Compact Activity</source>
+        <translation>Компактный режим активности</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="78"/>
@@ -2377,6 +2381,10 @@
     </message>
     <message>
         <location filename="../sources/ui/ColorSchemeEditor.cpp" line="309"/>
+        <source>Unread channel</source>
+        <translation>Непрочитанный канал</translation>
+    </message>
+    <message>
         <source>Avatar</source>
         <translation>Аватар</translation>
     </message>

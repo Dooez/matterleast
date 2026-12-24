@@ -32,6 +32,7 @@
 #include "backend/types/BackendUser.h"
 #include "channel-tree/ChannelIcons.h"
 #include "channel-tree/ChannelItemDelegate.h"
+#include "Settings.h"
 #include "channel-tree/FollowingActivationPolicy.h"
 #include "channel-tree/FollowingPresentation.h"
 #include "channel-tree/FollowingNavigation.h"
@@ -61,7 +62,7 @@ ChannelQuickList::ChannelQuickList(QWidget* parent)
     setSelectionMode(QAbstractItemView::SingleSelection);
     setUniformRowHeights(false);
     setContextMenuPolicy(Qt::CustomContextMenu);
-    auto* delegate = new ChannelItemDelegate(this);
+    auto* delegate = new ChannelItemDelegate(this, ACTIVITY_COMPACT);
     delegate->conversationPreview = [this](const QModelIndex& index) {
         return sidebarConversationPreview(sources_.account(index.data(SidebarItem::AccountIdRole).toString()),
                                     index.data(SidebarItem::ChannelIdRole).toString(),

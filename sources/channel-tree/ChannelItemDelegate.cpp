@@ -1,4 +1,5 @@
 #include "ChannelItemDelegate.h"
+#include "ui/ApplicationAppearance.h"
 
 #include <QApplication>
 #include <QAbstractItemView>
@@ -61,6 +62,22 @@ QColor blend(const QColor& base, const QColor& ink, int percent)
     return QColor(mix(base.red(), ink.red()), mix(base.green(), ink.green()), mix(base.blue(), ink.blue()));
 }
 
+void drawSymbol(QPainter& painter, const QRect& glyph, const QIcon& icon, const QColor& ink)
+{
+    const qreal scale = painter.device()->devicePixelRatioF();
+    QPixmap mask(glyph.size() * scale);
+    mask.setDevicePixelRatio(scale);
+    mask.fill(Qt::transparent);
+    {
+        QPainter layer(&mask);
+        const QRect bounds(QPoint(), glyph.size());
+        icon.paint(&layer, bounds);
+        layer.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        layer.fillRect(bounds, ink);
+    }
+    painter.drawPixmap(glyph.topLeft(), mask);
+}
+
 void drawChannelBadge(QPainter& painter, const QRect& rect, const QIcon& icon,
                       const QPalette& palette, bool selected, bool muted, bool unread)
 {
@@ -84,18 +101,7 @@ void drawChannelBadge(QPainter& painter, const QRect& rect, const QIcon& icon,
 
     // Tint the complete high-DPI mask once, including all stroke junctions.
     const QRect glyph = rect.adjusted(3, 3, -3, -3);
-    const qreal scale = painter.device()->devicePixelRatioF();
-    QPixmap mask(glyph.size() * scale);
-    mask.setDevicePixelRatio(scale);
-    mask.fill(Qt::transparent);
-    {
-        QPainter layer(&mask);
-        const QRect bounds(QPoint(), glyph.size());
-        icon.paint(&layer, bounds);
-        layer.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        layer.fillRect(bounds, ink);
-    }
-    painter.drawPixmap(glyph.topLeft(), mask);
+    drawSymbol(painter, glyph, icon, ink);
 }
 
 QFont secondaryFont(QFont font)
@@ -268,12 +274,12 @@ QIcon symbolicDestinationIcon(const QString& path, const QColor& color)
 
 } // namespace
 
-ChannelItemDelegate::ChannelItemDelegate(QObject* parent)
+ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey)
     : QStyledItemDelegate(parent), view_(qobject_cast<QAbstractItemView*>(parent))
 {
     if (!view_)
         return;
-    auto* mode = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+    auto* mode = MLOptions::instance()->optionObject<bool>(compactKey ? compactKey : SIDEBAR_COMPACT, true);
     compact = mode->value().toBool();
     connect(mode, &MLOptionObject::changed, this, [this, mode] {
         compact = mode->value().toBool();
@@ -640,13 +646,19 @@ void ChannelItemDelegate::paint(QPainter* painter,
         || index.data(SidebarItem::MentionedRole).toBool();
     const bool channel = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Channel;
     const bool thread = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread;
-    const bool expanded = !compact && (channel || thread);
+    const bool conversation = channel || thread;
+    const bool expanded = !compact && conversation;
     // Match Mattermost's sidebar: read labels use 64% of the theme
     // foreground, and muting multiplies that opacity by 0.4.
     // Keep selected rows and virtual destinations contrast-safe.
     const qreal rowOpacity = selected ? 1.0
-        : (channel && !unread ? 0.64 : 1.0) * (muted ? 0.4 : 1.0);
+        : (conversation && !unread ? 0.64 : 1.0) * (muted ? 0.4 : 1.0);
 
+    if (conversation && unread && !selected) {
+        const QColor unreadColor = qApp->property(UnreadChannelProperty).value<QColor>();
+        if (unreadColor.isValid())
+            content.palette.setColor(QPalette::Text, unreadColor);
+    }
     QString iconPath;
     switch (index.data(SidebarItem::DestinationRole).toInt()) {
     case SidebarItem::SavedDestination:
@@ -661,6 +673,8 @@ void ChannelItemDelegate::paint(QPainter* painter,
     default:
         break;
     }
+    if (thread)
+        iconPath = QStringLiteral(":/icons/message-balloon");
     if (!iconPath.isEmpty()) {
         const QColor iconColor = selected
             ? content.palette.color(QPalette::HighlightedText)
@@ -712,12 +726,16 @@ void ChannelItemDelegate::paint(QPainter* painter,
             painter->setClipPath(clip);
         }
         if (expanded && !avatar) {
-            drawChannelBadge(*painter, iconRect, icon, content.palette, selected, muted, unread || thread);
+            drawChannelBadge(*painter, iconRect, icon, content.palette, selected, muted, unread);
         } else {
-            if (channel && type != BackendChannel::directChannel)
+            if (conversation && !avatar)
                 painter->setOpacity(painter->opacity() * rowOpacity);
             if (expanded) painter->setRenderHint(QPainter::SmoothPixmapTransform);
-            painter->drawPixmap(glyphRect, icon.pixmap(glyphRect.size()));
+            if (channel && !avatar && iconPath.isEmpty())
+                drawSymbol(*painter, glyphRect, icon, content.palette.color(
+                    selected ? QPalette::HighlightedText : QPalette::Text));
+            else
+                painter->drawPixmap(glyphRect, icon.pixmap(glyphRect.size()));
         }
         painter->restore();
 

@@ -523,7 +523,7 @@ void ChatArea::setupHeaderUi()
             this, [this](const QPoint& pos) {
         QMenu menu(this);
         QAction* copyLinkAction = menu.addAction(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/link")),
+            IconUtils::menuIcon(QStringLiteral(":/icons/link")),
             isThread ? tr("Copy link to thread") : tr("Copy link to chat"));
         const QString link = session() ? ConversationReference::destinationWebUrl(
             *session(), channel, teamContextId(), root_id) : QString();

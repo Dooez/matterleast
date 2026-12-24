@@ -4063,8 +4063,8 @@ private slots:
         QCOMPARE(pin->text(), QStringLiteral("Pin tab"));
 
         if (currentTab) {
-            auto* back = window.findChild<QToolButton*>(QStringLiteral("navigationBackButton"));
-            auto* forward = window.findChild<QToolButton*>(QStringLiteral("navigationForwardButton"));
+            auto* back = window.findChild<QAbstractButton*>(QStringLiteral("navigationBackButton"));
+            auto* forward = window.findChild<QAbstractButton*>(QStringLiteral("navigationForwardButton"));
             QVERIFY(back && forward);
             auto visibleThread = [&](int id) {
                 auto* thread = ui.findThread(foreign->id, rootId(id));
@@ -4121,12 +4121,18 @@ private slots:
         QCOMPARE(dock->currentWidget(), static_cast<QWidget*>(
             ui.findThread(QStringLiteral("channel_other"), rootId(721))));
 
-        auto* back = window.findChild<QToolButton*>(
+        auto* back = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationBackButton"));
-        auto* forward = window.findChild<QToolButton*>(
+        auto* forward = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationForwardButton"));
         QVERIFY(back);
         QVERIFY(forward);
+        for (auto* button : {back, forward}) {
+            QVERIFY(button->isVisible());
+            QVERIFY(button->property(ThemeIconToolbarProperty).toBool());
+            QVERIFY(QFile::exists(button->property(ThemeIconResourceProperty).toString()));
+            QCOMPARE(button->size(), window.findChild<QToolButton*>("searchButton")->size());
+        }
         // Drain the deferred sidebar currentItemChanged handler: the parent
         // channel is an implementation detail, not a second history step.
         QTest::qWait(60);
@@ -4416,9 +4422,9 @@ private slots:
             QStringLiteral("channelList"));
         auto* dock = window.findChild<QStackedWidget*>(
             QStringLiteral("threadStack"));
-        auto* back = window.findChild<QToolButton*>(
+        auto* back = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationBackButton"));
-        auto* forward = window.findChild<QToolButton*>(
+        auto* forward = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationForwardButton"));
         QVERIFY(channels);
         QVERIFY(dock);
@@ -4537,7 +4543,7 @@ private slots:
 
         navigation.openThreadInTab(channel->id, rootId(42));
         QTRY_VERIFY(ui.findThread(channel->id, rootId(42)));
-        auto* back = window.findChild<QToolButton*>(
+        auto* back = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationBackButton"));
         QVERIFY(back);
         QTRY_VERIFY(back->isEnabled());

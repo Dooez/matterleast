@@ -127,10 +127,23 @@ QIcon IconUtils::symbolicIcon(const QString& path)
     return icon.isNull() ? QIcon(path) : icon;
 }
 
+QIcon IconUtils::menuIcon(const QString& path)
+{
+    const auto palette = QGuiApplication::palette();
+    QIcon icon = symbolicIcon(path);
+    // Desktop styles request Active or Selected for the highlighted action.
+    for (const QSize& size : icon.availableSizes()) {
+        const auto glyph = tintedSymbolicPixmap(path, palette.color(QPalette::HighlightedText), size, 1.0);
+        icon.addPixmap(glyph, QIcon::Active);
+        icon.addPixmap(glyph, QIcon::Selected);
+    }
+    return icon;
+}
+
 void IconUtils::setMenuActionIcon(QAction& action, const QString& path)
 {
     action.setProperty("matterleastMenuIconPath", path);
-    action.setIcon(symbolicIcon(path));
+    action.setIcon(menuIcon(path));
 }
 
 void IconUtils::refreshMenuActionIcons(QMenu& menu)
@@ -139,7 +152,7 @@ void IconUtils::refreshMenuActionIcons(QMenu& menu)
         const QString iconPath = action->property(
             "matterleastMenuIconPath").toString();
         if (!iconPath.isEmpty()) {
-            action->setIcon(symbolicIcon(iconPath));
+            action->setIcon(menuIcon(iconPath));
         }
         if (QMenu* submenu = action->menu()) {
             refreshMenuActionIcons(*submenu);

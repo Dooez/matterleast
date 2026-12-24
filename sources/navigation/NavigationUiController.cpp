@@ -33,6 +33,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
+#include "ui/ThemeIconWidgets.h"
 #include <QVariant>
 #include <QVBoxLayout>
 
@@ -277,19 +278,23 @@ void NavigationUiController::setupSidebarHeader()
         return;
     }
 
-    backButton = new QToolButton(header);
+    backButton = new ThemeIconButton(header);
     backButton->setObjectName(QStringLiteral("navigationBackButton"));
-    backButton->setAutoRaise(true);
-    backButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    backButton->setIcon(window.style()->standardIcon(QStyle::SP_ArrowBack));
+    backButton->setProperty(ThemeIconToolbarProperty, true);
+    backButton->setIconSize(searchButton->iconSize());
+    backButton->setFixedSize(searchButton->size());
+    backButton->setProperty(ThemeIconResourceProperty, header->isRightToLeft()
+        ? QStringLiteral(":/icons/history-forward") : QStringLiteral(":/icons/history-back"));
     backButton->setToolTip(tr("Back"));
     backButton->setAccessibleName(tr("Back"));
 
-    forwardButton = new QToolButton(header);
+    forwardButton = new ThemeIconButton(header);
     forwardButton->setObjectName(QStringLiteral("navigationForwardButton"));
-    forwardButton->setAutoRaise(true);
-    forwardButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    forwardButton->setIcon(window.style()->standardIcon(QStyle::SP_ArrowForward));
+    forwardButton->setProperty(ThemeIconToolbarProperty, true);
+    forwardButton->setIconSize(searchButton->iconSize());
+    forwardButton->setFixedSize(searchButton->size());
+    forwardButton->setProperty(ThemeIconResourceProperty, header->isRightToLeft()
+        ? QStringLiteral(":/icons/history-back") : QStringLiteral(":/icons/history-forward"));
     //: History navigation, not forwarding a message.
     forwardButton->setToolTip(tr("Forward"));
     forwardButton->setAccessibleName(tr("Forward"));
@@ -301,8 +306,8 @@ void NavigationUiController::setupSidebarHeader()
     layout->insertWidget(searchIndex, backButton);
     layout->insertWidget(searchIndex + 1, forwardButton);
 
-    connect(backButton, &QToolButton::clicked, this, &NavigationUiController::goBack);
-    connect(forwardButton, &QToolButton::clicked, this, &NavigationUiController::goForward);
+    connect(backButton, &QAbstractButton::clicked, this, &NavigationUiController::goBack);
+    connect(forwardButton, &QAbstractButton::clicked, this, &NavigationUiController::goForward);
 
     auto* backShortcut = new QShortcut(QKeySequence(QKeySequence::Back), &window);
     auto* forwardShortcut = new QShortcut(QKeySequence(QKeySequence::Forward), &window);
@@ -1930,10 +1935,7 @@ void NavigationUiController::ensureTabPinAction(ChatArea* area)
         // A checkable QAction makes QMenu reserve a checkmark column,
         // shifting every other menu item. Use the existing pin-tab icon
         // and a Pin/Unpin label instead.
-        action->setIcon(IconUtils::symbolicIcon(
-            QStringLiteral(":/icons/tab-pin")));
-        action->setProperty("matterleastMenuIconPath",
-                            QStringLiteral(":/icons/tab-pin"));
+        IconUtils::setMenuActionIcon(*action, QStringLiteral(":/icons/tab-pin"));
 
 
         connect(action, &QAction::triggered, this,

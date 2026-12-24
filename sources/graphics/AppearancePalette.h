@@ -88,11 +88,12 @@ struct AppearancePalette {
         qreal patternOpacity;
     } chat;
     ThreadColors threads{};
+    QColor unreadChannel = text;
 
-    std::array<QColor*, 15> colorRoles()
+    std::array<QColor*, 16> colorRoles()
     {
         return {&window, &surface, &header, &headerText, &text, &muted, &placeholder,
-                &link, &accent, &accentText, &divider, &avatar,
+                &link, &accent, &accentText, &divider, &avatar, &unreadChannel,
                 &chat.background, &chat.incoming, &chat.outgoing};
     }
 
@@ -133,6 +134,7 @@ struct AppearancePalette {
             *roles[size_t(i)] = QColor(colors.value(interfaceKeys.at(i)).toString());
         for (int i = 0; i < chatKeys.size(); ++i)
             *roles[size_t(interfaceKeys.size() + i)] = QColor(decoration.value(chatKeys.at(i)).toString());
+        if (!colors.contains("unreadChannel")) result.unreadChannel = result.text;
         const auto accents = decoration.value("threadAccents").toArray();
         result.threads.accents.clear();
         result.threads.randomHues = decoration.value("randomThreadColors").toBool(accents.isEmpty());

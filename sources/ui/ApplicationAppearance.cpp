@@ -14,6 +14,7 @@
 #include <QStyle>
 #include <QStyleHints>
 #include <QTimer>
+#include <QTreeView>
 
 namespace Mattermost {
 namespace {
@@ -108,8 +109,10 @@ private:
         // Publish before palette events: bubbles and wallpaper must resolve
         // the same scheme as the chrome, without rewriting persisted options.
         app_.setProperty(EffectiveSchemeProperty, effective);
+        QColor unread;
         if (custom) {
             const auto appearance = AppearancePalette::forScheme(effective);
+            unread = appearance.unreadChannel;
             ThreadAppearance::instance().apply(appearance.threads);
             const auto palette = appearance.widgetPalette();
             overridden_ = true;
@@ -119,6 +122,14 @@ private:
             ThreadAppearance::instance().apply({});
             overridden_ = false;
             QApplication::setPalette(QPalette());
+        }
+        // A sidebar-only edit does not generate a Qt palette change.
+        if (app_.property(UnreadChannelProperty).value<QColor>() != unread) {
+            app_.setProperty(UnreadChannelProperty, unread);
+            for (auto* widget : QApplication::allWidgets()) {
+                if (auto* tree = qobject_cast<QTreeView*>(widget))
+                    tree->viewport()->update();
+            }
         }
     }
 

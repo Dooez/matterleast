@@ -3,7 +3,7 @@
 The shared QtCore `AppearanceCatalog` owns scheme IDs, translated built-in
 names, light/dark classification and validated user entries. The shared
 QtGui `AppearancePalette` owns the built-in color definitions and maps the
-same 15 roles and pattern opacity to Widgets and Quick. No backend, account
+same 16 roles and pattern opacity to Widgets and Quick. No backend, account
 or server setting owns UI appearance.
 
 ## Storage and selection
@@ -14,8 +14,11 @@ or server setting owns UI appearance.
 ```
 The example omits the required role values. `colors` contains window,
 surface, header, headerText, text, muted, placeholder, link, accent,
-accentText, divider and avatar; `chat` contains background, incoming,
-outgoing and patternOpacity. Optional chat fields randomThreadColors (boolean), threadAccents (12 colors) and
+accentText, divider, avatar and unreadChannel; `chat` contains background, incoming,
+outgoing and patternOpacity. Built-ins and older schemes without unreadChannel
+use the text color for unread channels. Desktop applies this role to unread
+and mentioned channel and Activity thread labels and symbolic icons. Selection uses the highlighted
+foreground instead. Native themes use the current palette text color. Optional chat fields randomThreadColors (boolean), threadAccents (12 colors) and
 threadBackgroundOpacity (0 to 1) customize inline threads. Every color is an opaque six-digit HEX value,
 opacity is a number from 0 to 1. Invalid entries are ignored; malformed or
 unknown document versions fall back to built-ins. Names are bounded to 100
