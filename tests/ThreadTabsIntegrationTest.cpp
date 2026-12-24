@@ -1712,6 +1712,7 @@ private slots:
             auto* dock = new ChatArea(&account, *channel, rootId(203), nullptr);
             ui.presentThread(dock);
             auto* detached = new ChatArea(&account, *channel, rootId(204), nullptr);
+            const auto cleanupDetached = qScopeGuard([area = QPointer<ChatArea>(detached)] { delete area.data(); });
             detached->setProperty("threadDetached", true);
             detached->resize(640, 480);
             ui.presentThread(detached);
@@ -1724,8 +1725,6 @@ private slots:
             QVERIFY(saved.value("tabs").toArray().at(1).toObject().value("pinned").toBool());
             QCOMPARE(saved.value("active_tab").toObject().value("root").toString(), rootId(202));
             QCOMPARE(saved.value("threads").toArray().size(), 2);
-            // The same process/account cache is not used by the next Backend.
-            delete detached;
         }
         {
             SingleAccountTestSession fixture(QStringLiteral("fixture-account"));
@@ -1738,6 +1737,8 @@ private slots:
             // No manual restore call: exercise the real startup readiness path.
             QTRY_VERIFY(NavigationUiController::instance(window).findThread("channel", rootId(204)));
             auto& ui = NavigationUiController::instance(window);
+            auto* detached = ui.findThread("channel", rootId(204));
+            const auto cleanupDetached = qScopeGuard([area = QPointer<ChatArea>(detached)] { delete area.data(); });
             auto* tabs = window.findChild<QTabBar*>(QStringLiteral("navigationTabs"));
             QCOMPARE(tabs->count(), 3);
             QCOMPARE(tabs->currentIndex(), 1);
@@ -1753,7 +1754,6 @@ private slots:
             auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("threadStack"));
             QCOMPARE(stack->currentWidget(), dock);
             QVERIFY(!stack->isHidden());
-            auto* detached = ui.findThread("channel", rootId(204));
             QVERIFY(detached->isWindow());
             QVERIFY(detached->property("threadDetached").toBool());
             QCOMPARE(detached->size(), QSize(640, 480));
@@ -1788,7 +1788,6 @@ private slots:
             QCOMPARE(requested.count(), 1);
             QCOMPARE(requested.first().first().toInt(), 0);
             QCOMPARE(tabs->count(), 1);
-            delete detached;
         }
     }
 

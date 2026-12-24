@@ -83,7 +83,7 @@ protected:
     void tabInserted(int tab) override
     {
         QTabBar::tabInserted(tab);
-        // Qt places the side widget against the tab border even with tab padding.
+        // Keep the trailing gap in the holder. Qt styles differ in whether tab padding shifts side widgets.
         auto* holder = new QWidget(this);
         auto* close = makeCloseButton(holder, QCoreApplication::translate("Shortcuts", "Close tab"));
         close->setFocusPolicy(Qt::NoFocus);
@@ -389,7 +389,7 @@ void NavigationUiController::setupThreadPane()
     navigationTabs = new NavigationTabBar(contentHost);
     navigationTabs->setObjectName(QStringLiteral("navigationTabs"));
     navigationTabs->setDocumentMode(true);
-    navigationTabs->setStyleSheet(QStringLiteral("QTabBar::tab { padding: 6px 4px 6px 12px; }"));
+    navigationTabs->setStyleSheet(QStringLiteral("QTabBar::tab { padding: 6px 0px 6px 12px; }"));
     navigationTabs->setMovable(true);
     navigationTabs->setExpanding(false);
     navigationTabs->setUsesScrollButtons(true);
