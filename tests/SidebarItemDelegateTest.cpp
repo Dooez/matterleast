@@ -411,6 +411,9 @@ private slots:
                     QVERIFY2(AppearancePalette::contrastRatio(row, disc) > 1.08, qPrintable(context));
                     QCOMPARE(image.pixelColor(9, 14), row);
                     QCOMPARE(image.pixelColor(26, 46), disc);
+                    // Keep clear space beside the balloon and above the lock.
+                    QCOMPARE(image.pixelColor(14, 31), disc);
+                    QCOMPARE(image.pixelColor(26, 20), disc);
                     qreal contrast = 1;
                     for (int y = 18; y <= 44; ++y)
                         for (int x = 13; x <= 38; ++x)
@@ -817,6 +820,9 @@ private slots:
             const int extent = compact ? 24 : 36;
             const int top = pending.rect().center().y() - extent / 2;
             QCOMPARE(pending.pixelColor(9, top + 1), pending.pixelColor(6, top + 1));
+            // A smaller square inside the clip also has empty corners and a filled center.
+            QCOMPARE(pending.pixelColor(10, top + extent / 2), QColor(Qt::red));
+            QCOMPARE(pending.pixelColor(8 + extent / 2, top + 2), QColor(Qt::red));
             QCOMPARE(pending.pixelColor(8 + extent / 2, top + extent / 2), QColor(Qt::red));
             // The presence badge changes only the bottom right.
             const QRect upper(8, top, extent, extent / 2);

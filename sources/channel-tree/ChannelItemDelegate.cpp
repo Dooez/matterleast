@@ -86,7 +86,7 @@ void drawSymbol(QPainter& painter, const QRect& glyph, const QIcon& icon, const 
     painter.drawPixmap(glyph.topLeft(), mask);
 }
 
-void drawChannelBadge(QPainter& painter, const QRect& rect, const QIcon& icon,
+void drawChannelBadge(QPainter& painter, const QRect& rect, const QRect& glyph, const QIcon& icon,
                       const QPalette& palette, bool selected, bool muted, bool unread)
 {
     const QColor background = palette.color(selected ? QPalette::Highlight : QPalette::Window);
@@ -108,7 +108,6 @@ void drawChannelBadge(QPainter& painter, const QRect& rect, const QIcon& icon,
     painter.drawEllipse(rect);
 
     // Tint the complete high-DPI mask once, including all stroke junctions.
-    const QRect glyph = rect.adjusted(3, 3, -3, -3);
     drawSymbol(painter, glyph, icon, ink);
 }
 
@@ -723,12 +722,6 @@ void ChannelItemDelegate::paint(QPainter* painter,
     if (!icon.isNull() || expanded) {
         const int extent = (expanded ? ExpandedAvatarSize : AvatarSize) + growth;
         const QRect iconRect(textLeft, contentRect.center().y() - extent / 2, extent, extent);
-        // Keep the common avatar slot and align the magnifier optically
-        // with the smaller wire-style lock/group glyphs.
-        const int inset = index.data(SidebarItem::DestinationRole).toInt() == SidebarItem::SavedSearchDestination
-            ? (AvatarSize - SavedSearchIconSize) / 2 : 0;
-        const QRect glyphRect = iconRect.adjusted(inset, inset, -inset, -inset);
-
         const bool avatar = !thread && type == BackendChannel::directChannel;
         const QString status = avatar
             ? index.data(SidebarItem::PresenceRole).toString()
@@ -739,15 +732,22 @@ void ChannelItemDelegate::paint(QPainter* painter,
         if (avatar) {
             QPainterPath clip;
             clip.addEllipse(iconRect);
-            painter->setClipPath(clip);
-        }
-        if (expanded && !avatar) {
-            drawChannelBadge(*painter, iconRect, icon, content.palette, selected, muted, unread);
-        } else {
-            if (conversation && !avatar)
-                painter->setOpacity(painter->opacity() * rowOpacity);
+            painter->setClipPath(clip, Qt::IntersectClip);
             if (expanded) painter->setRenderHint(QPainter::SmoothPixmapTransform);
-            if (channel && !avatar && iconPath.isEmpty())
+            painter->drawPixmap(iconRect, icon.pixmap(iconRect.size()));
+        } else if (expanded) {
+            // The balloon fills more of its view box than the lock and group.
+            const int inset = qRound(extent * (thread ? 6.0 : 5.0) / ExpandedAvatarSize);
+            const QRect glyphRect = iconRect.adjusted(inset, inset, -inset, -inset);
+            drawChannelBadge(*painter, iconRect, glyphRect, icon, content.palette,
+                             selected, muted, unread);
+        } else {
+            const int inset = index.data(SidebarItem::DestinationRole).toInt() == SidebarItem::SavedSearchDestination
+                ? (AvatarSize - SavedSearchIconSize) / 2 : 0;
+            const QRect glyphRect = iconRect.adjusted(inset, inset, -inset, -inset);
+            if (conversation)
+                painter->setOpacity(painter->opacity() * rowOpacity);
+            if (channel && iconPath.isEmpty())
                 drawSymbol(*painter, glyphRect, icon, content.palette.color(
                     selected ? QPalette::HighlightedText : QPalette::Text));
             else
