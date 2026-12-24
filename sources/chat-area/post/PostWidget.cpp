@@ -69,9 +69,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QResizeEvent>
-#include <QTextBlock>
 #include <QTextCursor>
-#include <QTextDocument>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QUrl>

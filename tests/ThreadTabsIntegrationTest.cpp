@@ -1653,6 +1653,10 @@ private slots:
 
     void sessionRestoresTabOrderDockAndDetachedWindow()
     {
+        const auto tabCloseButton = [](QTabBar* bar, int index) {
+            auto* holder = bar->tabButton(index, QTabBar::RightSide);
+            return holder ? holder->findChild<QToolButton*>() : nullptr;
+        };
         Server server;
         server.startupChannels = true;
         QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -1697,12 +1701,11 @@ private slots:
             QCOMPARE(threadPin->text(), QStringLiteral("Pin tab"));
             threadPin->trigger();
             QCOMPARE(threadPin->text(), QStringLiteral("Unpin tab"));
-            auto* holder = tabs->tabButton(2, QTabBar::RightSide);
-            auto* close = holder ? holder->findChild<QToolButton*>() : nullptr;
+            auto* close = tabCloseButton(tabs, 2);
             QVERIFY(close && !close->isHidden());
             QCOMPARE(close->text(), QString::fromUtf8("×"));
             tabs->moveTab(2, 1);
-            QCOMPARE(tabs->tabButton(1, QTabBar::RightSide), close->parentWidget());
+            QCOMPARE(tabCloseButton(tabs, 1), close);
             tabs->setCurrentIndex(1);
             auto* channel = backend.getStorage().getChannelById("channel");
             QVERIFY(channel);
@@ -1763,8 +1766,7 @@ private slots:
             ui.saveSession();
             QCOMPARE(QJsonDocument::fromJson(MLOptions::instance()->value<QByteArray>(key))
                          .object().value("tabs").toArray().size(), 2);
-            auto* holder = tabs->tabButton(1, QTabBar::RightSide);
-            auto* close = holder ? holder->findChild<QToolButton*>() : nullptr;
+            auto* close = tabCloseButton(tabs, 1);
             QVERIFY(close && close->isVisible());
             QTRY_COMPARE(tabs->childAt(close->mapTo(tabs, close->rect().center())), close);
             QVERIFY(tabs->tabRect(1).contains(close->mapTo(tabs, close->rect().center())));
@@ -1774,8 +1776,7 @@ private slots:
                 // View changes insert tabs directly while the bar's signals are blocked.
                 QSignalBlocker blocker(tabs);
                 tabs->insertTab(0, QStringLiteral("Channel A"));
-                auto* insertedHolder = tabs->tabButton(0, QTabBar::RightSide);
-                auto* inserted = insertedHolder ? insertedHolder->findChild<QToolButton*>() : nullptr;
+                auto* inserted = tabCloseButton(tabs, 0);
                 QVERIFY(inserted && inserted->isVisible());
                 QCOMPARE(inserted->text(), QString::fromUtf8("×"));
                 QTRY_COMPARE(tabs->childAt(inserted->mapTo(tabs, inserted->rect().center())), inserted);

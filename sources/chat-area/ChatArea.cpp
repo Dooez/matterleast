@@ -43,7 +43,6 @@
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QTimer>
-#include <QToolButton>
 
 #include "AbstractPostSource.h"
 #include "ChatLogWidget.h"
@@ -57,7 +56,6 @@
 #include "backend/PostRepository.h"
 #include "backend/PostCreateService.h"
 #include "backend/ReadReceiptService.h"
-#include <QPushButton>
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
 #include "backend/MentionGroupService.h"
@@ -776,6 +774,8 @@ void ChatArea::refreshHeaderAppearance()
 {
     if (!ui)
         return;
+    if (auto* divider = findChild<QWidget*>(QStringLiteral("chatHeaderDivider"), Qt::FindDirectChildrenOnly))
+        divider->setPalette(QApplication::palette());
     if (isThread) {
         // Refresh the rich-text link itself rather than only its QWidget.
         const QString color = QApplication::palette().color(QPalette::Link).name();

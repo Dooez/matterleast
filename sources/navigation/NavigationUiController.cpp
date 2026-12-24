@@ -1,5 +1,6 @@
 #include "navigation/ThreadNavigationOptions.h"
 #include "ui/ShortcutBindings.h"
+#include "ui/ThemeIconWidgets.h"
 #include "NavigationUiController.h"
 
 #include <algorithm>
@@ -33,7 +34,6 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
-#include "ui/ThemeIconWidgets.h"
 #include <QVariant>
 #include <QVBoxLayout>
 
@@ -63,6 +63,17 @@
 namespace Mattermost {
 namespace {
 
+ThemeToolButton* makeCloseButton(QWidget* parent, const QString& label)
+{
+    auto* button = new ThemeToolButton(parent);
+    button->setText(QString::fromUtf8("×"));
+    button->setAutoRaise(true);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setToolTip(label);
+    button->setAccessibleName(label);
+    return button;
+}
+
 class NavigationTabBar final : public QTabBar
 {
 public:
@@ -74,14 +85,8 @@ protected:
         QTabBar::tabInserted(tab);
         // Qt places the side widget against the tab border even with tab padding.
         auto* holder = new QWidget(this);
-        auto* close = new ThemeToolButton(holder);
-        close->setText(QString::fromUtf8("×"));
-        close->setAutoRaise(true);
-        close->setCursor(Qt::PointingHandCursor);
+        auto* close = makeCloseButton(holder, QCoreApplication::translate("Shortcuts", "Close tab"));
         close->setFocusPolicy(Qt::NoFocus);
-        const QString label = QCoreApplication::translate("Shortcuts", "Close tab");
-        close->setToolTip(label);
-        close->setAccessibleName(label);
         close->setProperty(ThemeTabCloseProperty, true);
         close->resize(close->sizeHint());
         constexpr int edgeGap = 8;
@@ -314,26 +319,24 @@ void NavigationUiController::setupSidebarHeader()
         return;
     }
 
-    backButton = new ThemeIconButton(header);
-    backButton->setObjectName(QStringLiteral("navigationBackButton"));
-    backButton->setProperty(ThemeIconToolbarProperty, true);
-    backButton->setIconSize(searchButton->iconSize());
-    backButton->setFixedSize(searchButton->size());
-    backButton->setProperty(ThemeIconResourceProperty, header->isRightToLeft()
-        ? QStringLiteral(":/icons/history-forward") : QStringLiteral(":/icons/history-back"));
-    backButton->setToolTip(tr("Back"));
-    backButton->setAccessibleName(tr("Back"));
-
-    forwardButton = new ThemeIconButton(header);
-    forwardButton->setObjectName(QStringLiteral("navigationForwardButton"));
-    forwardButton->setProperty(ThemeIconToolbarProperty, true);
-    forwardButton->setIconSize(searchButton->iconSize());
-    forwardButton->setFixedSize(searchButton->size());
-    forwardButton->setProperty(ThemeIconResourceProperty, header->isRightToLeft()
-        ? QStringLiteral(":/icons/history-back") : QStringLiteral(":/icons/history-forward"));
+    const auto historyButton = [header, searchButton](const QString& name, const QString& icon,
+                                                       const QString& label) {
+        auto* button = new ThemeIconButton(header);
+        button->setObjectName(name);
+        button->setProperty(ThemeIconToolbarProperty, true);
+        button->setIconSize(searchButton->iconSize());
+        button->setFixedSize(searchButton->size());
+        button->setProperty(ThemeIconResourceProperty, icon);
+        button->setToolTip(label);
+        button->setAccessibleName(label);
+        return button;
+    };
+    const auto back = QStringLiteral(":/icons/history-back");
+    const auto forward = QStringLiteral(":/icons/history-forward");
+    const bool rtl = header->isRightToLeft();
+    backButton = historyButton(QStringLiteral("navigationBackButton"), rtl ? forward : back, tr("Back"));
     //: History navigation, not forwarding a message.
-    forwardButton->setToolTip(tr("Forward"));
-    forwardButton->setAccessibleName(tr("Forward"));
+    forwardButton = historyButton(QStringLiteral("navigationForwardButton"), rtl ? back : forward, tr("Forward"));
 
     int searchIndex = layout->indexOf(searchButton);
     if (searchIndex < 0) {
@@ -2106,14 +2109,8 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
 
     auto* closeButton = area->findChild<QToolButton*>(QStringLiteral("threadCloseButton"));
     if (!closeButton) {
-        closeButton = new ThemeToolButton(area);
+        closeButton = makeCloseButton(area, tr("Close thread"));
         closeButton->setObjectName(QStringLiteral("threadCloseButton"));
-        closeButton->setAutoRaise(true);
-        closeButton->setText(QString::fromUtf8("×"));
-        closeButton->setCursor(Qt::PointingHandCursor);
-        const QString label = tr("Close thread");
-        closeButton->setToolTip(label);
-        closeButton->setAccessibleName(label);
         addHeaderButton(closeButton);
 
         threadCloseOwners.insert(area);

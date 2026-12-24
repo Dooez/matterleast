@@ -18,7 +18,6 @@ class QEvent;
 class QSplitter;
 class QStackedWidget;
 class QTabBar;
-class QToolButton;
 class QAbstractButton;
 class QTimer;
 class QWidget;
