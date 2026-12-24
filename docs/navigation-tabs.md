@@ -88,6 +88,12 @@ on. Turning it off hides the bell in existing and new thread summaries.
 The reply count still opens the thread. Post actions and the thread header
 retain their follow controls, and subscriptions are unchanged.
 
+**Navigation → Threads → Open a thread when clicking a message** defaults to on
+(`navigation/openThreadOnMessageClick`). Turning it off disables ordinary
+left-click thread opening on message text and background in both desktop themes.
+Reply counts, explicit thread actions, keyboard hints, middle-click and
+automatic navigation to unread threads remain independent.
+
 **Navigation → Threads → Open threads in the current tab** is off by default
 (`navigation/openThreadsInCurrentTab`). When enabled, opening a thread from
 a post, sidebar or resolved thread link replaces the active unpinned destination.

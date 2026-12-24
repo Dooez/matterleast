@@ -302,6 +302,11 @@
         <translation>Навигация</translation>
     </message>
     <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="368"/>
+        <source>Open a thread when clicking a message</source>
+        <translation>Открывать тред по щелчку на сообщении</translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="348"/>
         <source>Open threads in the current tab</source>
         <translation>Открывать ветки в текущей вкладке</translation>

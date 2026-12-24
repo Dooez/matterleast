@@ -3645,7 +3645,8 @@ void PostWidget::activateDefault()
         emit defaultActivated();
         return;
     }
-    if (!parentChatArea->isThread && presentationMode_ == PresentationMode::Interactive)
+    if (!parentChatArea->isThread && presentationMode_ == PresentationMode::Interactive
+        && ThreadNavigation::messageClick())
         openThreadWindow();
 }
 
@@ -3661,8 +3662,8 @@ QWidget* PostWidget::threadHintAnchor() const
 {
     if (!menuHintAnchor() || parentChatArea->isThread) return nullptr;
 
-    // Prefer the persistent, clickable reply-count chip. Even a root with no
-    // replies has the usual message-click action, represented by its body.
+    // The keyboard shortcut can target the body even when mouse clicks
+    // on messages are disabled.
     if (threadSummary) {
         auto* chip = threadSummary->openThreadControl();
         if (chip->isVisible() && !chip->visibleRegion().isEmpty()) return chip;

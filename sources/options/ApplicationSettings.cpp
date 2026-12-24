@@ -365,6 +365,8 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
     if (features.desktop) {
         section("navigation", QT_TRANSLATE_NOOP("ApplicationSettings", "Navigation"),
                 QT_TRANSLATE_NOOP("ApplicationSettings", "Threads"));
+        add(ThreadNavigation::messageClickKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Open a thread when clicking a message"),
+            "boolean", true, {{"objectName", "openThreadOnMessageClick"}});
         add(ThreadNavigation::currentTabKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Open threads in the current tab"),
             "boolean", false, {{"objectName", "openThreadsInCurrentTab"}});
         add(ThreadNavigation::middleClickKey, QT_TRANSLATE_NOOP("ApplicationSettings", "Open threads in a new tab with middle-click"),

@@ -318,6 +318,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="368"/>
+        <source>Open a thread when clicking a message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="348"/>
         <source>Open threads in the current tab</source>
         <translation type="unfinished"></translation>

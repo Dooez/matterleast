@@ -353,6 +353,18 @@ private slots:
         QVERIFY(body);
         QCOMPARE(body->objectName(), QStringLiteral("postBody"));
 
+        auto* messageClick = MLOptions::instance()->optionObject<bool>(
+            ThreadNavigation::messageClickKey, true);
+        const auto savedClick = messageClick->value();
+        const auto restoreClick = qScopeGuard([&] { messageClick->setValue(savedClick); });
+        messageClick->setValue(false);
+        QSignalSpy explicitOpen(channel.area.get(), &ChatArea::threadToggleRequested);
+        channel.secondPost->activateDefault();
+        QCOMPARE(explicitOpen.count(), 0);
+        QTest::mouseClick(chip, Qt::LeftButton);
+        QCOMPARE(explicitOpen.count(), 1);
+        QCOMPARE(explicitOpen.first().first().toString(), RootId);
+
         auto* middleClick = MLOptions::instance()->optionObject<bool>(
             ThreadNavigation::middleClickKey, true);
         const auto saved = middleClick->value();
@@ -785,6 +797,10 @@ private slots:
         auto* body = row->findChild<QWidget*>(QStringLiteral("postBody"));
         QVERIFY(body);
         QSignalSpy activation(&channelArea, &ChatArea::threadToggleRequested);
+        auto* messageClick = MLOptions::instance()->optionObject<bool>(
+            ThreadNavigation::messageClickKey, true);
+        const auto savedClick = messageClick->value();
+        const auto restoreClick = qScopeGuard([&] { messageClick->setValue(savedClick); });
         auto* handle = window.windowHandle();
         // Use an empty point outside the compact body, independent of RTL.
         const int outsideX = body->geometry().center().x() < row->width() / 2
@@ -795,6 +811,12 @@ private slots:
         QCOMPARE(activation.size(), 0);
         auto* browser = row->findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
         QVERIFY(browser);
+        messageClick->setValue(false);
+        QTest::mouseClick(handle, Qt::LeftButton, {},
+            browser->viewport()->mapTo(&window, firstLineRect(browser).center().toPoint()));
+        QTest::qWait(QApplication::doubleClickInterval() + 30);
+        QCOMPARE(activation.size(), 0);
+        messageClick->setValue(true);
         QTest::mouseClick(handle, Qt::LeftButton, {},
             browser->viewport()->mapTo(&window, firstLineRect(browser).center().toPoint()));
         QTRY_COMPARE(activation.size(), 1);
