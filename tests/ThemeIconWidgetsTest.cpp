@@ -1,4 +1,7 @@
 #include <QSet>
+#include <QScopeGuard>
+#include "Settings.h"
+#include "options/MLOptions.h"
 #include <QtTest>
 
 #include <QApplication>
@@ -6,12 +9,15 @@
 #include <cmath>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QMenu>
+#include <QStyleFactory>
+#include <QStyleOptionMenuItem>
 #include <QImage>
 #include <QPainter>
 #include <QPalette>
 #include <QProxyStyle>
 #include <QStyleOptionButton>
-#include <QToolButton>
+#include "ui/CompactPushButton.h"
 #include <QWidget>
 
 #include "channel-tree/ChannelIcons.h"
@@ -49,7 +55,7 @@ public:
     }
 };
 
-QImage renderButton(ThemeIconButton& button)
+QImage renderButton(QAbstractButton& button)
 {
     QImage image(button.size(), QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -94,6 +100,51 @@ class ThemeIconWidgetsTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void highlightedMenuIconsFollowPalette()
+    {
+        const auto saved = qApp->palette();
+        QMenu menu;
+        auto* action = menu.addMenu(QStringLiteral("Group A"))->addAction(QStringLiteral("Action A"));
+        const auto path = QStringLiteral(":/icons/edit");
+        IconUtils::setMenuActionIcon(*action, path);
+        for (const auto& id : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            auto palette = AppearancePalette::builtinForScheme(id).widgetPalette();
+            palette.setColor(QPalette::HighlightedText, id == "light" ? Qt::red : Qt::green);
+            qApp->setPalette(palette);
+            IconUtils::refreshMenuActionIcons(menu);
+            for (auto mode : {QIcon::Normal, QIcon::Active, QIcon::Selected}) {
+                const auto expected = palette.color(mode == QIcon::Normal
+                    ? QPalette::WindowText : QPalette::HighlightedText);
+                QCOMPARE(action->icon().pixmap(16, 16, mode).toImage(),
+                         IconUtils::tintedSymbolicIcon(path, expected).pixmap(16, 16).toImage());
+            }
+            QVERIFY(!action->icon().pixmap(16, 16, QIcon::Disabled).isNull());
+
+            // Render an icon-only item so text cannot satisfy the color check.
+            QScopedPointer<QStyle> style(QStyleFactory::create(QStringLiteral("Fusion")));
+            if (style) {
+                QStyleOptionMenuItem item;
+                item.initFrom(&menu);
+                item.rect = QRect(0, 0, 120, 32);
+                item.state = QStyle::State_Enabled | QStyle::State_Selected;
+                item.palette = palette;
+                item.maxIconWidth = 20;
+                item.icon = action->icon();
+                QImage image(item.rect.size(), QImage::Format_ARGB32_Premultiplied);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                style->drawControl(QStyle::CE_MenuItem, &item, &painter, &menu);
+                painter.end();
+                bool found = false;
+                for (int y = 0; y < image.height(); ++y)
+                    for (int x = 0; x < image.width(); ++x)
+                        found |= image.pixelColor(x, y) == palette.color(QPalette::HighlightedText);
+                QVERIFY(found);
+            }
+        }
+        qApp->setPalette(saved);
+    }
+
     void manualSchemesHaveCoherentWidgetRoles()
     {
         const auto light = AppearancePalette::forScheme(QStringLiteral("light"));
@@ -425,50 +476,52 @@ private slots:
         }
     }
 
-    void unreadFilterTintUsesToolbarPaletteNotStylesheetButtonPalette()
+    void compactButtonCorners()
     {
         QWidget toolbar;
-        QToolButton filter(&toolbar);
+        ThemeToolButton filter(&toolbar);
         filter.setCheckable(true);
-        filter.setStyleSheet(QStringLiteral(
-            "QToolButton:checked { background-color: palette(highlight); "
-            "color: palette(highlighted-text); border: none; border-radius: 4px; }"));
-        toolbar.show();
-        QCoreApplication::processEvents();
-
-        // A stylesheet can leave an explicit button palette behind when
-        // the parent has already switched from dark to light.
-        QPalette stale = filter.palette();
-        stale.setColor(QPalette::ButtonText, Qt::white);
-        filter.setPalette(stale);
-        QPalette light = toolbar.palette();
-        light.setColor(QPalette::ButtonText, Qt::black);
-        toolbar.setPalette(light);
-        QCoreApplication::processEvents();
-
-        const QColor parentTint = filter.parentWidget()->palette().color(
-            QPalette::ButtonText);
-        QCOMPARE(parentTint, QColor(Qt::black));
-        const QIcon inactive = IconUtils::tintedSymbolicIcon(
-            QStringLiteral(":/icons/filter-variant"), parentTint);
-        const QIcon staleIcon = IconUtils::tintedSymbolicIcon(
-            QStringLiteral(":/icons/filter-variant"), Qt::white);
-        const auto luma = changedPixelLuma(
-            staleIcon.pixmap(24, 24).toImage(),
-            inactive.pixmap(24, 24).toImage());
-        QVERIFY(luma.first > luma.second + 100);
-
-        filter.setChecked(true);
-        QPalette checked = toolbar.palette();
-        checked.setColor(QPalette::HighlightedText, QColor(16, 80, 210));
-        toolbar.setPalette(checked);
-        QCOMPARE(filter.parentWidget()->palette().color(
-                     QPalette::HighlightedText), QColor(16, 80, 210));
-        const QIcon checkedIcon = IconUtils::tintedSymbolicIcon(
-            QStringLiteral(":/icons/filter-variant"),
-            filter.parentWidget()->palette().color(QPalette::HighlightedText));
-        QCOMPARE(checkedIcon.pixmap(24, 24).toImage().pixelColor(11, 7),
-                 QColor(16, 80, 210));
+        filter.setAutoRaise(true);
+        filter.setProperty(ThemeIconToolbarProperty, true);
+        ThemeIconButton action(&toolbar);
+        for (const QSize size : { QSize(17, 26), QSize(28, 28), QSize(60, 32) }) {
+            filter.setFixedSize(size);
+            action.setFixedSize(size);
+            for (const qreal scale : { 1.0, 1.5 }) {
+                QPalette palette = toolbar.palette();
+                palette.setColor(QPalette::Window, scale == 1 ? Qt::white : Qt::black);
+                palette.setColor(QPalette::Highlight, scale == 1 ? Qt::red : Qt::blue);
+                toolbar.setPalette(palette);
+                const auto render = [scale, size](QAbstractButton& button) {
+                    QImage image(size * scale, QImage::Format_ARGB32_Premultiplied);
+                    image.setDevicePixelRatio(scale);
+                    image.fill(Qt::transparent);
+                    button.render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+                    return image;
+                };
+                filter.setChecked(false);
+                filter.setAttribute(Qt::WA_UnderMouse);
+                action.setAttribute(Qt::WA_UnderMouse);
+                QCOMPARE(render(filter), render(action));
+                filter.setDown(true);
+                action.setDown(true);
+                QCOMPARE(render(filter), render(action));
+                filter.setDown(false);
+                action.setDown(false);
+                filter.setAttribute(Qt::WA_UnderMouse, false);
+                filter.setChecked(true);
+                const auto solid = render(filter);
+                QCOMPARE(solid.pixelColor(solid.width() / 2, solid.height() / 2),
+                         palette.color(QPalette::Highlight));
+                QCOMPARE(solid.pixelColor(qRound(scale), qRound(scale)).alpha(), 0);
+                QVERIFY(solid.pixelColor(qRound(4 * scale), qRound(2 * scale)).alpha() > 200);
+                filter.setProperty(ThemeIconToolbarProperty, false);
+                const auto outlined = render(filter);
+                for (int x = 0; x < outlined.width(); ++x)
+                    QCOMPARE(outlined.pixelColor(x, 0).alpha(), 0);
+                filter.setProperty(ThemeIconToolbarProperty, true);
+            }
+        }
     }
 
     void symbolicIconTracksApplicationPalette()
@@ -610,6 +663,85 @@ private slots:
         }
     }
 
+    void tabCloseTracksTheme()
+    {
+        const auto saved = qApp->palette();
+        ThemeToolButton button;
+        button.setProperty(ThemeTabCloseProperty, true);
+        button.setAutoRaise(true);
+        button.resize(26, 24);
+        button.show();
+        for (const auto& id : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            qApp->setPalette(AppearancePalette::builtinForScheme(id).widgetPalette());
+            QCoreApplication::processEvents();
+            button.setAttribute(Qt::WA_UnderMouse, false);
+            button.setText(QString());
+            const auto blank = renderButton(button);
+            button.setText(QString::fromUtf8("×"));
+            const auto idle = renderButton(button);
+            const auto luma = changedPixelLuma(idle, blank);
+            QVERIFY(id == "dark" ? luma.first > luma.second : luma.first < luma.second);
+            button.setAttribute(Qt::WA_UnderMouse);
+            const auto hover = renderButton(button).pixelColor(5, 12);
+            button.setDown(true);
+            const auto pressed = renderButton(button).pixelColor(5, 12);
+            button.setDown(false);
+            QVERIFY(hover.red() > hover.green());
+            QVERIFY(pressed.red() - pressed.green() > hover.red() - hover.green());
+            if (id == "dark")
+                QVERIFY(hover.red() > idle.pixelColor(5, 12).red() + 50);
+        }
+        qApp->setPalette(saved);
+    }
+
+    void compactButtonFeedback()
+    {
+        ThemeIconButton ordinary;
+        ThemeIconButton toolbar;
+        toolbar.setProperty(ThemeIconToolbarProperty, true);
+        CompactPushButton attachment;
+        attachment.setIcon(attachment.style()->standardIcon(QStyle::SP_DialogOpenButton));
+        ThemeToolButton modifier;
+        modifier.setText(QStringLiteral("on:"));
+        QMenu calendar;
+        modifier.setMenu(&calendar);
+        modifier.setPopupMode(QToolButton::InstantPopup);
+        ThemeToolButton header;
+        header.setAutoRaise(true);
+        header.setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        header.setText(QStringLiteral("12"));
+        for (QAbstractButton* button : QList<QAbstractButton*>{ &ordinary, &toolbar, &header, &attachment, &modifier }) {
+            button->setFixedSize(64, 28);
+            button->setCheckable(true);
+            QPalette palette = button->palette();
+            palette.setColor(QPalette::Highlight, Qt::red);
+            palette.setColor(QPalette::Window, Qt::white);
+            button->setPalette(palette);
+            const auto sample = [&] { return renderButton(*button).pixelColor(4, 14); };
+            button->setAttribute(Qt::WA_UnderMouse, false);
+            const auto idle = sample();
+            button->setAttribute(Qt::WA_UnderMouse);
+            const auto hover = sample();
+            QVERIFY(hover.green() < idle.green());
+            button->setDown(true);
+            QVERIFY(sample().green() < hover.green());
+            button->setDown(false);
+            palette.setColor(QPalette::Highlight, Qt::blue);
+            palette.setColor(QPalette::Window, Qt::black);
+            button->setPalette(palette);
+            const auto darkHover = sample();
+            QVERIFY(darkHover.blue() > darkHover.red());
+            button->setAttribute(Qt::WA_UnderMouse, false);
+            button->setChecked(true);
+            QVERIFY(sample() != darkHover);
+            button->setChecked(false);
+            button->setEnabled(false);
+            const auto disabled = sample();
+            button->setAttribute(Qt::WA_UnderMouse);
+            QCOMPARE(sample(), disabled);
+        }
+    }
+
     void toolbarMouseFocusDoesNotFillUncheckedButton()
     {
         QWidget host;
@@ -633,6 +765,11 @@ private slots:
         // The pointer has left the button, but focus can remain after a click.
         button.setAttribute(Qt::WA_UnderMouse, false);
         const auto focused = renderButton(button);
+        host.setAttribute(Qt::WA_KeyboardFocusChange, true);
+        const auto keyboard = renderButton(button);
+        QVERIFY(keyboard != focused);
+        QCOMPARE(keyboard.pixelColor(1, 1), focused.pixelColor(1, 1));
+        QCOMPARE(keyboard.pixelColor(14, 14), focused.pixelColor(14, 14));
         button.clearFocus();
         const auto resting = renderButton(button);
         QCOMPARE(focused.pixelColor(2, 14), resting.pixelColor(2, 14));
@@ -665,6 +802,53 @@ private slots:
         const QPixmap cachedAgain = cache.raster(
             QStringLiteral(":/icons/link"), logicalSize, 1.5);
         QCOMPARE(cachedAgain.cacheKey(), oneAndHalfX.cacheKey());
+    }
+
+    void interfaceFontPreviewResizesFormattingAndRestoresControls()
+    {
+        auto* options = MLOptions::instance();
+        const QFont original = QApplication::font();
+        const QString saved = options->value<QString>(INTERFACE_FONT);
+        const auto restore = qScopeGuard([=] {
+            options->setValue<QString>(INTERFACE_FONT, saved);
+            QApplication::setFont(original);
+        });
+        const auto preview = [=](int points) {
+            QFont font = original;
+            font.setPointSize(points);
+            QApplication::setFont(font);
+            options->setValue<QString>(INTERFACE_FONT, font.toString());
+            QCoreApplication::processEvents();
+        };
+        preview(9);
+        QWidget toolbar;
+        toolbar.setObjectName(QStringLiteral("formattingToolbar"));
+        auto* layout = new QHBoxLayout(&toolbar);
+        ThemeIconButton bold(&toolbar);
+        bold.setObjectName(QStringLiteral("formatBoldButton"));
+        bold.setText(QStringLiteral("B"));
+        layout->addWidget(&bold);
+        ThemeIconButton link(&toolbar);
+        link.setObjectName(QStringLiteral("formatLinkButton"));
+        layout->addWidget(&link);
+        ThemeIconButton action;
+        sizeInterfaceAction(&action, 19, {30, 30});
+        trackFormattingToolbar(&toolbar);
+        toolbar.show();
+        QCoreApplication::processEvents();
+        const QSize small = bold.minimumSize();
+        const QSize glyph = link.iconSize();
+        const QSize control = action.size();
+        preview(26);
+        QCOMPARE(bold.font().pointSize(), 26);
+        QVERIFY(bold.font().bold());
+        QVERIFY(bold.minimumHeight() > small.height());
+        QVERIFY(link.iconSize().width() > glyph.width());
+        QVERIFY(action.width() > control.width());
+        preview(9);
+        QCOMPARE(bold.minimumSize(), small);
+        QCOMPARE(link.iconSize(), glyph);
+        QCOMPARE(action.size(), control);
     }
 
     void formattingToolbarRowsContainFullButtonsWithNativeLayoutMargins()

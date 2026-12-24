@@ -6,6 +6,8 @@ class QApplication;
 class QString;
 class QJsonArray;
 namespace Mattermost {
+inline constexpr char UnreadChannelProperty[] = "_matterleast_unreadChannel";
+
 class ThreadAppearance final : public QObject {
     Q_OBJECT
 public:

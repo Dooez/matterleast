@@ -3,7 +3,7 @@
 The shared QtCore `AppearanceCatalog` owns scheme IDs, translated built-in
 names, light/dark classification and validated user entries. The shared
 QtGui `AppearancePalette` owns the built-in color definitions and maps the
-same 15 roles and pattern opacity to Widgets and Quick. No backend, account
+same 16 roles and pattern opacity to Widgets and Quick. No backend, account
 or server setting owns UI appearance.
 
 ## Storage and selection
@@ -14,8 +14,11 @@ or server setting owns UI appearance.
 ```
 The example omits the required role values. `colors` contains window,
 surface, header, headerText, text, muted, placeholder, link, accent,
-accentText, divider and avatar; `chat` contains background, incoming,
-outgoing and patternOpacity. Optional chat fields randomThreadColors (boolean), threadAccents (12 colors) and
+accentText, divider, avatar and unreadChannel; `chat` contains background, incoming,
+outgoing and patternOpacity. Built-ins and older schemes without unreadChannel
+use the text color for unread channels. Desktop applies this role to unread
+and mentioned channel and Activity thread labels and symbolic icons. Selection uses the highlighted
+foreground instead. Native themes use the current palette text color. Optional chat fields randomThreadColors (boolean), threadAccents (12 colors) and
 threadBackgroundOpacity (0 to 1) customize inline threads. Every color is an opaque six-digit HEX value,
 opacity is a number from 0 to 1. Invalid entries are ignored; malformed or
 unknown document versions fall back to built-ins. Names are bounded to 100
@@ -68,11 +71,27 @@ Styled reaction chips observe their immediate parent's palette changes as
 well as their own because Qt stylesheet polish can prevent child palette
 inheritance. The existing label updates without recreating its reaction widget.
 The sidebar menu and search icons both follow the header's `ButtonText`
-brush. The menu indicator stylesheet can keep the button's own palette
-unchanged when the application switches schemes.
+brush through live theme changes.
 A new scheme becomes available in the selector but does not automatically
 replace the active scheme. Quick can resolve and display stored custom
 schemes; the editor itself is desktop-only.
+
+## Desktop compact buttons
+
+Compact buttons use a 4 px corner radius and a 1 px inset in logical
+coordinates. Selection borders stay inside this outline. The channel
+unread filter uses the solid toolbar selection.
+
+Compact actions share the widget palette highlight at 14% on hover and
+26% on press. Checked toolbar actions use solid highlight and highlighted
+text. Team pills, emoji tabs and checked header controls retain their own
+foreground over a tinted selection with an accent outline. Keyboard focus
+uses a separate dotted outline so mouse focus cannot imply selection.
+
+Shared and standalone post toolbars use the same symbolic button factory.
+Changing saved state changes the SVG resource. The button paints it with
+the current palette. Compact file actions keep their platform icons, and
+media controls retain a translucent surface beneath the interaction tint.
 
 ## Desktop backgrounds
 

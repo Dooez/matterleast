@@ -2,6 +2,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QMenu>
+#include <QPixmap>
 #include <QGroupBox>
 #include <QComboBox>
 #include <QLineEdit>
@@ -119,6 +121,16 @@ private slots:
             const auto palette = AppearancePalette::builtinForScheme(id);
             const auto entry = palette.toEntry(AppearanceCatalog::builtinName(id), AppearanceCatalog::builtinDark(id));
             QVERIFY(AppearanceCatalog::validEntry(entry));
+            QCOMPARE(palette.unreadChannel, palette.text);
+            auto legacy = entry;
+            auto colors = legacy.value("colors").toObject();
+            colors.remove("unreadChannel");
+            legacy.insert("colors", colors);
+            QVERIFY(AppearanceCatalog::validEntry(legacy));
+            QCOMPARE(AppearancePalette::fromEntry(legacy).unreadChannel, palette.text);
+            colors.insert("unreadChannel", "#123456");
+            legacy.insert("colors", colors);
+            QCOMPARE(AppearancePalette::fromEntry(legacy).unreadChannel, QColor("#123456"));
             QCOMPARE(AppearancePalette::fromEntry(entry).toEntry(
                 AppearanceCatalog::builtinName(id), AppearanceCatalog::builtinDark(id)), entry);
         }
@@ -900,6 +912,7 @@ private slots:
         options->setValue(APPEARANCE_SYSTEM_DARK_SCHEME, QStringLiteral(""));
         const auto native = QApplication::palette();
         initializeApplicationAppearance(*qApp);
+        verifyMenuIconColumnFollowsFont();
         for (const auto& mode : {QStringLiteral("light"), QStringLiteral("dark")}) {
             options->setValue(APPEARANCE_DESKTOP_MODE, mode);
             // Appearance changes are queued to avoid palette changes inside option signals.
@@ -908,8 +921,15 @@ private slots:
             QCOMPARE(QApplication::palette().color(QPalette::Window), expected.color(QPalette::Window));
             QCOMPARE(QApplication::palette().color(QPalette::WindowText), expected.color(QPalette::WindowText));
         }
+        auto dark = AppearancePalette::builtinForScheme(QStringLiteral("dark"));
+        dark.unreadChannel = QColor("#123456");
+        AppearanceCatalog catalog;
+        QVERIFY(catalog.setEntry(QStringLiteral("dark"), dark.toEntry(QStringLiteral("Theme A"), true)));
+        options->setValue(APPEARANCE_CUSTOM_SCHEMES, catalog.toJson());
+        QTRY_COMPARE(qApp->property(UnreadChannelProperty).value<QColor>(), dark.unreadChannel);
         options->setValue(APPEARANCE_DESKTOP_MODE, QStringLiteral("default"));
         QTRY_COMPARE(effectiveApplicationColorScheme(), QStringLiteral("default"));
+        QVERIFY(!qApp->property(UnreadChannelProperty).value<QColor>().isValid());
         QCOMPARE(QApplication::palette().color(QPalette::Window), native.color(QPalette::Window));
         QCOMPARE(QApplication::palette().color(QPalette::WindowText), native.color(QPalette::WindowText));
         QVERIFY(options->value<QString>(APPEARANCE_SYSTEM_LIGHT_SCHEME).isEmpty());
@@ -920,6 +940,30 @@ private slots:
         options->setValue(APPEARANCE_DESKTOP_MODE, savedMode);
     }
 
+private:
+    static void verifyMenuIconColumnFollowsFont()
+    {
+        QMenu menu;
+        auto* submenu = menu.addMenu(QStringLiteral("Group"));
+        QPixmap image(96, 96);
+        image.fill(Qt::red);
+        for (auto* popup : {&menu, submenu}) {
+            auto* action = popup->addAction(QIcon(image), QStringLiteral("Action"));
+            popup->ensurePolished();
+            const auto extent = [popup](int points) {
+                QFont font = popup->font();
+                font.setPointSize(points);
+                popup->setFont(font);
+                popup->resize(popup->sizeHint());
+                return popup->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, popup);
+            };
+            const int small = extent(9);
+            const int large = extent(26);
+            QVERIFY(large > small);
+            QVERIFY(popup->actionGeometry(action).height() >= large);
+            QCOMPARE(extent(9), small);
+        }
+    }
 };
 
 QTEST_MAIN(ApplicationFontTest)

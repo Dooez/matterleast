@@ -17,6 +17,7 @@
  * along with Mattermost-QT. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "ui/ThemeIconWidgets.h"
 #include <QDesktopServices>
 #include "chat-area/post/MessageContentWidget.h"
 #include <QDir>
@@ -78,7 +79,7 @@ AttachedBinaryFile::AttachedBinaryFile(AttachmentService& attachments, const Bac
     ui->openButton->setToolTip(tr("Open file"));
     ui->openButton->setFixedSize(30, 30);
 
-    auto* revealButton = new QToolButton(this);
+    auto* revealButton = new ThemeToolButton(this);
     revealButton->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
     revealButton->setToolTip(tr("Show in file manager"));
     revealButton->setFixedSize(30, 30);
@@ -87,7 +88,7 @@ AttachedBinaryFile::AttachedBinaryFile(AttachmentService& attachments, const Bac
     connect(revealButton, &QToolButton::clicked, this, [this] {
         AttachmentPresentation::revealFile(downloadedPath);
     });
-    auto* cancelButton = new QToolButton(this);
+    auto* cancelButton = new ThemeToolButton(this);
     cancelButton->setIcon(style()->standardIcon(QStyle::SP_DialogCancelButton));
     cancelButton->setToolTip(tr("Cancel download"));
     cancelButton->setFixedSize(30, 30);

@@ -227,7 +227,8 @@ protected:
 	void dragMoveEvent(QDragMoveEvent* event) override;
 	void dropEvent(QDropEvent* event) override;
     void changeEvent(QEvent* event) override;
-    void drawBranches(QPainter* painter, const QRect& rect,
+    void drawBranches(QPainter*, const QRect&, const QModelIndex&) const override {}
+    void drawRow(QPainter* painter, const QStyleOptionViewItem& row,
                       const QModelIndex& index) const override;
 
 private:

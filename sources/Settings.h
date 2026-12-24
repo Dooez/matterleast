@@ -81,6 +81,7 @@ static constexpr const char* NOTIFY_DELIVERY_ALL = "notifications/delivery/allCh
 static constexpr const char* NOTIFY_DELIVERY_FOLLOWED = "notifications/delivery/followedThreads";
 // Keep the original setting key for existing development builds of this option.
 static constexpr const char* NOTIFY_DELIVERY_THREAD_TABS = "notifications/delivery/pinnedThreads";
+static constexpr const char* ACTIVITY_COMPACT = "sidebar/activityCompact";
 static constexpr const char* SIDEBAR_COMPACT = "sidebar/compact";
 static constexpr const char* SHOW_UNREAD_IN_COLLAPSED = "sidebar/showUnreadInCollapsed";
 static constexpr const char* EMOJI_ANIMATION_MODE = "appearance/emojiAnimationMode";

@@ -3351,10 +3351,12 @@ private slots:
             QVERIFY(status && tabs && activity);
             QVERIFY(status->isVisible());
             QVERIFY(status->toolTip().contains(user->props.customStatus.text));
-            for (const auto* name : {"usericon_label", "searchButton", "toolButton"}) {
+            for (const auto* name : {"usericon_label", "navigationBackButton", "navigationForwardButton",
+                                     "searchButton", "toolButton"}) {
                 const auto* child = window.findChild<QWidget*>(QString::fromLatin1(name));
                 QVERIFY(child && child->isVisible());
                 QVERIFY(child->parentWidget()->rect().contains(child->geometry()));
+                QCOMPARE(child->parentWidget()->childAt(child->geometry().center()), child);
             }
             const QList<QWidget*> filters{
                 activity->findChild<QWidget*>(QStringLiteral("markActivityReadButton")),

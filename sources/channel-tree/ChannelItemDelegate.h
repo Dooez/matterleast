@@ -18,7 +18,7 @@ class ChannelItemDelegate : public QStyledItemDelegate
 {
     Q_OBJECT
 public:
-    explicit ChannelItemDelegate(QObject* parent = nullptr);
+    explicit ChannelItemDelegate(QObject* parent = nullptr, const char* compactKey = nullptr);
 
     bool compact = true;
     std::function<bool(const QModelIndex&)> branchOpen;

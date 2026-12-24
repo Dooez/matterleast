@@ -69,9 +69,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QResizeEvent>
-#include <QTextBlock>
 #include <QTextCursor>
-#include <QTextDocument>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QUrl>
@@ -126,6 +124,7 @@
 #include "ui/BusyIndicator.h"
 #include "ui/IconUtils.h"
 #include "../InlineThreadExcerpt.h"
+#include "ui/CompactPushButton.h"
 #include "ui/ThemeIconWidgets.h"
 #include "application/ThreadFollowModel.h"
 #include "ui/SvgRasterCache.h"
@@ -281,8 +280,7 @@ PostWidget::PostWidget(Account& account,
         inlineThreadButton_->setAccessibleName(tr("Open thread"));
         inlineThreadButton_->setToolTip(tr("Open thread"));
         inlineThreadButton_->setCursor(Qt::PointingHandCursor);
-        inlineThreadButton_->setIconSize(QSize(16, 16));
-        inlineThreadButton_->setFixedSize(22, 22);
+        sizeInterfaceAction(inlineThreadButton_, 16, {22, 22});
         refreshInlineThreadButton();
         connect(inlineThreadButton_, &QPushButton::clicked, this, &PostWidget::openThreadWindow);
         ui->horizontalLayout->insertWidget(index, inlineThreadButton_, 0, Qt::AlignVCenter);
@@ -370,32 +368,18 @@ PostWidget::PostWidget(Account& account,
         actionsLayout->setSpacing(1);
         toolbarLayout->addWidget(actionsContainer);
 
-        const auto makeActionButton =
-            [this, actionsLayout, actionsContainer](const QIcon& icon,
-                                                    const QString& text,
-                                                    const QString& tooltip) {
-                auto* button = new QPushButton(actionsContainer);
-                button->setFlat(true);
-                button->setFixedSize(28, 28);
-                button->setCursor(Qt::PointingHandCursor);
-                if (!icon.isNull()) {
-                    button->setIcon(icon);
-                } else {
-                    button->setText(text);
-                }
-                button->setToolTip(tooltip);
-                button->setAccessibleName(tooltip);
-                button->installEventFilter(this);
-                actionsLayout->addWidget(button);
-                return button;
-            };
+        const auto makeActionButton = [this, actionsContainer, actionsLayout](
+                const QString& resource, const QString& tooltip) {
+            auto* button = createHoverButton(actionsContainer, resource, tooltip);
+            button->installEventFilter(this);
+            actionsLayout->addWidget(button);
+            return button;
+        };
 
         // Reaction is deliberately the leftmost action: the ranked
         // quick-reaction surface opens below this button and should not render
         // visually underneath another toolbar action.
-        reactionAffordance_ = makeActionButton(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/emoji")),
-            QString(), tr("Add reaction"));
+        reactionAffordance_ = makeActionButton(QStringLiteral(":/icons/emoji"), tr("Add reaction"));
         reactionAffordance_->setProperty(
             "matterleastPostOwner",
             QVariant::fromValue(static_cast<QObject*>(this)));
@@ -411,17 +395,13 @@ PostWidget::PostWidget(Account& account,
         const bool canThread =
             parentChatArea && !parentChatArea->isThread && post.root_id.isEmpty();
         if (canThread) {
-            threadAffordance_ = makeActionButton(
-                IconUtils::symbolicIcon(QStringLiteral(":/icons/message-balloon")),
-                QString(), tr("Open thread"));
+            threadAffordance_ = makeActionButton(QStringLiteral(":/icons/message-balloon"), tr("Open thread"));
             connect(threadAffordance_, &QPushButton::clicked,
                     this, &PostWidget::openThreadWindow);
         }
 
         if (parentChatArea) {
-            replyAffordance_ = makeActionButton(
-                IconUtils::symbolicIcon(QStringLiteral(":/icons/reply")),
-                QString(), tr("Reply"));
+            replyAffordance_ = makeActionButton(QStringLiteral(":/icons/reply"), tr("Reply"));
             replyAffordance_->setObjectName(QStringLiteral("postReplyButton"));
             connect(replyAffordance_, &QPushButton::clicked, this, &PostWidget::beginQuotedReply);
             if (canThread) {
@@ -433,7 +413,7 @@ PostWidget::PostWidget(Account& account,
             }
         }
 
-        saveAffordance_ = makeActionButton({}, QString(), tr("Save message"));
+        saveAffordance_ = makeActionButton(QStringLiteral(":/icons/bookmark"), tr("Save message"));
         saveAffordance_->setObjectName(QStringLiteral("postSaveButton"));
         refreshSaveAffordance();
         connect(saveAffordance_, &QPushButton::clicked, this, [this] {
@@ -442,9 +422,7 @@ PostWidget::PostWidget(Account& account,
             }
         });
 
-        moreAffordance_ = makeActionButton(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/more-horizontal")),
-            QString(), tr("More actions"));
+        moreAffordance_ = makeActionButton(QStringLiteral(":/icons/more-horizontal"), tr("More actions"));
         connect(moreAffordance_, &QPushButton::clicked, this, [this] {
             if (moreAffordance_) {
                 showPostContextMenu(moreAffordance_->mapToGlobal(
@@ -2166,7 +2144,8 @@ void PostWidget::refreshSaveAffordance()
     const bool saved = transport && transport->isPostFlagged(post.id);
     const QString text = saved ? tr("Remove from saved") : tr("Save message");
     saveAffordance_->setEnabled(transport != nullptr);
-    saveAffordance_->setIcon(IconUtils::symbolicIcon(savedPostIconPath(saved)));
+    saveAffordance_->setProperty(ThemeIconResourceProperty, savedPostIconPath(saved));
+    saveAffordance_->update();
     saveAffordance_->setToolTip(text);
     saveAffordance_->setAccessibleName(text);
 }
@@ -2204,21 +2183,6 @@ void PostWidget::updateHoverActionsPalette()
         "}")
         .arg(cssColor(background), cssColor(outline)));
 
-    // Standalone posts keep their own action frame. Unlike a newly created
-    // frame, its pre-tinted icons also need refreshing after a theme change.
-    if (reactionAffordance_) {
-        reactionAffordance_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/emoji")));
-    }
-    if (threadAffordance_) {
-        threadAffordance_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/message-balloon")));
-    }
-    if (replyAffordance_) {
-        replyAffordance_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/reply")));
-    }
-    refreshSaveAffordance();
-    if (moreAffordance_) {
-        moreAffordance_->setIcon(IconUtils::symbolicIcon(QStringLiteral(":/icons/more-horizontal")));
-    }
 }
 
 void PostWidget::positionHoverActions()
@@ -2267,19 +2231,23 @@ QString PostWidget::postThreadFollowTeam() const
         post.root_id.isEmpty() ? post.id : post.root_id, parentChatArea->teamContextId());
 }
 
-QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
+QPushButton* PostWidget::createHoverButton(QWidget* parent, const QString& resource, const QString& tooltip)
 {
     auto* button = new ThemeIconButton(parent);
-    button->setObjectName(QStringLiteral("postThreadFollowButton"));
-    button->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/bell"));
+    button->setProperty(ThemeIconResourceProperty, resource);
     button->setProperty(ThemeIconToolbarProperty, true);
-    button->setProperty(ThemeIconSubtextProperty, true);
     button->setFlat(true);
-    button->setFixedSize(28, 28);
-    button->setIconSize(QSize(18, 18));
-    button->setCursor(Qt::PointingHandCursor);
-    button->setToolTip(tr("Thread subscription"));
-    button->setAccessibleName(button->toolTip());
+    sizeInterfaceAction(button, resource == QStringLiteral(":/icons/bell") ? 18 : 16, {28, 28});
+    button->setToolTip(tooltip);
+    button->setAccessibleName(tooltip);
+    return button;
+}
+
+QPushButton* PostWidget::createThreadFollowButton(QWidget* parent)
+{
+    auto* button = createHoverButton(parent, QStringLiteral(":/icons/bell"), tr("Thread subscription"));
+    button->setObjectName(QStringLiteral("postThreadFollowButton"));
+    button->setProperty(ThemeIconSubtextProperty, true);
     return button;
 }
 
@@ -2414,7 +2382,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     update();
 
     PostActionMenu menu(this);
-    const auto icon = [](const QString& path) { return IconUtils::symbolicIcon(path); };
+    const auto icon = [](const QString& path) { return IconUtils::menuIcon(path); };
     // PostContextMenuRouter delivers every descendant's ContextMenu here, so
     // image targets are resolved from the original click point.
     QWidget* hit = resolveHit ? childAt(mapFromGlobal(globalPos)) : nullptr;
@@ -2799,7 +2767,7 @@ void PostWidget::setEphemeralMentionNotice(const QJsonObject& ephemeralPost)
         ephemeralMentionLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
         rowLayout->addWidget(ephemeralMentionLabel_);
 
-        ephemeralMentionInviteButton_ = new QPushButton(
+        ephemeralMentionInviteButton_ = new CompactPushButton(
             tr("Add to channel"), ephemeralMentionRow_);
         ephemeralMentionInviteButton_->setObjectName(
             QStringLiteral("inviteMentionedUsersButton"));
@@ -2989,7 +2957,7 @@ void PostWidget::setPendingDeliveryPresentation(
         layout->addWidget(pendingDeliveryLabel_);
         layout->addStretch();
 
-        pendingRetryButton_ = new QPushButton(tr("Retry"), pendingDeliveryRow_);
+        pendingRetryButton_ = new CompactPushButton(tr("Retry"), pendingDeliveryRow_);
         pendingRetryButton_->setFlat(true);
         pendingRetryButton_->setCursor(Qt::PointingHandCursor);
         pendingRetryButton_->setToolTip(tr("Retry sending this message"));
@@ -3000,7 +2968,7 @@ void PostWidget::setPendingDeliveryPresentation(
         });
         layout->addWidget(pendingRetryButton_);
 
-        pendingCancelButton_ = new QPushButton(tr("Cancel"), pendingDeliveryRow_);
+        pendingCancelButton_ = new CompactPushButton(tr("Cancel"), pendingDeliveryRow_);
         pendingCancelButton_->setFlat(true);
         pendingCancelButton_->setCursor(Qt::PointingHandCursor);
         pendingCancelButton_->setToolTip(tr("Cancel this unsent message"));

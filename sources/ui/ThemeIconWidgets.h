@@ -6,9 +6,11 @@
 
 #pragma once
 
+#include <functional>
 #include <QPixmap>
 #include <QPushButton>
 #include <QString>
+#include <QToolButton>
 
 class QEvent;
 class QPaintEvent;
@@ -16,8 +18,23 @@ class QWidget;
 
 namespace Mattermost {
 
+// Track the interface preference even across styled or reparented containers.
+void followInterfaceFont(QWidget* context, std::function<void(const QFont&)> apply);
+void trackFormattingToolbar(QWidget* toolbar);
+void sizeInterfaceAction(QAbstractButton* button, int icon, QSize control = {});
+
+class ThemeToolButton final : public QToolButton
+{
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+};
+
 inline constexpr char ComposerBusyTextProperty[] = "_mmqt_composer_busy_text";
 inline constexpr char ComposerMessageLoadingProperty[] = "_mmqt_composer_message_loading";
+inline constexpr char ThemeTabCloseProperty[] = "_mmqt_tab_close";
 inline constexpr char ThemeIconResourceProperty[] = "_mmqt_theme_icon_resource";
 inline constexpr char ThemeIconSubtextProperty[] = "_mmqt_theme_icon_subtext";
 inline constexpr char ThemeIconBusyProperty[] = "_mmqt_theme_icon_busy";

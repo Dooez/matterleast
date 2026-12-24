@@ -107,6 +107,15 @@ MainWindow::MainWindow(QWidget* parent, QSystemTrayIcon& trayIcon)
 	LOG_DEBUG("MainWindow create start");
 
 	ui->setupUi(this);
+    sizeInterfaceAction(ui->searchButton, 20, {32, 32});
+    sizeInterfaceAction(ui->toolButton, 20, {32, 32});
+    followInterfaceFont(ui->lefttop_frame, [this](const QFont& font) {
+        ui->lefttop_frame->setFixedHeight(qMax(68, QFontMetrics(font).height() * 2 + 8));
+        ui->usernameLabel->setFont(font);
+        // Status HTML and animated frames embed the emoji size.
+        if (_profileBackend)
+            refreshProfileHeader();
+    });
 	setupChannelTabs();
     ui->lefttop_frame->installEventFilter(this);
     refreshSidebarHeaderIcons();
@@ -197,7 +206,6 @@ MainWindow::MainWindow(QWidget* parent, QSystemTrayIcon& trayIcon)
 
     // These widgets belong to the window and are created even when every
     // account is offline. Session attachment only enables their actions.
-    _defaultProfileStatusFont = ui->statusLabel->font();
     ui->usericon_label->clear();
     ui->usericon_label->setEnabled(false);
     DesktopPlugins::attachProfileAvatar(*ui->usericon_label, *ui->verticalLayout);
@@ -645,6 +653,10 @@ void MainWindow::setupChannelTabs()
 
 	channelTabs = new SidebarTabWidget(ui->centralwidget);
 	channelTabs->setObjectName(QStringLiteral("sidebarTabs"));
+    followInterfaceFont(channelTabs, [this](const QFont& font) {
+        const int extent = qMax(16, QFontMetrics(font).height() - 4);
+        channelTabs->setIconSize(QSize(extent, extent));
+    });
 	channelTabs->setDocumentMode(true);
 	channelTabs->setSizePolicy(ui->channelList->sizePolicy());
 
@@ -655,15 +667,12 @@ void MainWindow::setupChannelTabs()
 	ui->teamSelectorLabel->hide();
     connect(ui->channelList, &ChannelTree::teamSelectionChanged,
             this, &MainWindow::refreshChannelUnreadFilter);
-	unreadFilterButton = new QToolButton(channelsPage);
+	unreadFilterButton = new ThemeToolButton(channelsPage);
 	unreadFilterButton->setObjectName(QStringLiteral("channelsUnreadFilterButton"));
 	unreadFilterButton->setCheckable(true);
 	unreadFilterButton->setAutoRaise(true);
-	unreadFilterButton->setStyleSheet(QStringLiteral(
-		"QToolButton:checked { background-color: palette(highlight); "
-		"color: palette(highlighted-text); border: none; border-radius: 4px; }"));
-	unreadFilterButton->setFixedSize(28, 28);
-	unreadFilterButton->setIconSize(QSize(20, 20));
+	unreadFilterButton->setProperty(ThemeIconToolbarProperty, true);
+    sizeInterfaceAction(unreadFilterButton, 20, {28, 28});
 	unreadFilterButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
 	unreadFilterButton->setToolTip(tr("Show unread only"));
 	unreadFilterButton->setAccessibleName(tr("Show unread only"));
@@ -694,8 +703,7 @@ void MainWindow::setupChannelTabs()
         button->setObjectName(name);
         button->setIcon(icon);
         button->setProperty(ThemeIconToolbarProperty, true);
-        button->setFixedSize(28, 28);
-        button->setIconSize(QSize(20, 20));
+        sizeInterfaceAction(button, 20, {28, 28});
         button->setCheckable(true);
         button->setAccessibleName(title);
         button->setToolTip(title + QLatin1Char('\n') + tooltip);
@@ -714,8 +722,7 @@ void MainWindow::setupChannelTabs()
     markActivityRead->setObjectName(QStringLiteral("markActivityReadButton"));
     markActivityRead->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/mark-all-read"));
     markActivityRead->setProperty(ThemeIconToolbarProperty, true);
-    markActivityRead->setFixedSize(28, 28);
-    markActivityRead->setIconSize(QSize(20, 20));
+    sizeInterfaceAction(markActivityRead, 20, {28, 28});
     markActivityRead->setToolTip(tr("Mark all as read"));
     markActivityRead->setAccessibleName(tr("Mark all as read"));
     markActivityRead->setEnabled(false);
@@ -732,6 +739,10 @@ void MainWindow::setupChannelTabs()
     _unreadChannelsButton->setChecked(savedFilters.channels);
     _unreadMutedButton->setChecked(savedFilters.muted);
 
+    // Snapshot the former shared preference before either tab can be edited.
+    auto* sidebarOptions = MLOptions::instance();
+    if (!sidebarOptions->contains(ACTIVITY_COMPACT))
+        sidebarOptions->setValue(ACTIVITY_COMPACT, sidebarOptions->value<bool>(SIDEBAR_COMPACT, true));
     recentChannels = new ChannelQuickList(_unreadPage);
     recentChannels->setObjectName(QStringLiteral("unreadSidebarList"));
     unreadLayout->addWidget(recentChannels, 1);
@@ -1536,8 +1547,6 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 
 void MainWindow::refreshSidebarHeaderIcons()
 {
-    // The menu-indicator stylesheet can leave the menu button on the old
-    // palette. Both glyphs belong to the same unstyled header.
     const QColor tint = ui->lefttop_frame->palette().color(QPalette::ButtonText);
     ui->toolButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/burger"), tint));
     ui->searchButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/search"), tint));
@@ -1555,9 +1564,7 @@ void MainWindow::refreshUnreadFilterIcon()
     // Compass icon-filter-variant (F0236), the same glyph as the official
     // Mattermost client. Never depend on theme icons or private-use fonts:
     // Windows has neither and used to fall back to an information icon.
-    // The checked-state stylesheet can retain an outdated button palette
-    // across system theme changes. The surrounding team toolbar receives the
-    // correct inherited palette (also used for the plus icon), so use that instead.
+    // Use the same toolbar palette as the adjacent team actions.
     const QWidget* toolbar = unreadFilterButton->parentWidget();
     const QPalette palette = toolbar ? toolbar->palette()
                                      : QApplication::palette();

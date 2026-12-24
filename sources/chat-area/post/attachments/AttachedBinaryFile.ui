@@ -81,7 +81,7 @@
        <item>
         <layout class="QHBoxLayout" name="horizontalLayout_3">
          <item alignment="Qt::AlignLeft">
-          <widget class="QPushButton" name="downloadButton">
+          <widget class="Mattermost::CompactPushButton" name="downloadButton">
            <property name="minimumSize">
             <size>
              <width>0</width>
@@ -103,7 +103,7 @@
           </widget>
          </item>
          <item alignment="Qt::AlignLeft">
-          <widget class="QPushButton" name="openButton">
+          <widget class="Mattermost::CompactPushButton" name="openButton">
            <property name="minimumSize">
             <size>
              <width>90</width>
@@ -159,6 +159,9 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget><class>Mattermost::CompactPushButton</class><extends>QPushButton</extends><header>ui/CompactPushButton.h</header></customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

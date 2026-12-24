@@ -4,7 +4,10 @@
  * This file is part of MatterLeast.
  */
 
+#include "ui/ButtonFeedback.h"
 #include "ThemeIconWidgets.h"
+#include "Settings.h"
+#include "options/MLOptions.h"
 
 #include <algorithm>
 
@@ -20,6 +23,7 @@
 #include <QPalette>
 #include <QPen>
 #include <QSizePolicy>
+#include <QStyleOptionToolButton>
 #include <QVector>
 #include <QWidget>
 
@@ -121,12 +125,11 @@ void syncFormattingButtonFont(QAbstractButton* button, const QFont& toolbarFont)
     // Individual toolbar buttons carry local traits (bold/italic/strike), but
     // their size must follow the toolbar font. Designer-local fonts otherwise
     // stop inheriting application font scaling and drift away from SVG icons.
-    QFont font = button->font();
-    if (toolbarFont.pointSizeF() > 0.0) {
-        font.setPointSizeF(toolbarFont.pointSizeF());
-    } else if (toolbarFont.pixelSize() > 0) {
-        font.setPixelSize(toolbarFont.pixelSize());
-    }
+    QFont font = toolbarFont;
+    const auto name = button->objectName();
+    if (name == QStringLiteral("formatBoldButton")) font.setBold(true);
+    if (name == QStringLiteral("formatItalicButton")) font.setItalic(true);
+    if (name == QStringLiteral("formatStrikeButton")) font.setStrikeOut(true);
     if (button->font() != font) {
         button->setFont(font);
     }
@@ -138,6 +141,10 @@ void syncFormattingToolbarButtonGeometry(QWidget* toolbar)
         return;
     }
 
+    // Setting a local font can synchronously deliver FontChange to siblings.
+    if (toolbar->property("_mlSyncingFormatButtons").toBool())
+        return;
+    toolbar->setProperty("_mlSyncingFormatButtons", true);
     const QFont toolbarFont = toolbar->font();
     const QFontMetrics metrics(toolbarFont);
     const int buttonHeight = std::max(
@@ -152,6 +159,11 @@ void syncFormattingToolbarButtonGeometry(QWidget* toolbar)
         }
 
         syncFormattingButtonFont(button, toolbarFont);
+        if (isFormattingToolbarIcon(button->objectName())) {
+            const int extent = formattingToolbarOpticalExtent(*button);
+            if (button->iconSize() != QSize(extent, extent))
+                button->setIconSize(QSize(extent, extent));
+        }
 
         // Our custom-painted controls use the entire QWidget rect. Native
         // styles (notably macOS) may report a smaller push-button layout item
@@ -183,6 +195,7 @@ void syncFormattingToolbarButtonGeometry(QWidget* toolbar)
         }
     }
 
+    toolbar->setProperty("_mlSyncingFormatButtons", false);
     if (geometryChanged && toolbar->layout()) {
         toolbar->layout()->invalidate();
         toolbar->updateGeometry();
@@ -207,6 +220,57 @@ void tintPixmap(QPixmap& pixmap, const QColor& color)
 }
 
 } // namespace
+
+void followInterfaceFont(QWidget* context, std::function<void(const QFont&)> apply)
+{
+    // ApplicationFont installs the user's font before notifying widget observers.
+    auto* option = MLOptions::instance()->optionObject<QString>(INTERFACE_FONT, QString());
+    QObject::connect(option, &MLOptionObject::changed, context, [apply] {
+        apply(QApplication::font());
+    });
+    apply(QApplication::font());
+}
+
+void trackFormattingToolbar(QWidget* toolbar)
+{
+    followInterfaceFont(toolbar, [toolbar](const QFont& font) {
+        toolbar->setFont(font);
+        syncFormattingToolbarButtonGeometry(toolbar);
+    });
+}
+
+void sizeInterfaceAction(QAbstractButton* button, int icon, QSize control)
+{
+    followInterfaceFont(button, [button, icon, control](const QFont& font) {
+        const int growth = qMax(0, QFontMetrics(font).height() - 20);
+        button->setFont(font);
+        button->setIconSize(QSize(icon + growth, icon + growth));
+        if (control.isValid())
+            button->setFixedSize(control + QSize(growth, growth));
+    });
+}
+
+void ThemeToolButton::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    const bool tabClose = property(ThemeTabCloseProperty).toBool();
+    paintButtonFeedback(painter, *this, property(ThemeIconToolbarProperty).toBool()
+        ? ButtonSelection::Solid : ButtonSelection::Tinted, tabClose);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    if (tabClose)
+        option.palette = QApplication::palette();
+    option.state &= ~(QStyle::State_MouseOver | QStyle::State_Sunken | QStyle::State_Raised);
+    if (menu() && !text().isEmpty() && icon().isNull()) {
+        const int extent = style()->pixelMetric(QStyle::PM_MenuButtonIndicator, &option, this);
+        QStyleOption arrow = option;
+        arrow.rect = QStyle::visualRect(layoutDirection(), rect(),
+            QRect(width() - extent, (height() - extent) / 2, extent, extent));
+        style()->drawPrimitive(QStyle::PE_IndicatorArrowDown, &arrow, &painter, this);
+        option.rect = QStyle::visualRect(layoutDirection(), rect(), rect().adjusted(0, 0, -extent, 0));
+    }
+    style()->drawControl(QStyle::CE_ToolButtonLabel, &option, &painter, this);
+}
 
 ThemeIconButton::ThemeIconButton(QWidget* parent)
     : QPushButton(parent)
@@ -317,10 +381,6 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
 {
     Q_UNUSED(event);
 
-    if (isFormattingToolbar(parentWidget())) {
-        syncFormattingToolbarButtonGeometry(parentWidget());
-    }
-
     const bool toolbarAction = property(ThemeIconToolbarProperty).toBool();
     const QPalette currentPalette = toolbarAction ? palette()
         : (qApp ? qApp->palette() : palette());
@@ -357,29 +417,11 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         // Checked toolbar toggles use a persistent, contrasting selection
         // background. Mouse focus must not look like another checked toggle.
         color.setAlphaF((subtext ? color.alphaF() : 1.0) * (isEnabled() ? 1.0 : 0.35));
-        if (checkedToolbarAction || (isEnabled() && (underMouse() || isDown()))) {
-            QColor background = currentPalette.color(QPalette::Highlight);
-            background.setAlphaF(checkedToolbarAction
-                ? (isEnabled() ? 1.0 : 0.35)
-                : (isDown() ? 0.26 : 0.14));
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(background);
-            painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 4, 4);
-        }
-        if (isEnabled() && hasFocus()
-            && window()->testAttribute(Qt::WA_KeyboardFocusChange)) {
-            // Keep keyboard navigation visible without filling the background
-            // of the last mouse-clicked action.
-            QPen focusPen(currentPalette.color(checkedToolbarAction
-                ? QPalette::HighlightedText : QPalette::Highlight));
-            focusPen.setStyle(Qt::DotLine);
-            painter.setPen(focusPen);
-            painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 3, 3);
-        }
     } else if (!underMouse() && !isChecked()) {
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
+
+    paintButtonFeedback(painter, *this, toolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
 
     const QString resource = symbolicResource();
     // Some toolbar glyphs are already supplied as symbolic QIcons by the
@@ -388,11 +430,7 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
     if (!resource.isEmpty() || !suppliedIcon.isNull()) {
         const QString glyphKey = suppliedIcon.isNull()
             ? resource : QString::number(suppliedIcon.cacheKey());
-        const bool formattingIcon = isFormattingToolbarIcon(objectName());
-        const QSize targetSize = formattingIcon
-            ? QSize(formattingToolbarOpticalExtent(*this),
-                    formattingToolbarOpticalExtent(*this))
-            : (iconSize().isValid() ? iconSize() : QSize(24, 24));
+        const QSize targetSize = iconSize().isValid() ? iconSize() : QSize(24, 24);
         const qreal currentDpr = std::max<qreal>(1.0, devicePixelRatioF());
         const int currentDprMilli = qRound(currentDpr * 1000.0);
         const QString desiredTint = tintKey(color);
@@ -410,7 +448,7 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
                     _renderedPixmap.setDevicePixelRatio(currentDpr);
                     tintPixmap(_renderedPixmap, color);
                 }
-            } else if (formattingIcon || toolbarAction) {
+            } else if (toolbarAction || isFormattingToolbarIcon(objectName())) {
                 _renderedPixmap = SvgRasterCache::instance().raster(
                     resource, targetSize, currentDpr);
                 tintPixmap(_renderedPixmap, color);

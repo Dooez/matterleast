@@ -1,3 +1,4 @@
+#include "ui/ThemeIconWidgets.h"
 #include "CustomStatusEditorDialog.h"
 
 #include <utility>
@@ -349,7 +350,7 @@ void CustomStatusEditorDialog::setRecentStatuses(
         connect(choice, &QPushButton::clicked, this,
                 [this, status] { applySuggestion(status); });
         if (m_removeRecent) {
-            auto* remove = new QToolButton(row);
+            auto* remove = new ThemeToolButton(row);
             remove->setObjectName(QStringLiteral("customStatusRemoveRecent%1").arg(rowIndex));
             remove->setText(QStringLiteral("×"));
             remove->setToolTip(tr("Remove from recent statuses"));

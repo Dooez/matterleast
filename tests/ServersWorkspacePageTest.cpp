@@ -2,7 +2,7 @@
 #include <QAbstractItemModel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QToolButton>
+#include <QAbstractButton>
 #include <QTabWidget>
 #include <QSystemTrayIcon>
 #include <QTreeView>
@@ -10,6 +10,7 @@
 #include "backend/AccountManager.h"
 #include "login/LoginDialog.h"
 #include "mainwindow.h"
+#include "ui/ServersSidebarPage.h"
 #include "workspaces/WorkspaceTreeModel.h"
 
 using namespace Mattermost;
@@ -43,13 +44,34 @@ private slots:
         QCOMPARE(tree->model()->rowCount(), 0);
 
         QSignalSpy add(&page, &MainWindow::addServerRequested);
-        auto* button = page.findChild<QToolButton*>(
+        auto* button = page.findChild<QAbstractButton*>(
             QStringLiteral("serversAdd"));
         QVERIFY(button);
         QVERIFY(button->text().isEmpty());
         QCOMPARE(button->iconSize(), QSize(20, 20)); // qrc icons live in the app binary.
         button->click();
         QCOMPARE(add.count(), 1);
+    }
+
+    void serverToolbarFitsResizedActions()
+    {
+        AccountManager accounts;
+        QVERIFY(accounts.load({}));
+        ServersSidebarPage page(accounts);
+        page.resize(300, 480);
+        page.show();
+        auto* toolbar = page.findChild<QWidget*>(QStringLiteral("serversToolbar"));
+        QVERIFY(toolbar);
+        auto* add = toolbar->findChild<QAbstractButton*>(QStringLiteral("serversAdd"));
+        auto* edit = toolbar->findChild<QAbstractButton*>(QStringLiteral("serversEditLayout"));
+        QVERIFY(add && edit);
+        for (const int height : {28, 52, 28}) {
+            add->setFixedSize(height + 2, height);
+            edit->setFixedSize(height, height);
+            QTRY_COMPARE(toolbar->height(), height + 6);
+            QTRY_VERIFY(toolbar->rect().contains(add->geometry()));
+            QTRY_VERIFY(toolbar->rect().contains(edit->geometry()));
+        }
     }
 
     void connectionProgressAppearsInsideServersTreeWithoutReset()

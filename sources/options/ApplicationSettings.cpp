@@ -326,8 +326,10 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
         {"description", QCoreApplication::translate("ApplicationSettings", "When the server image proxy is disabled, allow HTTPS image previews from external sites. Those sites can see your IP address.")}});
 
     section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"), QT_TRANSLATE_NOOP("ApplicationSettings", "Categories"));
-    if (features.desktop)
-        add(SIDEBAR_COMPACT, QT_TRANSLATE_NOOP("ApplicationSettings", "Compact mode"), "boolean", true);
+    if (features.desktop) {
+        add(SIDEBAR_COMPACT, QT_TRANSLATE_NOOP("ApplicationSettings", "Compact Channels"), "boolean", true);
+        add(ACTIVITY_COMPACT, QT_TRANSLATE_NOOP("ApplicationSettings", "Compact Activity"), "boolean", true);
+    }
     add(SHOW_UNREAD_IN_COLLAPSED, QT_TRANSLATE_NOOP("ApplicationSettings", "Show unread chats in collapsed categories"), "boolean", false);
     section("sidebar", QT_TRANSLATE_NOOP("ApplicationSettings", "Sidebar"), QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"));
     const char* categories[] = {

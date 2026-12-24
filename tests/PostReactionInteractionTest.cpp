@@ -678,17 +678,15 @@ private slots:
 
         auto* save = bar->findChild<QPushButton*>(QStringLiteral("postSaveButton"));
         QVERIFY(save);
-        const auto image = [save] { return save->icon().pixmap(24, 24).toImage(); };
+        const auto image = [save] { return save->grab().toImage(); };
         const auto outline = image();
-        const auto filled = IconUtils::symbolicIcon(QStringLiteral(":/icons/bookmark-filled"))
-                                .pixmap(24, 24).toImage();
-        QVERIFY(!filled.isNull());
-        QVERIFY(outline != filled);
+        QCOMPARE(save->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bookmark"));
         QCOMPARE(save->toolTip(), QStringLiteral("Save message"));
 
         // Exercise the same preference signal as local writes and remote updates.
         emit backend.onFlaggedPostChanged(first.id, true);
-        QCOMPARE(image(), filled);
+        QCOMPARE(save->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bookmark-filled"));
+        QVERIFY(image() != outline);
         QCOMPARE(save->toolTip(), QStringLiteral("Remove from saved"));
         QCOMPARE(save->accessibleName(), save->toolTip());
         emit backend.onFlaggedPostChanged(first.id, false);
@@ -790,15 +788,19 @@ private slots:
         QVERIFY(save);
         emit backend.onFlaggedPostChanged(post.id, true);
         const auto checkSavedIcon = [save] {
-            QCOMPARE(save->icon().pixmap(24, 24).toImage(),
-                     IconUtils::symbolicIcon(QStringLiteral(":/icons/bookmark-filled"))
-                         .pixmap(24, 24).toImage());
+            QCOMPARE(save->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bookmark-filled"));
             QCOMPARE(save->toolTip(), QStringLiteral("Remove from saved"));
         };
         checkSavedIcon();
+        const auto glyph = [](QPushButton* button) {
+            QImage image(button->size(), QImage::Format_ARGB32);
+            image.fill(Qt::transparent);
+            button->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+            return image;
+        };
         QList<QImage> whiteIcons;
         for (auto* button : buttons) {
-            const QImage icon = button->icon().pixmap(24, 24).toImage();
+            const QImage icon = glyph(button);
             QVERIFY(!icon.isNull());
             whiteIcons.append(icon);
         }
@@ -820,7 +822,7 @@ private slots:
         QCOMPARE(toolbar->palette().color(QPalette::Window), second.color(QPalette::Base));
         QCOMPARE(toolbar->palette().color(QPalette::Button), second.color(QPalette::Base));
         for (int i = 0; i < buttons.size(); ++i) {
-            const QImage icon = buttons.at(i)->icon().pixmap(24, 24).toImage();
+            const QImage icon = glyph(buttons.at(i));
             QVERIFY(!icon.isNull());
             QVERIFY2(icon != whiteIcons.at(i),
                      "The shared toolbar retained an icon tinted for the previous palette");
@@ -831,7 +833,7 @@ private slots:
         QVERIFY(bellHasColor(first.color(QPalette::PlaceholderText)));
         QCOMPARE(toolbar->palette().color(QPalette::Window), first.color(QPalette::Base));
         for (int i = 0; i < buttons.size(); ++i) {
-            QCOMPARE(buttons.at(i)->icon().pixmap(24, 24).toImage(),
+            QCOMPARE(glyph(buttons.at(i)),
                      whiteIcons.at(i));
         }
     }

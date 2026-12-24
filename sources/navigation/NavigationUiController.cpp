@@ -1,5 +1,6 @@
 #include "navigation/ThreadNavigationOptions.h"
 #include "ui/ShortcutBindings.h"
+#include "ui/ThemeIconWidgets.h"
 #include "NavigationUiController.h"
 
 #include <algorithm>
@@ -62,39 +63,68 @@
 namespace Mattermost {
 namespace {
 
-QIcon threadPresentationIcon(const QPalette& palette)
+ThemeToolButton* makeCloseButton(QWidget* parent, const QString& label)
 {
-    QPixmap pixmap(16, 16);
-    pixmap.fill(Qt::transparent);
-
-    QPainter painter(&pixmap);
-    QPen pen(palette.color(QPalette::ButtonText));
-    pen.setWidth(1);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-
-    // Deliberately use the literal "two overlapping squares" detach glyph
-    // rather than SP_TitleBarNormalButton: desktop styles are free to render
-    // that standard pixmap as a platform-specific window-management symbol.
-    painter.drawRect(QRect(2, 5, 9, 8));
-    painter.drawRect(QRect(5, 2, 9, 8));
-    return QIcon(pixmap);
+    auto* button = new ThemeToolButton(parent);
+    button->setText(QString::fromUtf8("×"));
+    button->setAutoRaise(true);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setToolTip(label);
+    button->setAccessibleName(label);
+    return button;
 }
 
-QIcon threadTabIcon(const QPalette& palette)
+class NavigationTabBar final : public QTabBar
 {
-    QPixmap pixmap(16, 16);
-    pixmap.fill(Qt::transparent);
+public:
+    using QTabBar::QTabBar;
 
-    QPainter painter(&pixmap);
-    QPen pen(palette.color(QPalette::ButtonText));
-    pen.setWidth(1);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRect(QRect(2, 3, 12, 10));
-    painter.drawLine(QPoint(5, 6), QPoint(11, 6));
-    painter.drawLine(QPoint(8, 3), QPoint(8, 9));
-    return QIcon(pixmap);
+protected:
+    void tabInserted(int tab) override
+    {
+        QTabBar::tabInserted(tab);
+        auto* close = makeCloseButton(this, QCoreApplication::translate("Shortcuts", "Close tab"));
+        close->setFocusPolicy(Qt::NoFocus);
+        close->setProperty(ThemeTabCloseProperty, true);
+        followInterfaceFont(close, [close](const QFont& font) {
+            close->setFont(font);
+            close->resize(close->sizeHint());
+        });
+        setTabButton(tab, QTabBar::RightSide, close);
+        connect(close, &QToolButton::clicked, this, [this, close] {
+            // Tabs can move after the button is created.
+            for (int i = 0; i < count(); ++i) {
+                if (tabButton(i, QTabBar::RightSide) == close) {
+                    tabCloseRequested(i);
+                    return;
+                }
+            }
+        });
+    }
+};
+
+QIcon threadHeaderIcon(const QPalette& palette, bool detach)
+{
+    QIcon icon;
+    for (int extent : {16, 24, 32, 48, 64, 96}) {
+        QPixmap pixmap(extent, extent);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.scale(extent / 16.0, extent / 16.0);
+        painter.setPen(palette.color(QPalette::ButtonText));
+        if (detach) {
+            // Native restore glyphs do not always depict overlapping windows.
+            painter.drawRect(QRect(2, 5, 9, 8));
+            painter.drawRect(QRect(5, 2, 9, 8));
+        } else {
+            painter.drawRect(QRect(2, 3, 12, 10));
+            painter.drawLine(QPoint(5, 6), QPoint(11, 6));
+            painter.drawLine(QPoint(8, 3), QPoint(8, 9));
+        }
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    return icon;
 }
 
 } // namespace
@@ -277,22 +307,23 @@ void NavigationUiController::setupSidebarHeader()
         return;
     }
 
-    backButton = new QToolButton(header);
-    backButton->setObjectName(QStringLiteral("navigationBackButton"));
-    backButton->setAutoRaise(true);
-    backButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    backButton->setIcon(window.style()->standardIcon(QStyle::SP_ArrowBack));
-    backButton->setToolTip(tr("Back"));
-    backButton->setAccessibleName(tr("Back"));
-
-    forwardButton = new QToolButton(header);
-    forwardButton->setObjectName(QStringLiteral("navigationForwardButton"));
-    forwardButton->setAutoRaise(true);
-    forwardButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    forwardButton->setIcon(window.style()->standardIcon(QStyle::SP_ArrowForward));
+    const auto historyButton = [header](const QString& name, const QString& icon,
+                                                       const QString& label) {
+        auto* button = new ThemeIconButton(header);
+        button->setObjectName(name);
+        button->setProperty(ThemeIconToolbarProperty, true);
+        sizeInterfaceAction(button, 20, {32, 32});
+        button->setProperty(ThemeIconResourceProperty, icon);
+        button->setToolTip(label);
+        button->setAccessibleName(label);
+        return button;
+    };
+    const auto back = QStringLiteral(":/icons/history-back");
+    const auto forward = QStringLiteral(":/icons/history-forward");
+    const bool rtl = header->isRightToLeft();
+    backButton = historyButton(QStringLiteral("navigationBackButton"), rtl ? forward : back, tr("Back"));
     //: History navigation, not forwarding a message.
-    forwardButton->setToolTip(tr("Forward"));
-    forwardButton->setAccessibleName(tr("Forward"));
+    forwardButton = historyButton(QStringLiteral("navigationForwardButton"), rtl ? back : forward, tr("Forward"));
 
     int searchIndex = layout->indexOf(searchButton);
     if (searchIndex < 0) {
@@ -301,8 +332,8 @@ void NavigationUiController::setupSidebarHeader()
     layout->insertWidget(searchIndex, backButton);
     layout->insertWidget(searchIndex + 1, forwardButton);
 
-    connect(backButton, &QToolButton::clicked, this, &NavigationUiController::goBack);
-    connect(forwardButton, &QToolButton::clicked, this, &NavigationUiController::goForward);
+    connect(backButton, &QAbstractButton::clicked, this, &NavigationUiController::goBack);
+    connect(forwardButton, &QAbstractButton::clicked, this, &NavigationUiController::goForward);
 
     auto* backShortcut = new QShortcut(QKeySequence(QKeySequence::Back), &window);
     auto* forwardShortcut = new QShortcut(QKeySequence(QKeySequence::Forward), &window);
@@ -342,11 +373,13 @@ void NavigationUiController::setupThreadPane()
     hostLayout->setContentsMargins(0, 0, 0, 0);
     hostLayout->setSpacing(0);
 
-    navigationTabs = new QTabBar(contentHost);
+    navigationTabs = new NavigationTabBar(contentHost);
     navigationTabs->setObjectName(QStringLiteral("navigationTabs"));
     navigationTabs->setDocumentMode(true);
+    followInterfaceFont(navigationTabs, [bar = navigationTabs](const QFont& font) {
+        bar->setFont(font);
+    });
     navigationTabs->setMovable(true);
-    navigationTabs->setTabsClosable(true);
     navigationTabs->setExpanding(false);
     navigationTabs->setUsesScrollButtons(true);
     navigationTabs->setElideMode(Qt::ElideRight);
@@ -1930,10 +1963,7 @@ void NavigationUiController::ensureTabPinAction(ChatArea* area)
         // A checkable QAction makes QMenu reserve a checkmark column,
         // shifting every other menu item. Use the existing pin-tab icon
         // and a Pin/Unpin label instead.
-        action->setIcon(IconUtils::symbolicIcon(
-            QStringLiteral(":/icons/tab-pin")));
-        action->setProperty("matterleastMenuIconPath",
-                            QStringLiteral(":/icons/tab-pin"));
+        IconUtils::setMenuActionIcon(*action, QStringLiteral(":/icons/tab-pin"));
 
 
         connect(action, &QAction::triggered, this,
@@ -2016,11 +2046,11 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
     auto* tabButton = area->findChild<QToolButton*>(
         QStringLiteral("threadTabButton"));
     if (!tabButton) {
-        tabButton = new QToolButton(area);
+        tabButton = new ThemeToolButton(area);
         tabButton->setObjectName(QStringLiteral("threadTabButton"));
         tabButton->setAutoRaise(true);
         tabButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        tabButton->setIconSize(QSize(16, 16));
+        sizeInterfaceAction(tabButton, 16);
         tabButton->setCursor(Qt::PointingHandCursor);
         addHeaderButton(tabButton);
 
@@ -2043,11 +2073,11 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
     auto* presentationButton = area->findChild<QToolButton*>(
         QStringLiteral("threadPresentationButton"));
     if (!presentationButton) {
-        presentationButton = new QToolButton(area);
+        presentationButton = new ThemeToolButton(area);
         presentationButton->setObjectName(QStringLiteral("threadPresentationButton"));
         presentationButton->setAutoRaise(true);
         presentationButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        presentationButton->setIconSize(QSize(16, 16));
+        sizeInterfaceAction(presentationButton, 16);
         presentationButton->setCursor(Qt::PointingHandCursor);
         addHeaderButton(presentationButton);
 
@@ -2068,16 +2098,10 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
 
     auto* closeButton = area->findChild<QToolButton*>(QStringLiteral("threadCloseButton"));
     if (!closeButton) {
-        closeButton = new QToolButton(area);
+        closeButton = makeCloseButton(area, tr("Close thread"));
         closeButton->setObjectName(QStringLiteral("threadCloseButton"));
-        closeButton->setAutoRaise(true);
         closeButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        closeButton->setIconSize(QSize(16, 16));
-        closeButton->setCursor(Qt::PointingHandCursor);
-        closeButton->setIcon(area->style()->standardIcon(QStyle::SP_TitleBarCloseButton));
-        const QString label = tr("Close thread");
-        closeButton->setToolTip(label);
-        closeButton->setAccessibleName(label);
+        sizeInterfaceAction(closeButton, 16);
         addHeaderButton(closeButton);
 
         threadCloseOwners.insert(area);
@@ -2124,12 +2148,12 @@ void NavigationUiController::refreshThreadButtonIcons(ChatArea* area)
 {
     const auto palette = QApplication::palette();
     if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadPresentationButton")))
-        button->setIcon(threadPresentationIcon(palette));
+        button->setIcon(threadHeaderIcon(palette, true));
     if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadTabButton")))
-        button->setIcon(threadTabIcon(palette));
+        button->setIcon(threadHeaderIcon(palette, false));
     if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadCloseButton")))
-        button->setIcon(IconUtils::tintedIcon(area->style()->standardIcon(QStyle::SP_TitleBarCloseButton),
-                                              palette.color(QPalette::ButtonText)));
+        button->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/close"),
+                                                      palette.color(QPalette::ButtonText)));
 }
 
 void NavigationUiController::attachThread(ChatArea* area)

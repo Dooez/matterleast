@@ -3,6 +3,13 @@
 There are two independent Unread controls. Neither creates a new unread model
 nor marks messages read.
 
+## Desktop sidebar density
+
+Channels and Activity have independent compact settings. Both default to
+compact. On first use Activity copies the prior Channels setting once.
+Expanded rows show previews. Activity threads use the message balloon in
+both layouts, independent of their parent channel type.
+
 ## Activity tab (issue #277)
 
 The second left-sidebar tab is **Activity** (formerly **Unread**). It has

@@ -1,3 +1,5 @@
+#include "ui/ButtonFeedback.h"
+#include "ThemeIconWidgets.h"
 #include "TeamSelectorLabel.h"
 
 #include <algorithm>
@@ -7,7 +9,6 @@
 #include <QAction>
 #include <QFrame>
 #include <QEvent>
-#include <QPainterPath>
 #include <QHBoxLayout>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -125,19 +126,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        if (isChecked() || underMouse()) {
-            QColor fill = palette().color(QPalette::Text);
-            fill.setAlpha(isChecked() ? 36 : 14);
-            QPainterPath path;
-            path.addRoundedRect(QRectF(rect()).adjusted(1,1,-1,-1), 6, 6);
-            p.fillPath(path, fill);
-            if (isChecked()) {
-                QColor edge = palette().color(QPalette::Text);
-                edge.setAlpha(85);
-                p.setPen(QPen(edge, 1));
-                p.drawPath(path);
-            }
-        }
+        paintButtonFeedback(p, *this, ButtonSelection::Tinted);
         QFont f = font();
         f.setBold(isChecked());
         p.setFont(f);
@@ -194,12 +183,12 @@ QWidget* TeamSelectorLabel::createTeamToolbar(QWidget* parent, QWidget* leadingC
     scroll->viewport()->installEventFilter(this);
     scroll->installEventFilter(this);
 
-    auto* previous = new QToolButton(bar);
+    auto* previous = new ThemeToolButton(bar);
     previous->setObjectName(QStringLiteral("teamToolbarPrevious"));
     previous->setText(QStringLiteral("‹"));
     previous->setToolTip(tr("Previous teams"));
     previous->setAutoRaise(true);
-    previous->setFixedSize(17, 26);
+    sizeInterfaceAction(previous, 16, {17, 26});
     previous->hide();
     outer->addWidget(previous);
 
@@ -214,12 +203,12 @@ QWidget* TeamSelectorLabel::createTeamToolbar(QWidget* parent, QWidget* leadingC
     scroll->setWidget(_teamButtonsHost);
     outer->addWidget(scroll, 1);
 
-    auto* next = new QToolButton(bar);
+    auto* next = new ThemeToolButton(bar);
     next->setObjectName(QStringLiteral("teamToolbarNext"));
     next->setText(QStringLiteral("›"));
     next->setToolTip(tr("More teams"));
     next->setAutoRaise(true);
-    next->setFixedSize(17, 26);
+    sizeInterfaceAction(next, 16, {17, 26});
     next->hide();
     outer->addWidget(next);
 
@@ -250,11 +239,10 @@ QWidget* TeamSelectorLabel::createTeamToolbar(QWidget* parent, QWidget* leadingC
     connect(horizontalBar, &QScrollBar::valueChanged, bar,
             [updateArrows](int) { updateArrows(); });
 
-    auto* add = new QToolButton(bar);
+    auto* add = new ThemeToolButton(bar);
     add->setObjectName(QStringLiteral("teamToolbarAdd"));
-    add->setIconSize(QSize(20, 20));
+    sizeInterfaceAction(add, 20, {36, 28});
     add->setAutoRaise(true);
-    add->setFixedSize(36, 28);
     add->setToolTip(tr("Add or browse conversations and teams"));
     add->setAccessibleName(tr("Add or browse conversations and teams"));
     add->setPopupMode(QToolButton::InstantPopup);
@@ -420,7 +408,6 @@ void TeamSelectorLabel::rebuildTeamToolbar()
         for (int i = 0; i < _teamButtonsLayout->count(); ++i) {
             QWidget* widget = _teamButtonsLayout->itemAt(i)->widget();
             if (!widget) continue;
-            minimumWidth += widget->width() + _teamButtonsLayout->spacing();
             if (auto* button = qobject_cast<QToolButton*>(widget)) {
                 button->setFixedHeight(buttonHeight);
                 const QString id = button->property("teamId").toString();
@@ -437,6 +424,7 @@ void TeamSelectorLabel::rebuildTeamToolbar()
                     break;
                 }
             }
+            minimumWidth += widget->width() + _teamButtonsLayout->spacing();
         }
         _teamButtonsHost->setMinimumWidth(std::max(1, minimumWidth));
         updateTeamToolbarSelection();

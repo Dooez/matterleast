@@ -68,7 +68,6 @@ private:
     void setToolbarTarget(PostWidget* post);
     void animateToolbar(bool visible, bool immediate = false);
     void updateToolbarActions();
-    void refreshToolbarIcons();
     void hideToolbar(bool immediate = false);
     bool cursorOverActivePost() const;
 
@@ -88,7 +87,6 @@ private:
     QMetaObject::Connection toolbarPostDestroyed_;
     QMetaObject::Connection toolbarFlaggedChanged_;
     bool toolbarWanted_ = false;
-    QColor _toolbarIconTint;
 
     bool bubbleTheme_ = false;
     QColor chatBackground_;

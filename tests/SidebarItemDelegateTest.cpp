@@ -1,7 +1,11 @@
 #include <QtTest>
+#include "ui/ApplicationAppearance.h"
+#include "Settings.h"
+#include "options/MLOptions.h"
 
 #include <QImage>
 #include <QListView>
+#include <QTreeView>
 #include <QPainter>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
@@ -84,6 +88,130 @@ private:
     }
 
 private slots:
+    void rowHover()
+    {
+        QStandardItemModel model(12, 1);
+        QTreeView view;
+        view.setHeaderHidden(true);
+        view.setFocusPolicy(Qt::NoFocus);
+        view.setRootIsDecorated(true);
+        view.setIndentation(16);
+        view.setModel(&model);
+        ChannelItemDelegate delegate(&view);
+        view.setItemDelegate(&delegate);
+        view.resize(300, 180);
+        for (int row = 0; row < model.rowCount(); ++row)
+            model.setData(model.index(row, 0), SidebarItem::Channel, SidebarItem::KindRole);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto* viewport = view.viewport();
+        const auto point = [&](int row) {
+            return view.visualRect(model.index(row, 0)).center();
+        };
+        const auto color = [&](int row) {
+            const auto image = viewport->grab().toImage();
+            return image.pixelColor(point(row) * image.devicePixelRatio());
+        };
+        const auto checkEdges = [&](int row, QColor expected) {
+            const auto image = viewport->grab().toImage();
+            const int y = qRound(point(row).y() * image.devicePixelRatio());
+            for (int x : {0, 15, 16, 18, image.width() - 1})
+                QCOMPARE(image.pixelColor(x, y), expected);
+        };
+        for (bool compact : {true, false}) {
+            delegate.compact = compact;
+            view.scrollToTop();
+            view.doItemsLayout();
+            for (bool dark : {false, true}) {
+                auto palette = view.palette();
+                palette.setColor(QPalette::Base, dark ? Qt::black : Qt::white);
+                palette.setColor(QPalette::Highlight, dark ? Qt::white : Qt::black);
+                view.setPalette(palette);
+                QTest::mouseMove(viewport, point(1));
+                QTest::mouseMove(viewport, point(0));
+                QTRY_VERIFY(color(0) != color(1));
+                const QColor normal = color(1);
+                const QColor hover = color(0);
+                checkEdges(0, hover);
+                QVERIFY(qAbs(hover.red() - normal.red()) >= 29);
+                QVERIFY(qAbs(hover.red() - normal.red()) <= 32);
+                QTest::mouseMove(viewport, point(1));
+                QTRY_COMPARE(color(0), normal);
+                QCOMPARE(color(1), hover);
+                view.setCurrentIndex(model.index(1, 0));
+                const QColor selected = color(1);
+                checkEdges(1, selected);
+                QTest::mouseMove(viewport, point(0));
+                QTRY_COMPARE(color(1), selected);
+                view.clearSelection();
+                model.item(0)->setEnabled(false);
+                QCOMPARE(color(0), normal);
+                model.item(0)->setEnabled(true);
+                QCOMPARE(color(0), hover);
+                view.scrollTo(model.index(3, 0), QAbstractItemView::PositionAtTop);
+                QTest::mouseMove(viewport, point(4));
+                QCOMPARE(color(3), normal);
+                QCOMPARE(color(4), hover);
+                QEvent leave(QEvent::Leave);
+                QApplication::sendEvent(viewport, &leave);
+                QCOMPARE(color(4), normal);
+                view.scrollToTop();
+            }
+        }
+    }
+
+    void independentCompactOptions()
+    {
+        QListView tree, list;
+        ChannelItemDelegate channels(&tree), activity(&list, ACTIVITY_COMPACT);
+        auto* first = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+        auto* second = MLOptions::instance()->optionObject<bool>(ACTIVITY_COMPACT, true);
+        const auto savedFirst = first->value(), savedSecond = second->value();
+        for (bool a : {true, false}) {
+            for (bool b : {true, false}) {
+                first->setValue(a);
+                second->setValue(b);
+                QCOMPARE(channels.compact, a);
+                QCOMPARE(activity.compact, b);
+            }
+        }
+        first->setValue(savedFirst);
+        second->setValue(savedSecond);
+    }
+
+    void unreadColorAndThreadGlyph()
+    {
+        const auto saved = qApp->property(UnreadChannelProperty);
+        for (bool compact : {true, false}) {
+            const auto render = [compact](SidebarItem::Kind kind, bool selected = false, bool unread = true) {
+                return renderItem(kind, BackendChannel::publicChannel, {}, unread, 0,
+                                  Qt::black, selected, false, false, Qt::white, compact);
+            };
+            qApp->setProperty(UnreadChannelProperty, QColor(Qt::black));
+            const auto channel = render(SidebarItem::Channel);
+            const auto selected = render(SidebarItem::Channel, true);
+            const auto thread = render(SidebarItem::Thread);
+            const auto readThread = render(SidebarItem::Thread, false, false);
+            const auto selectedThread = render(SidebarItem::Thread, true);
+            qApp->setProperty(UnreadChannelProperty, QColor(Qt::red));
+            const QRect glyph(0, 0, 30, channel.height());
+            QVERIFY(channel.copy(glyph) != thread.copy(glyph));
+            QVERIFY(channel.copy(glyph) != render(SidebarItem::Channel).copy(glyph));
+            QCOMPARE(selected, render(SidebarItem::Channel, true));
+            QCOMPARE(selectedThread, render(SidebarItem::Thread, true));
+            const auto unreadThread = render(SidebarItem::Thread);
+            QVERIFY(thread.copy(glyph) != unreadThread.copy(glyph));
+            // Check the title independently of the balloon and expanded preview.
+            const QRect title(60, 0, 180, compact ? 32 : 28);
+            QCOMPARE(channel.copy(title), thread.copy(title));
+            QCOMPARE(render(SidebarItem::Channel, false, false).copy(title), readThread.copy(title));
+            QCOMPARE(selected.copy(title), selectedThread.copy(title));
+            QVERIFY(thread.copy(title) != unreadThread.copy(title));
+            QCOMPARE(readThread, render(SidebarItem::Thread, false, false));
+        }
+        qApp->setProperty(UnreadChannelProperty, saved);
+    }
+
     void expandedPreviewResolvesAccountScopedEmoji()
     {
         QTemporaryDir cache;

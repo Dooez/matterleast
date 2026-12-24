@@ -9,9 +9,11 @@
 
 namespace Mattermost {
 
-void ChannelTree::drawBranches(QPainter* painter, const QRect& rect,
+void ChannelTree::drawRow(QPainter* painter, const QStyleOptionViewItem& row,
                                const QModelIndex& index) const
 {
+    // Paint the expander after the delegate fills the entire row.
+    SidebarTreeView::drawRow(painter, row, index);
     // Two-line mode draws the expander inside the header, without a tree gutter.
     if (!_channelDelegate->compact || !painter || !index.isValid() || !model()->hasChildren(index)) {
         return;
@@ -20,7 +22,10 @@ void ChannelTree::drawBranches(QPainter* painter, const QRect& rect,
     const auto geometry = _channelDelegate->dragGeometry(index);
     if (geometry.collapse >= 1.0)
         return;
-    QRect contentRect = rect;
+    QRect contentRect = visualRect(index);
+    const int left = layoutDirection() == Qt::LeftToRight
+        ? contentRect.left() - indentation() : contentRect.right() + 1;
+    contentRect.setRect(left, contentRect.top(), indentation(), contentRect.height());
     contentRect.adjust(0, geometry.before, 0, -geometry.after);
     if (contentRect.height() <= 0) {
         return;
@@ -45,7 +50,6 @@ void ChannelTree::drawBranches(QPainter* painter, const QRect& rect,
     painter->save();
     painter->setOpacity(painter->opacity() * (1.0 - collapse));
     if (selectedCategory) {
-        painter->fillRect(contentRect, option.palette.brush(QPalette::Highlight));
         const QColor foreground = option.palette.color(QPalette::HighlightedText);
         option.palette.setColor(QPalette::WindowText, foreground);
         option.palette.setColor(QPalette::Text, foreground);

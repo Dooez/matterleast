@@ -1,4 +1,5 @@
 #include "ChannelItemDelegate.h"
+#include "ui/ApplicationAppearance.h"
 
 #include <QApplication>
 #include <QAbstractItemView>
@@ -61,6 +62,30 @@ QColor blend(const QColor& base, const QColor& ink, int percent)
     return QColor(mix(base.red(), ink.red()), mix(base.green(), ink.green()), mix(base.blue(), ink.blue()));
 }
 
+void drawSymbol(QPainter& painter, const QRect& glyph, const QIcon& icon, const QColor& ink)
+{
+    const qreal scale = painter.device()->devicePixelRatioF();
+    const QString key = QStringLiteral("matterleast.sidebar/%1/%2/%3/%4")
+        .arg(icon.cacheKey()).arg(glyph.width()).arg(ink.rgba()).arg(qRound(scale * 1000));
+    QPixmap mask;
+    if (QPixmapCache::find(key, &mask)) {
+        painter.drawPixmap(glyph.topLeft(), mask);
+        return;
+    }
+    mask = QPixmap(glyph.size() * scale);
+    mask.setDevicePixelRatio(scale);
+    mask.fill(Qt::transparent);
+    {
+        QPainter layer(&mask);
+        const QRect bounds(QPoint(), glyph.size());
+        icon.paint(&layer, bounds);
+        layer.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        layer.fillRect(bounds, ink);
+    }
+    QPixmapCache::insert(key, mask);
+    painter.drawPixmap(glyph.topLeft(), mask);
+}
+
 void drawChannelBadge(QPainter& painter, const QRect& rect, const QIcon& icon,
                       const QPalette& palette, bool selected, bool muted, bool unread)
 {
@@ -84,18 +109,7 @@ void drawChannelBadge(QPainter& painter, const QRect& rect, const QIcon& icon,
 
     // Tint the complete high-DPI mask once, including all stroke junctions.
     const QRect glyph = rect.adjusted(3, 3, -3, -3);
-    const qreal scale = painter.device()->devicePixelRatioF();
-    QPixmap mask(glyph.size() * scale);
-    mask.setDevicePixelRatio(scale);
-    mask.fill(Qt::transparent);
-    {
-        QPainter layer(&mask);
-        const QRect bounds(QPoint(), glyph.size());
-        icon.paint(&layer, bounds);
-        layer.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        layer.fillRect(bounds, ink);
-    }
-    painter.drawPixmap(glyph.topLeft(), mask);
+    drawSymbol(painter, glyph, icon, ink);
 }
 
 QFont secondaryFont(QFont font)
@@ -268,12 +282,12 @@ QIcon symbolicDestinationIcon(const QString& path, const QColor& color)
 
 } // namespace
 
-ChannelItemDelegate::ChannelItemDelegate(QObject* parent)
+ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey)
     : QStyledItemDelegate(parent), view_(qobject_cast<QAbstractItemView*>(parent))
 {
     if (!view_)
         return;
-    auto* mode = MLOptions::instance()->optionObject<bool>(SIDEBAR_COMPACT, true);
+    auto* mode = MLOptions::instance()->optionObject<bool>(compactKey ? compactKey : SIDEBAR_COMPACT, true);
     compact = mode->value().toBool();
     connect(mode, &MLOptionObject::changed, this, [this, mode] {
         compact = mode->value().toBool();
@@ -283,6 +297,7 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent)
     });
     view_->viewport()->installEventFilter(this);
     view_->viewport()->setMouseTracking(true);
+    view_->viewport()->setAttribute(Qt::WA_Hover);
     view_->installEventFilter(this);
     connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, &ChannelItemDelegate::resetEmojiHover);
     connect(MLOptions::instance()->optionObject<int>(EMOJI_ANIMATION_MODE, EMOJI_ANIMATION_MODE_DEFAULT),
@@ -485,8 +500,19 @@ void ChannelItemDelegate::paint(QPainter* painter,
     }
 
     const qreal collapse = geometry.collapse;
+    // Grow within the line already reserved by sizeHint, keeping drag gaps independent.
+    const int growth = qMax(0, option.fontMetrics.height() - AvatarSize);
+    const int actionExtent = qMin(CategoryActionHitWidth - 4, CategoryActionExtent + growth);
+    const int statusSize = StatusSize + growth / 2;
+    const int muteExtent = MuteIconSize + growth;
     QStyleOptionViewItem content(option);
     const bool server = !compact && index.data(SidebarItem::KindRole).toInt() == SidebarItem::AccountRoot;
+    // Indentation and edge padding belong to the foreground only.
+    QRect rowBackground = option.rect.adjusted(0, geometry.before, 0, -geometry.after);
+    if (view_) {
+        rowBackground.setLeft(0);
+        rowBackground.setRight(view_->viewport()->width() - 1);
+    }
     const int rowInset = (isCategoryRow(index) || server) ? 0 : SidebarEdgeInset;
     content.rect.adjust(rowInset, geometry.before, -rowInset, -geometry.after);
 #ifdef Q_OS_WIN
@@ -511,6 +537,24 @@ void ChannelItemDelegate::paint(QPainter* painter,
     painter->save();
     painter->setOpacity(painter->opacity() * (1.0 - collapse));
 
+    const bool selected = content.state.testFlag(QStyle::State_Selected);
+    const bool hovered = !selected && content.state.testFlag(QStyle::State_Enabled)
+        && content.state.testFlag(QStyle::State_MouseOver);
+    // Keep native item styles from adding a second hover background.
+    content.state &= ~QStyle::State_MouseOver;
+    if (server && !selected) {
+        painter->fillRect(rowBackground, content.palette.brush(QPalette::Window));
+        auto tint = content.palette.color(QPalette::Highlight);
+        tint.setAlphaF(0.18f);
+        painter->fillRect(rowBackground, tint);
+    }
+    QColor hoverColor = content.palette.color(QPalette::Highlight);
+    hoverColor.setAlphaF(0.12f);
+    if (selected)
+        painter->fillRect(rowBackground, content.palette.brush(QPalette::Highlight));
+    else if (hovered)
+        painter->fillRect(rowBackground, hoverColor);
+
     if (!isConversationRow(index)) {
         const bool showAdd = index.data(SidebarItem::CategoryActionRole).toBool();
         const bool showMenu = index.data(SidebarItem::CategoryMenuRole).toBool();
@@ -527,9 +571,6 @@ void ChannelItemDelegate::paint(QPainter* painter,
         if (server || isCategoryRow(index)) {
             // Accessory space constrains the label, not the selection.
             initStyleOption(&labelOption, index);
-            const bool selected = content.state.testFlag(QStyle::State_Selected);
-            if (selected)
-                painter->fillRect(content.rect, content.palette.brush(QPalette::Highlight));
             QColor foreground = content.palette.color(selected
                 ? QPalette::HighlightedText : QPalette::Text);
             if (index.data(SidebarItem::MutedRole).toBool())
@@ -537,12 +578,6 @@ void ChannelItemDelegate::paint(QPainter* painter,
             QRect textRect = labelOption.rect.adjusted(HorizontalMargin, 0, -HorizontalMargin, 0);
             if (!compact) {
                 const auto* style = content.widget ? content.widget->style() : QApplication::style();
-                if (server && !selected) {
-                    painter->fillRect(content.rect, content.palette.brush(QPalette::Window));
-                    auto tint = content.palette.color(QPalette::Highlight);
-                    tint.setAlphaF(0.18f);
-                    painter->fillRect(content.rect, tint);
-                }
                 if (!server) {
                     labelOption.font = secondaryFont(labelOption.font);
                     if (!selected) foreground.setAlphaF(foreground.alphaF() * 0.78f);
@@ -593,18 +628,18 @@ void ChannelItemDelegate::paint(QPainter* painter,
         } else {
             QStyledItemDelegate::paint(painter, labelOption, index);
         }
-        const auto drawAction = [painter, &content](const QString& resource,
+        const auto drawAction = [painter, &content, actionExtent](const QString& resource,
                                                     int slot,
-                                                    bool hovered) {
+                                                    bool actionHovered) {
             const QRect hitRect(content.rect.right()
                                     - (slot + 1) * CategoryActionHitWidth + 1,
                                 content.rect.top(), CategoryActionHitWidth,
                                 content.rect.height());
-            const QRect iconRect(hitRect.center().x() - CategoryActionExtent / 2,
-                                 hitRect.center().y() - CategoryActionExtent / 2,
-                                 CategoryActionExtent, CategoryActionExtent);
+            const QRect iconRect(hitRect.center().x() - actionExtent / 2,
+                                 hitRect.center().y() - actionExtent / 2,
+                                 actionExtent, actionExtent);
             painter->save();
-            painter->setOpacity(painter->opacity() * (hovered ? 1.0 : 0.48));
+            painter->setOpacity(painter->opacity() * (actionHovered ? 1.0 : 0.48));
             symbolicDestinationIcon(resource, content.palette.color(
                 content.state.testFlag(QStyle::State_Selected)
                     ? QPalette::HighlightedText : QPalette::Text))
@@ -634,19 +669,24 @@ void ChannelItemDelegate::paint(QPainter* painter,
         text += QStringLiteral(" (%1)").arg(draftCount);
     QIcon icon = base.icon;
     const int type = channelType(index);
-    const bool selected = content.state.testFlag(QStyle::State_Selected);
     const bool muted = index.data(SidebarItem::MutedRole).toBool();
     const bool unread = index.data(SidebarItem::UnreadRole).toBool()
         || index.data(SidebarItem::MentionedRole).toBool();
     const bool channel = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Channel;
     const bool thread = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread;
-    const bool expanded = !compact && (channel || thread);
+    const bool conversation = channel || thread;
+    const bool expanded = !compact && conversation;
     // Match Mattermost's sidebar: read labels use 64% of the theme
     // foreground, and muting multiplies that opacity by 0.4.
     // Keep selected rows and virtual destinations contrast-safe.
     const qreal rowOpacity = selected ? 1.0
-        : (channel && !unread ? 0.64 : 1.0) * (muted ? 0.4 : 1.0);
+        : (conversation && !unread ? 0.64 : 1.0) * (muted ? 0.4 : 1.0);
 
+    if (conversation && unread && !selected) {
+        const QColor unreadColor = qApp->property(UnreadChannelProperty).value<QColor>();
+        if (unreadColor.isValid())
+            content.palette.setColor(QPalette::Text, unreadColor);
+    }
     QString iconPath;
     switch (index.data(SidebarItem::DestinationRole).toInt()) {
     case SidebarItem::SavedDestination:
@@ -661,6 +701,8 @@ void ChannelItemDelegate::paint(QPainter* painter,
     default:
         break;
     }
+    if (thread)
+        iconPath = QStringLiteral(":/icons/message-balloon");
     if (!iconPath.isEmpty()) {
         const QColor iconColor = selected
             ? content.palette.color(QPalette::HighlightedText)
@@ -669,29 +711,17 @@ void ChannelItemDelegate::paint(QPainter* painter,
     }
 
     if (icon.isNull()) {
-        icon = ChannelIcons::conversation(type);
-    }
-
-    base.text.clear();
-    base.icon = QIcon();
-
-    const QStyle* style = content.widget ? content.widget->style() : QApplication::style();
-    if (!compact && selected) {
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(content.palette.brush(QPalette::Highlight));
-        painter->drawRoundedRect(content.rect.adjusted(0, 1, 0, -1), 5, 5);
-        painter->restore();
-    } else {
-        style->drawControl(QStyle::CE_ItemViewItem, &base, painter, content.widget);
+        static QHash<int, QIcon> fallback;
+        if (!fallback.contains(type))
+            fallback.insert(type, ChannelIcons::conversation(type));
+        icon = fallback.value(type);
     }
 
     QRect contentRect = content.rect.adjusted(HorizontalMargin, 0, -HorizontalMargin, 0);
     int textLeft = contentRect.left();
 
     if (!icon.isNull() || expanded) {
-        const int extent = expanded ? ExpandedAvatarSize : AvatarSize;
+        const int extent = (expanded ? ExpandedAvatarSize : AvatarSize) + growth;
         const QRect iconRect(textLeft, contentRect.center().y() - extent / 2, extent, extent);
         // Keep the common avatar slot and align the magnifier optically
         // with the smaller wire-style lock/group glyphs.
@@ -712,20 +742,24 @@ void ChannelItemDelegate::paint(QPainter* painter,
             painter->setClipPath(clip);
         }
         if (expanded && !avatar) {
-            drawChannelBadge(*painter, iconRect, icon, content.palette, selected, muted, unread || thread);
+            drawChannelBadge(*painter, iconRect, icon, content.palette, selected, muted, unread);
         } else {
-            if (channel && type != BackendChannel::directChannel)
+            if (conversation && !avatar)
                 painter->setOpacity(painter->opacity() * rowOpacity);
             if (expanded) painter->setRenderHint(QPainter::SmoothPixmapTransform);
-            painter->drawPixmap(glyphRect, icon.pixmap(glyphRect.size()));
+            if (channel && !avatar && iconPath.isEmpty())
+                drawSymbol(*painter, glyphRect, icon, content.palette.color(
+                    selected ? QPalette::HighlightedText : QPalette::Text));
+            else
+                painter->drawPixmap(glyphRect, icon.pixmap(glyphRect.size()));
         }
         painter->restore();
 
         if (!status.isEmpty()) {
-            const QRect statusRect(iconRect.right() + 1 + StatusBadgeOutset - StatusSize,
-                                   iconRect.bottom() + 1 + StatusBadgeOutset - StatusSize,
-                                   StatusSize,
-                                   StatusSize);
+            const QRect statusRect(iconRect.right() + 1 + StatusBadgeOutset - statusSize,
+                                   iconRect.bottom() + 1 + StatusBadgeOutset - statusSize,
+                                   statusSize,
+                                   statusSize);
             const QColor badgeBackground = selected
                 ? content.palette.color(QPalette::Highlight)
                 : content.palette.color(QPalette::Window);
@@ -737,10 +771,11 @@ void ChannelItemDelegate::paint(QPainter* painter,
 
     int textRight = contentRect.right();
     if (index.data(SidebarItem::MutedRole).toBool()) {
-        const QRect muteRect(textRight - MuteIconSize + 1,
-                             contentRect.center().y() - MuteIconSize / 2,
-                             MuteIconSize,
-                             MuteIconSize);
+        const QRect muteRect(textRight - muteExtent + 1,
+                             contentRect.center().y() - muteExtent / 2,
+                             muteExtent,
+                             muteExtent);
+        const auto* style = content.widget ? content.widget->style() : QApplication::style();
         IconUtils::mutedIcon(*style).paint(painter, muteRect);
         textRight = muteRect.left() - ItemSpacing;
     }

@@ -3,6 +3,7 @@
  * @brief Server-backed user search and DM/GM conversation picker.
  */
 
+#include "ui/ThemeIconWidgets.h"
 #include "UserSearchDialog.h"
 
 #include <algorithm>
@@ -471,7 +472,7 @@ void UserSearchDialog::rebuildParticipantChips()
         auto* label = new QLabel(participant.name, chip);
         chipLayout->addWidget(label);
 
-        auto* remove = new QToolButton(chip);
+        auto* remove = new ThemeToolButton(chip);
         remove->setText(QStringLiteral("×"));
         remove->setAutoRaise(true);
         remove->setFixedSize(18, 18);

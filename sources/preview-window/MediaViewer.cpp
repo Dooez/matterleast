@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "ui/ButtonFeedback.h"
 #include "MediaViewer.h"
 #include "chat-area/post/attachments/AttachmentPresentation.h"
 #include <QDesktopServices>
@@ -138,28 +139,15 @@ protected:
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        const QRectF bounds = QRectF(rect()).adjusted(2, 2, -2, -2);
-        const QColor accent = palette().color(QPalette::Highlight);
-        if (isCheckable() && isChecked()) {
-            QColor tint = accent;
-            tint.setAlpha(22);
-            QColor frame = accent;
-            frame.setAlpha(155);
-            painter.setBrush(tint);
-            painter.setPen(QPen(frame, 0.9));
-        } else {
-            QColor tint = palette().color(QPalette::Button);
-            tint.setAlpha(underMouse() || isDown() ? 100 : 55);
+        if (!isChecked()) {
+            QColor base = palette().color(QPalette::Button);
+            base.setAlpha(55);
             painter.setPen(Qt::NoPen);
-            painter.setBrush(tint);
+            painter.setBrush(base);
+            painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1),
+                                    Mattermost::CompactButtonRadius, Mattermost::CompactButtonRadius);
         }
-        painter.drawRoundedRect(bounds, 5, 5);
-        if (hasFocus()) {
-            painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(accent, 1, Qt::DotLine));
-            painter.drawRoundedRect(bounds.adjusted(2, 2, -2, -2), 4, 4);
-        }
-
+        Mattermost::paintButtonFeedback(painter, *this, Mattermost::ButtonSelection::Tinted);
         painter.setOpacity(!isEnabled() ? 0.25 : isCheckable() && !isChecked() ? 0.47 : 1.0);
         if (fileState_ != -1) {
             painter.save();

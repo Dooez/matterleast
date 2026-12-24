@@ -969,6 +969,48 @@ private slots:
         QCOMPARE(activated, 0);
     }
 
+    void profileStatusResizesWithInterfaceFont()
+    {
+        Backend backend;
+        auto* user = AccountTestSession::seedLoginUser(
+            backend, QJsonObject{{"id", "user"}, {"username", "tester"}});
+        QVERIFY(user);
+        user->props.customStatus.emoji = QStringLiteral("coffee");
+        user->props.customStatus.text = QStringLiteral("Break");
+
+        auto* option = MLOptions::instance()->optionObject<QString>(INTERFACE_FONT, QString());
+        const auto saved = option->value();
+        const QFont original = QApplication::font();
+        const auto restore = qScopeGuard([&] {
+            QApplication::setFont(original);
+            option->setValue(saved);
+        });
+        const auto preview = [&](int points) {
+            QFont font = original;
+            font.setPointSize(points);
+            QApplication::setFont(font);
+            option->setValue(font.toString());
+        };
+        preview(26);
+        QSystemTrayIcon tray;
+        MainWindow window(nullptr, tray);
+        window.setProfileBackend(&backend);
+        auto* header = window.findChild<QWidget*>(QStringLiteral("lefttop_frame"));
+        QVERIFY(header);
+        auto* status = header->findChild<QLabel*>(QStringLiteral("statusLabel"));
+        QVERIFY(status);
+        QVERIFY(status->text().contains(QStringLiteral("Break")));
+        const auto large = status->text();
+        preview(9);
+        QCOMPARE(status->font().pointSize(), 9);
+        const auto small = status->text();
+        QVERIFY(small != large);
+        preview(26);
+        QCOMPARE(status->text(), large);
+        preview(9);
+        QCOMPARE(status->text(), small);
+    }
+
     void profileHeaderCanChangeAccountsWithoutReplacingNavigation()
     {
         Backend first;
@@ -1653,6 +1695,9 @@ private slots:
 
     void sessionRestoresTabOrderDockAndDetachedWindow()
     {
+        const auto tabCloseButton = [](QTabBar* bar, int index) {
+            return qobject_cast<QToolButton*>(bar->tabButton(index, QTabBar::RightSide));
+        };
         Server server;
         server.startupChannels = true;
         QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -1697,13 +1742,18 @@ private slots:
             QCOMPARE(threadPin->text(), QStringLiteral("Pin tab"));
             threadPin->trigger();
             QCOMPARE(threadPin->text(), QStringLiteral("Unpin tab"));
+            auto* close = tabCloseButton(tabs, 2);
+            QVERIFY(close && !close->isHidden());
+            QCOMPARE(close->text(), QString::fromUtf8("×"));
             tabs->moveTab(2, 1);
+            QCOMPARE(tabCloseButton(tabs, 1), close);
             tabs->setCurrentIndex(1);
             auto* channel = backend.getStorage().getChannelById("channel");
             QVERIFY(channel);
             auto* dock = new ChatArea(&account, *channel, rootId(203), nullptr);
             ui.presentThread(dock);
             auto* detached = new ChatArea(&account, *channel, rootId(204), nullptr);
+            const auto cleanupDetached = qScopeGuard([area = QPointer<ChatArea>(detached)] { delete area.data(); });
             detached->setProperty("threadDetached", true);
             detached->resize(640, 480);
             ui.presentThread(detached);
@@ -1716,8 +1766,6 @@ private slots:
             QVERIFY(saved.value("tabs").toArray().at(1).toObject().value("pinned").toBool());
             QCOMPARE(saved.value("active_tab").toObject().value("root").toString(), rootId(202));
             QCOMPARE(saved.value("threads").toArray().size(), 2);
-            // The same process/account cache is not used by the next Backend.
-            delete detached;
         }
         {
             SingleAccountTestSession fixture(QStringLiteral("fixture-account"));
@@ -1730,6 +1778,8 @@ private slots:
             // No manual restore call: exercise the real startup readiness path.
             QTRY_VERIFY(NavigationUiController::instance(window).findThread("channel", rootId(204)));
             auto& ui = NavigationUiController::instance(window);
+            auto* detached = ui.findThread("channel", rootId(204));
+            const auto cleanupDetached = qScopeGuard([area = QPointer<ChatArea>(detached)] { delete area.data(); });
             auto* tabs = window.findChild<QTabBar*>(QStringLiteral("navigationTabs"));
             QCOMPARE(tabs->count(), 3);
             QCOMPARE(tabs->currentIndex(), 1);
@@ -1745,7 +1795,6 @@ private slots:
             auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("threadStack"));
             QCOMPARE(stack->currentWidget(), dock);
             QVERIFY(!stack->isHidden());
-            auto* detached = ui.findThread("channel", rootId(204));
             QVERIFY(detached->isWindow());
             QVERIFY(detached->property("threadDetached").toBool());
             QCOMPARE(detached->size(), QSize(640, 480));
@@ -1758,7 +1807,28 @@ private slots:
             ui.saveSession();
             QCOMPARE(QJsonDocument::fromJson(MLOptions::instance()->value<QByteArray>(key))
                          .object().value("tabs").toArray().size(), 2);
-            delete detached;
+            auto* close = tabCloseButton(tabs, 1);
+            QVERIFY(close && close->isVisible());
+            QTRY_COMPARE(tabs->childAt(close->mapTo(tabs, close->rect().center())), close);
+            QVERIFY(tabs->tabRect(1).contains(close->mapTo(tabs, close->rect().center())));
+            QVERIFY(tabs->styleSheet().isEmpty());
+            QVERIFY(tabs->tabRect(1).contains(close->geometry()));
+            {
+                // View changes insert tabs directly while the bar's signals are blocked.
+                QSignalBlocker blocker(tabs);
+                tabs->insertTab(0, QStringLiteral("Channel A"));
+                auto* inserted = tabCloseButton(tabs, 0);
+                QVERIFY(inserted && inserted->isVisible());
+                QCOMPARE(inserted->text(), QString::fromUtf8("×"));
+                QTRY_COMPARE(tabs->childAt(inserted->mapTo(tabs, inserted->rect().center())), inserted);
+                tabs->removeTab(0);
+            }
+            tabs->moveTab(1, 0);
+            QSignalSpy requested(tabs, &QTabBar::tabCloseRequested);
+            QTest::mouseClick(close, Qt::LeftButton);
+            QCOMPARE(requested.count(), 1);
+            QCOMPARE(requested.first().first().toInt(), 0);
+            QCOMPARE(tabs->count(), 1);
         }
     }
 
@@ -1992,6 +2062,11 @@ private slots:
 
         auto* close = replacement->findChild<QToolButton*>(QStringLiteral("threadCloseButton"));
         QVERIFY(close);
+        auto* detach = replacement->findChild<QToolButton*>(QStringLiteral("threadPresentationButton"));
+        QVERIFY(detach);
+        QVERIFY(!close->icon().isNull());
+        QCOMPARE(close->iconSize(), detach->iconSize());
+        QCOMPARE(close->toolButtonStyle(), Qt::ToolButtonIconOnly);
         close->click();
         QTRY_VERIFY(stack->isHidden());
         // Qt 5 may update splitter geometry on the next layout event.
@@ -3726,7 +3801,7 @@ private slots:
             return false;
         };
         for (auto* area : {tabbed, docked}) {
-            for (const auto* name : {"threadTabButton", "threadPresentationButton"}) {
+            for (const auto* name : {"threadTabButton", "threadPresentationButton", "threadCloseButton"}) {
                 auto* button = area->findChild<QToolButton*>(QString::fromLatin1(name));
                 QVERIFY(button);
                 QTRY_VERIFY(hasTint(button, lavender.color(QPalette::ButtonText)));
@@ -3769,7 +3844,7 @@ private slots:
                 QTRY_VERIFY(title->text().contains(expected.color(QPalette::Link).name()));
                 if (!topic->text().isEmpty())
                     QTRY_VERIFY(topic->text().contains(expected.color(QPalette::WindowText).name()));
-                for (const auto* name : {"threadTabButton", "threadPresentationButton"}) {
+                for (const auto* name : {"threadTabButton", "threadPresentationButton", "threadCloseButton"}) {
                     auto* button = area->findChild<QToolButton*>(QString::fromLatin1(name));
                     QVERIFY(button);
                     QTRY_VERIFY(hasTint(button, expected.color(QPalette::ButtonText)));
@@ -4063,8 +4138,8 @@ private slots:
         QCOMPARE(pin->text(), QStringLiteral("Pin tab"));
 
         if (currentTab) {
-            auto* back = window.findChild<QToolButton*>(QStringLiteral("navigationBackButton"));
-            auto* forward = window.findChild<QToolButton*>(QStringLiteral("navigationForwardButton"));
+            auto* back = window.findChild<QAbstractButton*>(QStringLiteral("navigationBackButton"));
+            auto* forward = window.findChild<QAbstractButton*>(QStringLiteral("navigationForwardButton"));
             QVERIFY(back && forward);
             auto visibleThread = [&](int id) {
                 auto* thread = ui.findThread(foreign->id, rootId(id));
@@ -4121,12 +4196,18 @@ private slots:
         QCOMPARE(dock->currentWidget(), static_cast<QWidget*>(
             ui.findThread(QStringLiteral("channel_other"), rootId(721))));
 
-        auto* back = window.findChild<QToolButton*>(
+        auto* back = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationBackButton"));
-        auto* forward = window.findChild<QToolButton*>(
+        auto* forward = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationForwardButton"));
         QVERIFY(back);
         QVERIFY(forward);
+        for (auto* button : {back, forward}) {
+            QVERIFY(button->isVisible());
+            QVERIFY(button->property(ThemeIconToolbarProperty).toBool());
+            QVERIFY(QFile::exists(button->property(ThemeIconResourceProperty).toString()));
+            QCOMPARE(button->size(), window.findChild<QToolButton*>("searchButton")->size());
+        }
         // Drain the deferred sidebar currentItemChanged handler: the parent
         // channel is an implementation detail, not a second history step.
         QTest::qWait(60);
@@ -4416,9 +4497,9 @@ private slots:
             QStringLiteral("channelList"));
         auto* dock = window.findChild<QStackedWidget*>(
             QStringLiteral("threadStack"));
-        auto* back = window.findChild<QToolButton*>(
+        auto* back = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationBackButton"));
-        auto* forward = window.findChild<QToolButton*>(
+        auto* forward = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationForwardButton"));
         QVERIFY(channels);
         QVERIFY(dock);
@@ -4537,7 +4618,7 @@ private slots:
 
         navigation.openThreadInTab(channel->id, rootId(42));
         QTRY_VERIFY(ui.findThread(channel->id, rootId(42)));
-        auto* back = window.findChild<QToolButton*>(
+        auto* back = window.findChild<QAbstractButton*>(
             QStringLiteral("navigationBackButton"));
         QVERIFY(back);
         QTRY_VERIFY(back->isEnabled());

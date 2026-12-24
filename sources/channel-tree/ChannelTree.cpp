@@ -1575,7 +1575,7 @@ void ChannelTree::showCategoryMenu(const QString& accountId, const QString& team
 
     QMenu menu(this);
     QAction* read = menu.addAction(
-        IconUtils::symbolicIcon(QStringLiteral(":/icons/text-check")),
+        IconUtils::menuIcon(QStringLiteral(":/icons/text-check")),
         tr("Mark category as read"));
     if (auto* account = accountForId(accountId))
         ConversationActionsMenu::addNotifications(menu, *account, categoryId, teamId);
@@ -1585,10 +1585,10 @@ void ChannelTree::showCategoryMenu(const QString& accountId, const QString& team
         menu.addSeparator();
     }
     QAction* rename = custom
-        ? menu.addAction(IconUtils::symbolicIcon(QStringLiteral(":/icons/edit")),
+        ? menu.addAction(IconUtils::menuIcon(QStringLiteral(":/icons/edit")),
                          tr("Rename category")) : nullptr;
     QAction* remove = custom
-        ? menu.addAction(IconUtils::symbolicIcon(QStringLiteral(":/icons/trash")),
+        ? menu.addAction(IconUtils::menuIcon(QStringLiteral(":/icons/trash")),
                          tr("Delete category")) : nullptr;
 
     menu.addSeparator();
@@ -1614,7 +1614,7 @@ void ChannelTree::showCategoryMenu(const QString& accountId, const QString& team
 
     menu.addSeparator();
     QAction* create = menu.addAction(
-        IconUtils::symbolicIcon(QStringLiteral(":/icons/add")),
+        IconUtils::menuIcon(QStringLiteral(":/icons/add")),
         tr("Create category"));
 
     QAction* chosen = menu.exec(QCursor::pos());

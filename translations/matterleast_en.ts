@@ -303,8 +303,12 @@
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="310"/>
-        <source>Compact mode</source>
-        <translation type="unfinished"></translation>
+        <source>Compact Channels</source>
+        <translation>Compact Channels</translation>
+    </message>
+    <message>
+        <source>Compact Activity</source>
+        <translation>Compact Activity</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="311"/>
@@ -2285,6 +2289,10 @@
     </message>
     <message>
         <location filename="../sources/ui/ColorSchemeEditor.cpp" line="309"/>
+        <source>Unread channel</source>
+        <translation>Unread channel</translation>
+    </message>
+    <message>
         <source>Avatar</source>
         <translation type="unfinished"></translation>
     </message>

@@ -8,7 +8,7 @@
 #include <QTimer>
 #include <QFrame>
 #include <QPushButton>
-#include <QToolButton>
+#include <QAbstractButton>
 #include <QLayout>
 #include <QTreeView>
 
@@ -195,7 +195,7 @@ private slots:
         AccountManager manager;
         QVERIFY(manager.load(initial.toJson()));
         ServersSidebarPage page(manager);
-        auto* edit = page.findChild<QToolButton*>(QStringLiteral("serversEditLayout"));
+        auto* edit = page.findChild<QAbstractButton*>(QStringLiteral("serversEditLayout"));
         QVERIFY(edit);
         QSignalSpy changed(&manager, &AccountManager::layoutChanged);
         for (bool save : {false, true}) {
@@ -328,13 +328,15 @@ private slots:
         QCOMPARE(tree->model(), manager.workspaceTreeModel());
         QCOMPARE(tree->frameShape(), QFrame::NoFrame);
         QCOMPARE(tree->model()->rowCount(), 1);
-        auto* layouts = page.findChild<QToolButton*>(QStringLiteral("serversEditLayout"));
-        auto* add = page.findChild<QToolButton*>(QStringLiteral("serversAdd"));
+        auto* layouts = page.findChild<QAbstractButton*>(QStringLiteral("serversEditLayout"));
+        auto* add = page.findChild<QAbstractButton*>(QStringLiteral("serversAdd"));
         auto* toolbar = page.findChild<QWidget*>(QStringLiteral("serversToolbar"));
         QVERIFY(layouts);
         QVERIFY(add);
         QVERIFY(toolbar);
-        QCOMPARE(toolbar->height(), 34);
+        // The layout assigns the toolbar height when the page is shown.
+        page.show();
+        QTRY_COMPARE(toolbar->height(), 34);
         QCOMPARE(page.layout()->count(), 2); // Toolbar + tree; no footer controls.
         QVERIFY(add->text().isEmpty());
         QVERIFY(layouts->text().isEmpty());
