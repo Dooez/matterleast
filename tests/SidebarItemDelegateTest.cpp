@@ -5,6 +5,7 @@
 
 #include <QImage>
 #include <QListView>
+#include <QTreeView>
 #include <QPainter>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
@@ -87,6 +88,78 @@ private:
     }
 
 private slots:
+    void rowHover()
+    {
+        QStandardItemModel model(12, 1);
+        QTreeView view;
+        view.setHeaderHidden(true);
+        view.setFocusPolicy(Qt::NoFocus);
+        view.setRootIsDecorated(true);
+        view.setIndentation(16);
+        view.setModel(&model);
+        ChannelItemDelegate delegate(&view);
+        view.setItemDelegate(&delegate);
+        view.resize(300, 180);
+        for (int row = 0; row < model.rowCount(); ++row)
+            model.setData(model.index(row, 0), SidebarItem::Channel, SidebarItem::KindRole);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto* viewport = view.viewport();
+        const auto point = [&](int row) {
+            return view.visualRect(model.index(row, 0)).center();
+        };
+        const auto color = [&](int row) {
+            const auto image = viewport->grab().toImage();
+            return image.pixelColor(point(row) * image.devicePixelRatio());
+        };
+        const auto checkEdges = [&](int row, QColor expected) {
+            const auto image = viewport->grab().toImage();
+            const int y = qRound(point(row).y() * image.devicePixelRatio());
+            for (int x : {0, 15, 16, 18, image.width() - 1})
+                QCOMPARE(image.pixelColor(x, y), expected);
+        };
+        for (bool compact : {true, false}) {
+            delegate.compact = compact;
+            view.scrollToTop();
+            view.doItemsLayout();
+            for (bool dark : {false, true}) {
+                auto palette = view.palette();
+                palette.setColor(QPalette::Base, dark ? Qt::black : Qt::white);
+                palette.setColor(QPalette::Highlight, dark ? Qt::white : Qt::black);
+                view.setPalette(palette);
+                QTest::mouseMove(viewport, point(1));
+                QTest::mouseMove(viewport, point(0));
+                QTRY_VERIFY(color(0) != color(1));
+                const QColor normal = color(1);
+                const QColor hover = color(0);
+                checkEdges(0, hover);
+                QVERIFY(qAbs(hover.red() - normal.red()) >= 29);
+                QVERIFY(qAbs(hover.red() - normal.red()) <= 32);
+                QTest::mouseMove(viewport, point(1));
+                QTRY_COMPARE(color(0), normal);
+                QCOMPARE(color(1), hover);
+                view.setCurrentIndex(model.index(1, 0));
+                const QColor selected = color(1);
+                checkEdges(1, selected);
+                QTest::mouseMove(viewport, point(0));
+                QTRY_COMPARE(color(1), selected);
+                view.clearSelection();
+                model.item(0)->setEnabled(false);
+                QCOMPARE(color(0), normal);
+                model.item(0)->setEnabled(true);
+                QCOMPARE(color(0), hover);
+                view.scrollTo(model.index(3, 0), QAbstractItemView::PositionAtTop);
+                QTest::mouseMove(viewport, point(4));
+                QCOMPARE(color(3), normal);
+                QCOMPARE(color(4), hover);
+                QEvent leave(QEvent::Leave);
+                QApplication::sendEvent(viewport, &leave);
+                QCOMPARE(color(4), normal);
+                view.scrollToTop();
+            }
+        }
+    }
+
     void independentCompactOptions()
     {
         QListView tree, list;
