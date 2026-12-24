@@ -10,7 +10,7 @@ enum class ButtonSelection { None, Tinted, Solid };
 inline constexpr qreal CompactButtonRadius = 4;
 
 inline void paintButtonFeedback(QPainter& painter, const QAbstractButton& button,
-                                ButtonSelection selection = ButtonSelection::None)
+                                ButtonSelection selection = ButtonSelection::None, bool tabClose = false)
 {
     constexpr qreal radius = CompactButtonRadius;
     const QRectF bounds = QRectF(button.rect()).adjusted(1, 1, -1, -1);
@@ -29,7 +29,15 @@ inline void paintButtonFeedback(QPainter& painter, const QAbstractButton& button
     if (selected || interacting) {
         QColor fill = accent;
         const qreal opacity = solid ? 1.0 : selected ? 0.24 : button.isDown() ? 0.26 : 0.14;
-        fill.setAlphaF(opacity * (enabled ? 1.0 : 0.35));
+        if (tabClose) {
+            const bool dark = button.palette().color(QPalette::Window).lightness() < 128;
+            static const QColor darkThemeCloseColor(255, 92, 98);
+            static const QColor lightThemeCloseColor(235, 45, 60);
+            fill = dark ? darkThemeCloseColor : lightThemeCloseColor;
+            fill.setAlphaF(dark ? (button.isDown() ? 0.50 : 0.32) : opacity);
+        } else {
+            fill.setAlphaF(opacity * (enabled ? 1.0 : 0.35));
+        }
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
         painter.drawRoundedRect(bounds, radius, radius);

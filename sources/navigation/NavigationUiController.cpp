@@ -63,6 +63,42 @@
 namespace Mattermost {
 namespace {
 
+class NavigationTabBar final : public QTabBar
+{
+public:
+    using QTabBar::QTabBar;
+
+protected:
+    void tabInserted(int tab) override
+    {
+        QTabBar::tabInserted(tab);
+        // Qt places the side widget against the tab border even with tab padding.
+        auto* holder = new QWidget(this);
+        auto* close = new ThemeToolButton(holder);
+        close->setText(QString::fromUtf8("×"));
+        close->setAutoRaise(true);
+        close->setCursor(Qt::PointingHandCursor);
+        close->setFocusPolicy(Qt::NoFocus);
+        const QString label = QCoreApplication::translate("Shortcuts", "Close tab");
+        close->setToolTip(label);
+        close->setAccessibleName(label);
+        close->setProperty(ThemeTabCloseProperty, true);
+        close->resize(close->sizeHint());
+        constexpr int edgeGap = 8;
+        holder->resize(close->width() + edgeGap - 1, close->height()); // Allow for the tab border.
+        setTabButton(tab, QTabBar::RightSide, holder);
+        connect(close, &QToolButton::clicked, this, [this, holder] {
+            // Tabs can move after the button is created.
+            for (int i = 0; i < count(); ++i) {
+                if (tabButton(i, QTabBar::RightSide) == holder) {
+                    tabCloseRequested(i);
+                    return;
+                }
+            }
+        });
+    }
+};
+
 QIcon threadPresentationIcon(const QPalette& palette)
 {
     QPixmap pixmap(16, 16);
@@ -347,11 +383,11 @@ void NavigationUiController::setupThreadPane()
     hostLayout->setContentsMargins(0, 0, 0, 0);
     hostLayout->setSpacing(0);
 
-    navigationTabs = new QTabBar(contentHost);
+    navigationTabs = new NavigationTabBar(contentHost);
     navigationTabs->setObjectName(QStringLiteral("navigationTabs"));
     navigationTabs->setDocumentMode(true);
+    navigationTabs->setStyleSheet(QStringLiteral("QTabBar::tab { padding: 6px 4px 6px 12px; }"));
     navigationTabs->setMovable(true);
-    navigationTabs->setTabsClosable(true);
     navigationTabs->setExpanding(false);
     navigationTabs->setUsesScrollButtons(true);
     navigationTabs->setElideMode(Qt::ElideRight);
@@ -2073,10 +2109,8 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
         closeButton = new ThemeToolButton(area);
         closeButton->setObjectName(QStringLiteral("threadCloseButton"));
         closeButton->setAutoRaise(true);
-        closeButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        closeButton->setIconSize(QSize(16, 16));
+        closeButton->setText(QString::fromUtf8("×"));
         closeButton->setCursor(Qt::PointingHandCursor);
-        closeButton->setIcon(area->style()->standardIcon(QStyle::SP_TitleBarCloseButton));
         const QString label = tr("Close thread");
         closeButton->setToolTip(label);
         closeButton->setAccessibleName(label);
@@ -2129,9 +2163,6 @@ void NavigationUiController::refreshThreadButtonIcons(ChatArea* area)
         button->setIcon(threadPresentationIcon(palette));
     if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadTabButton")))
         button->setIcon(threadTabIcon(palette));
-    if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadCloseButton")))
-        button->setIcon(IconUtils::tintedIcon(area->style()->standardIcon(QStyle::SP_TitleBarCloseButton),
-                                              palette.color(QPalette::ButtonText)));
 }
 
 void NavigationUiController::attachThread(ChatArea* area)

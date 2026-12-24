@@ -1697,7 +1697,12 @@ private slots:
             QCOMPARE(threadPin->text(), QStringLiteral("Pin tab"));
             threadPin->trigger();
             QCOMPARE(threadPin->text(), QStringLiteral("Unpin tab"));
+            auto* holder = tabs->tabButton(2, QTabBar::RightSide);
+            auto* close = holder ? holder->findChild<QToolButton*>() : nullptr;
+            QVERIFY(close && !close->isHidden());
+            QCOMPARE(close->text(), QString::fromUtf8("×"));
             tabs->moveTab(2, 1);
+            QCOMPARE(tabs->tabButton(1, QTabBar::RightSide), close->parentWidget());
             tabs->setCurrentIndex(1);
             auto* channel = backend.getStorage().getChannelById("channel");
             QVERIFY(channel);
@@ -1758,6 +1763,30 @@ private slots:
             ui.saveSession();
             QCOMPARE(QJsonDocument::fromJson(MLOptions::instance()->value<QByteArray>(key))
                          .object().value("tabs").toArray().size(), 2);
+            auto* holder = tabs->tabButton(1, QTabBar::RightSide);
+            auto* close = holder ? holder->findChild<QToolButton*>() : nullptr;
+            QVERIFY(close && close->isVisible());
+            QTRY_COMPARE(tabs->childAt(close->mapTo(tabs, close->rect().center())), close);
+            QVERIFY(tabs->tabRect(1).contains(close->mapTo(tabs, close->rect().center())));
+            const int gap = tabs->tabRect(1).right() - close->mapTo(tabs, close->rect().topRight()).x();
+            QCOMPARE(gap, 8);
+            {
+                // View changes insert tabs directly while the bar's signals are blocked.
+                QSignalBlocker blocker(tabs);
+                tabs->insertTab(0, QStringLiteral("Channel A"));
+                auto* insertedHolder = tabs->tabButton(0, QTabBar::RightSide);
+                auto* inserted = insertedHolder ? insertedHolder->findChild<QToolButton*>() : nullptr;
+                QVERIFY(inserted && inserted->isVisible());
+                QCOMPARE(inserted->text(), QString::fromUtf8("×"));
+                QTRY_COMPARE(tabs->childAt(inserted->mapTo(tabs, inserted->rect().center())), inserted);
+                tabs->removeTab(0);
+            }
+            tabs->moveTab(1, 0);
+            QSignalSpy requested(tabs, &QTabBar::tabCloseRequested);
+            QTest::mouseClick(close, Qt::LeftButton);
+            QCOMPARE(requested.count(), 1);
+            QCOMPARE(requested.first().first().toInt(), 0);
+            QCOMPARE(tabs->count(), 1);
             delete detached;
         }
     }
@@ -1992,6 +2021,7 @@ private slots:
 
         auto* close = replacement->findChild<QToolButton*>(QStringLiteral("threadCloseButton"));
         QVERIFY(close);
+        QCOMPARE(close->text(), QString::fromUtf8("×"));
         close->click();
         QTRY_VERIFY(stack->isHidden());
         // Qt 5 may update splitter geometry on the next layout event.

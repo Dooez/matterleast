@@ -213,10 +213,13 @@ void tintPixmap(QPixmap& pixmap, const QColor& color)
 void ThemeToolButton::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    const bool tabClose = property(ThemeTabCloseProperty).toBool();
     paintButtonFeedback(painter, *this, property(ThemeIconToolbarProperty).toBool()
-        ? ButtonSelection::Solid : ButtonSelection::Tinted);
+        ? ButtonSelection::Solid : ButtonSelection::Tinted, tabClose);
     QStyleOptionToolButton option;
     initStyleOption(&option);
+    if (tabClose)
+        option.palette = QApplication::palette();
     option.state &= ~(QStyle::State_MouseOver | QStyle::State_Sunken | QStyle::State_Raised);
     if (menu() && !text().isEmpty() && icon().isNull()) {
         const int extent = style()->pixelMetric(QStyle::PM_MenuButtonIndicator, &option, this);

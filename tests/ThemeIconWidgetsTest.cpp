@@ -660,6 +660,37 @@ private slots:
         }
     }
 
+    void tabCloseTracksTheme()
+    {
+        const auto saved = qApp->palette();
+        ThemeToolButton button;
+        button.setProperty(ThemeTabCloseProperty, true);
+        button.setAutoRaise(true);
+        button.resize(26, 24);
+        button.show();
+        for (const auto& id : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            qApp->setPalette(AppearancePalette::builtinForScheme(id).widgetPalette());
+            QCoreApplication::processEvents();
+            button.setAttribute(Qt::WA_UnderMouse, false);
+            button.setText(QString());
+            const auto blank = renderButton(button);
+            button.setText(QString::fromUtf8("×"));
+            const auto idle = renderButton(button);
+            const auto luma = changedPixelLuma(idle, blank);
+            QVERIFY(id == "dark" ? luma.first > luma.second : luma.first < luma.second);
+            button.setAttribute(Qt::WA_UnderMouse);
+            const auto hover = renderButton(button).pixelColor(5, 12);
+            button.setDown(true);
+            const auto pressed = renderButton(button).pixelColor(5, 12);
+            button.setDown(false);
+            QVERIFY(hover.red() > hover.green());
+            QVERIFY(pressed.red() - pressed.green() > hover.red() - hover.green());
+            if (id == "dark")
+                QVERIFY(hover.red() > idle.pixelColor(5, 12).red() + 50);
+        }
+        qApp->setPalette(saved);
+    }
+
     void compactButtonFeedback()
     {
         ThemeIconButton ordinary;
