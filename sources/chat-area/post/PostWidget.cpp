@@ -144,12 +144,18 @@ class PostActionMenu final : public QMenu
 public:
     using QMenu::QMenu;
 
-    void bind(QAction* action, int key)
+    void bind(QAction* action, char letter)
     {
-        actionsByKey.insert(key, action);
-        action->setShortcutContext(Qt::WidgetShortcut);
-        action->setAutoRepeat(false);
-        action->setShortcut(QKeySequence(key));
+        const auto key = QLatin1Char(letter);
+        actionsByKey.insert(key.unicode(), action);
+        // Qt formats single-letter shortcuts in uppercase. Use the menu's
+        // shortcut column directly, including after membership label updates.
+        const auto showBinding = [action, key] {
+            if (!action->text().contains(QLatin1Char('\t')))
+                action->setText(action->text() + QLatin1Char('\t') + key);
+        };
+        connect(action, &QAction::changed, action, showBinding);
+        showBinding();
     }
 
 protected:
@@ -157,8 +163,11 @@ protected:
     {
         const int key = event->text().compare(QStringLiteral("е"), Qt::CaseInsensitive) == 0
             ? Qt::Key_T : event->key();
-        QPointer<QAction> action = actionsByKey.value(key);
-        if (event->modifiers() != Qt::NoModifier || !action || !action->isEnabled() || !action->isVisible()) {
+        const bool shift = event->modifiers() == Qt::ShiftModifier;
+        const int letter = shift ? key : key + ('a' - 'A');
+        QPointer<QAction> action = actionsByKey.value(letter);
+        if (key < Qt::Key_A || key > Qt::Key_Z || (!shift && event->modifiers() != Qt::NoModifier)
+            || !action || !action->isEnabled() || !action->isVisible()) {
             QMenu::keyPressEvent(event);
             return;
         }
@@ -2535,9 +2544,14 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             });
         }
         QAction* replyAction = menu.addAction(icon(QStringLiteral(":/icons/reply")), tr("Reply"));
-        menu.bind(replyAction, Qt::Key_R);
+        menu.bind(replyAction, 'r');
         connect(replyAction, &QAction::triggered, this, &PostWidget::beginQuotedReply);
         if (_account && threadHintAnchor()) {
+            auto* open = menu.addAction(tr("Open thread"));
+            open->setObjectName(QStringLiteral("openThreadAction"));
+            IconUtils::setMenuActionIcon(*open, QStringLiteral(":/icons/message-balloon"));
+            menu.bind(open, 't');
+            connect(open, &QAction::triggered, this, &PostWidget::openThreadWindow);
             auto* openTab = menu.addAction(icon(QStringLiteral(":/icons/open-in-new-tab")),
                                            QObject::tr("Open in new tab"));
             openTab->setObjectName(QStringLiteral("openThreadInTabAction"));
@@ -2549,7 +2563,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     if (post.isOwnPost()) {
         if (parentChatArea) {
             QAction* editAction = menu.addAction(icon(QStringLiteral(":/icons/edit")), tr("Edit"));
-            menu.bind(editAction, Qt::Key_E);
+            menu.bind(editAction, 'e');
             connect(editAction, &QAction::triggered, this, [this] {
                 parentChatArea->editPost(post);
             });
@@ -2577,7 +2591,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             QIcon::fromTheme(QStringLiteral("mail-forward"),
                              icon(QStringLiteral(":/icons/link"))),
             tr("Forward"));
-        menu.bind(forwardAction, Qt::Key_F);
+        menu.bind(forwardAction, 'f');
         connect(forwardAction, &QAction::triggered, this, [this] {
             if (!session()) return;
             auto* dialog = new ForwardPostDialog(*session(), post, window(),
@@ -2588,7 +2602,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
 
     QAction* copyMessageLinkAction = menu.addAction(icon(QStringLiteral(":/icons/link")),
                                                     tr("Copy message link"));
-    menu.bind(copyMessageLinkAction, Qt::Key_L);
+    menu.bind(copyMessageLinkAction, 'l');
     connect(copyMessageLinkAction, &QAction::triggered, this, [this] {
         if (!session()) return;
         const QString link = PostPermalinkService::redirectPermalink(*session(), post.id);
@@ -2614,19 +2628,19 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
 
     QAction* unreadAction = menu.addAction(icon(QStringLiteral(":/icons/unread")),
                                            tr("Mark as unread"));
-    menu.bind(unreadAction, Qt::Key_U);
+    menu.bind(unreadAction, 'u');
     connect(unreadAction, &QAction::triggered, this, [this] {
         emit markUnreadRequested(post.id);
     });
 
     if (auto* follow = addThreadFollowAction(menu))
-        menu.bind(follow, Qt::Key_T);
+        menu.bind(follow, 'T');
 
     const bool saved = session() && session()->isPostFlagged(post.id);
     QAction* saveAction = menu.addAction(
         icon(savedPostIconPath(saved)),
         saved ? tr("Remove from saved") : tr("Save message"));
-    menu.bind(saveAction, Qt::Key_S);
+    menu.bind(saveAction, 's');
     connect(saveAction, &QAction::triggered, this, [this, saved] {
         if (session() && !post.isDeleted) {
             session()->setPostSaved(post.id, !saved);
@@ -2654,7 +2668,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     QAction* pinAction = menu.addAction(
         icon(QStringLiteral(":/icons/pin")),
         pinned ? tr("Unpin message") : tr("Pin message"));
-    menu.bind(pinAction, Qt::Key_P);
+    menu.bind(pinAction, 'p');
     connect(pinAction, &QAction::triggered, this, [this, pinned] {
         if (session() && !post.isDeleted) {
             session()->setPostPinned(post.id, post.channel_id, !pinned);

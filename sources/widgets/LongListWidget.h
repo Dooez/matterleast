@@ -217,6 +217,7 @@ public:
     void scrollToIndex(int index, Alignment alignment = Alignment::EnsureVisible);
     void setSmoothScrollingEnabled(bool enabled);
     void scrollToEnd();
+    void scrollByUserStep(int delta);
     void scrollToEndAnimated(int durationMs = 180);
 
     /**

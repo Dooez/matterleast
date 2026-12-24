@@ -8178,6 +8178,66 @@ Channel: %3</source>
 <context>
     <name>Mattermost::SettingsWindow</name>
     <message>
+        <source>General</source>
+        <translation>General</translation>
+    </message>
+    <message>
+        <source>Vim mode</source>
+        <translation>Vim mode</translation>
+    </message>
+    <message>
+        <source>Enable Vim mode</source>
+        <translation>Enable Vim mode</translation>
+    </message>
+    <message>
+        <source>Scroll down</source>
+        <translation>Scroll down</translation>
+    </message>
+    <message>
+        <source>Scroll up</source>
+        <translation>Scroll up</translation>
+    </message>
+    <message>
+        <source>Half page down</source>
+        <translation>Half page down</translation>
+    </message>
+    <message>
+        <source>Half page up</source>
+        <translation>Half page up</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>Reset to defaults</source>
+        <translation>Reset to defaults</translation>
+    </message>
+    <message>
+        <source>Choose a single unused key combination.</source>
+        <translation>Choose a single unused key combination.</translation>
+    </message>
+    <message>
+        <source>Ctrl+O / Ctrl+I — back / forward
+G — newest message
+gt / gT — next / previous tab
+gc / ga / gs — Channels / Activity / sidebar
+gm / gh / gl — main / left / right
+gi — focus composer • i / I — type • Esc — cancel or leave
+/ — Find • f / F — follow / new tab
+Message headers open the menu.
+Shift reverses tab choice. Ctrl opens the context menu.</source>
+        <translation>Ctrl+O / Ctrl+I — back / forward
+G — newest message
+gt / gT — next / previous tab
+gc / ga / gs — Channels / Activity / sidebar
+gm / gh / gl — main / left / right
+gi — focus composer • i / I — type • Esc — cancel or leave
+/ — Find • f / F — follow / new tab
+Message headers open the menu.
+Shift reverses tab choice. Ctrl opens the context menu.</translation>
+    </message>
+    <message>
         <location filename="../sources/SettingsWindow.cpp" line="285"/>
         <source>Defaults</source>
         <translation>Defaults</translation>

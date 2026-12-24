@@ -415,6 +415,21 @@ private slots:
         QTest::keyClick(channel.area.get(), Qt::Key_S);
         QCOMPARE(toggled.count(), 1);
         QCOMPARE(toggled.takeFirst().first().toString(), ImagePostId);
+
+        // The thread chip retains tab inversion independently of header menus.
+        middleClick->setValue(false);
+        channel.area->openLinkHints(true);
+        QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
+        channel.area->openLinkHints(true, true);
+        QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
+        QCOMPARE(toggled.count(), 1);
+        QCOMPARE(toggled.takeFirst().first().toString(), RootId);
+        channel.area->openLinkHints(true, true);
+        QTest::keyClick(channel.area.get(), Qt::Key_S);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
     }
 
     void menuHintsTargetMessagesInChannelAndThread()
@@ -434,13 +449,34 @@ private slots:
                 if (!menu) return;
                 auto* follow = menu->findChild<QAction*>("postThreadFollowAction");
                 found = menu->parentWidget() == chat.secondPost && follow
-                    && follow->shortcut() == QKeySequence(Qt::Key_T);
+                    && follow->text().endsWith(QStringLiteral("\tT"));
+                auto* open = menu->findChild<QAction*>("openThreadAction");
+                found = found && (channelMode ? open && open->text().endsWith(QStringLiteral("\tt"))
+                                              : !open);
                 menu->close();
             });
             inspect.start(0);
             QTest::keyClick(chat.area.get(), Qt::Key_S);
             QVERIFY(found);
+            found = false;
+            chat.area->openLinkHints(true);
+            inspect.start(0);
+            QTest::keyClick(chat.area.get(), channelMode ? Qt::Key_D : Qt::Key_S,
+                            channelMode ? Qt::ControlModifier : Qt::NoModifier);
+            QVERIFY(found);
             QCOMPARE(toggled.size(), 0);
+            if (channelMode) {
+                chat.area->openLinkHints(true, true);
+                QTimer::singleShot(0, chat.area.get(), [] {
+                    if (auto* menu = QApplication::activePopupWidget()) {
+                        QTest::keyClick(menu, Qt::Key_T);
+                        menu->close();
+                    }
+                });
+                QTest::keyClick(chat.area.get(), Qt::Key_A);
+                QCOMPARE(toggled.count(), 1);
+                QCOMPARE(toggled.first().first().toString(), RootId);
+            }
         }
     }
 

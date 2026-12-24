@@ -130,6 +130,7 @@ private slots:
 protected:
 	bool eventFilter(QObject* watched, QEvent* event) override;
 private:
+    friend class VimNavigation;
     friend class AccountTestSession;
     void revealDockRoot(ChatArea* thread, quint64 navigationGeneration);
     void observeAccount(Account& account);

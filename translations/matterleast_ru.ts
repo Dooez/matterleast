@@ -8378,6 +8378,66 @@ Channel: %3</source>
 <context>
     <name>Mattermost::SettingsWindow</name>
     <message>
+        <source>General</source>
+        <translation>Общие</translation>
+    </message>
+    <message>
+        <source>Vim mode</source>
+        <translation>Режим Vim</translation>
+    </message>
+    <message>
+        <source>Enable Vim mode</source>
+        <translation>Включить режим Vim</translation>
+    </message>
+    <message>
+        <source>Scroll down</source>
+        <translation>Прокрутить вниз</translation>
+    </message>
+    <message>
+        <source>Scroll up</source>
+        <translation>Прокрутить вверх</translation>
+    </message>
+    <message>
+        <source>Half page down</source>
+        <translation>На полстраницы вниз</translation>
+    </message>
+    <message>
+        <source>Half page up</source>
+        <translation>На полстраницы вверх</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Очистить</translation>
+    </message>
+    <message>
+        <source>Reset to defaults</source>
+        <translation>Восстановить значения по умолчанию</translation>
+    </message>
+    <message>
+        <source>Choose a single unused key combination.</source>
+        <translation>Выберите одну свободную комбинацию клавиш.</translation>
+    </message>
+    <message>
+        <source>Ctrl+O / Ctrl+I — back / forward
+G — newest message
+gt / gT — next / previous tab
+gc / ga / gs — Channels / Activity / sidebar
+gm / gh / gl — main / left / right
+gi — focus composer • i / I — type • Esc — cancel or leave
+/ — Find • f / F — follow / new tab
+Message headers open the menu.
+Shift reverses tab choice. Ctrl opens the context menu.</source>
+        <translation>Ctrl+O / Ctrl+I — назад / вперёд
+G — последнее сообщение
+gt / gT — следующая / предыдущая вкладка
+gc / ga / gs — каналы / активность / боковая панель
+gm / gh / gl — основная область / влево / вправо
+gi — перейти к полю ввода • i / I — ввод • Esc — отмена или выход
+/ — поиск • f / F — переход / новая вкладка
+Заголовки сообщений открывают меню.
+Shift меняет способ открытия. Ctrl открывает контекстное меню.</translation>
+    </message>
+    <message>
         <location filename="../sources/SettingsWindow.cpp" line="285"/>
         <source>Defaults</source>
         <translation>По умолчанию</translation>

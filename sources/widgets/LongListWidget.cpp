@@ -1283,6 +1283,12 @@ void LongListWidget::animateScrollStep(int delta)
     }
 }
 
+void LongListWidget::scrollByUserStep(int delta)
+{
+    clearSeek();
+    animateScrollStep(delta);
+}
+
 void LongListWidget::keyPressEvent(QKeyEvent* event)
 {
     const bool up = event->matches(QKeySequence::MoveToPreviousPage);

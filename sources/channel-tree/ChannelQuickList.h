@@ -61,6 +61,7 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    friend class VimNavigation;
     void activateItem(SidebarTreeNode* item);
     void updateDirectUser(const QString& accountId, const BackendUser& user);
     SidebarQueueSources sources_;

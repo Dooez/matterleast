@@ -48,7 +48,8 @@ Escape outside the composer closes the visible right-hand thread, including
 from the main channel timeline or sidebar. If focus is in a thread tab, that
 tab closes instead; a detached thread closes only its own window. When only a
 central thread tab is shown, Escape closes that tab. Closing uses the thread
-header's close action and preserves drafts. Popups, modal dialogs, inline
+header's close action and preserves drafts. Closing the docked thread or
+active thread tab focuses the visible central timeline in both keyboard modes. Popups, modal dialogs, inline
 Find, link hints and active composer operations (completion, recording,
 editing or quoted reply) take precedence.
 
@@ -82,7 +83,7 @@ anchored to the reply-count chip when visible or otherwise to the message body
 (including roots without replies). Type the letters on the yellow badge to
 activate the same link or thread action as a click.
 M (Ь on the Russian layout) toggles message menu hints. Type a teal label to
-open that message's context menu in either a channel or a thread. T (Е) toggles
+open that message's context menu in either a channel or a thread. Shift+T (Shift+Е) toggles
 the thread subscription once membership is known.
 Backspace removes the last letter. Escape cancels without closing the chat.
 I (Ш on the Russian layout) exits hint mode and focuses that conversation's
@@ -121,3 +122,47 @@ rows are excluded and account identity is preserved. Ctrl+U attaches a file
 in the focused conversation. Ctrl+Shift+A opens settings. Ctrl+1 through
 Ctrl+9 select tabs by position. Ctrl+Tab and Ctrl+Shift+Tab supplement the
 existing page-key bindings.
+
+## Desktop Vim mode
+
+Settings → Navigation → Vim mode enables modal keyboard navigation. It defaults
+to off. The four movement bindings can be changed, cleared or reset there.
+Changes apply when settings are accepted. The ordinary shortcut catalog and
+Alt+F hints remain independent.
+
+A highlight outlines the active sidebar, central timeline, right-hand thread
+or composer. A thread in a central tab occupies the main zone. Type sequences
+one key at a time. Escape cancels an unfinished sequence.
+
+| Keys | Action |
+| --- | --- |
+| j / k | Scroll down / up by 60 logical pixels (rounded to rows in item-based trees) |
+| Ctrl+D / Ctrl+U | Scroll down / up half a viewport |
+| Ctrl+O / Ctrl+I | Go back / forward in the window’s navigation history |
+| G (Shift+G) | Jump to the newest message in the focused channel or thread |
+| gt / gT | Cycle tabs forward / backward and focus main |
+| gc / ga / gs | Focus Channels / Activity / current sidebar tab |
+| gm / gh / gl | Focus main / move left / move right |
+| gi | Focus the composer in normal mode |
+| i / I | Start typing in the composer |
+| / | Find in the focused conversation |
+| f / F | Follow a visible target / prefer a new tab |
+
+In Channels and Activity, unused keys no longer select rows by name or
+activate them. The sidebar filter still accepts text, and window shortcuts,
+Tab and idle Escape retain their normal behavior.
+
+Clicking the composer starts typing. Escape leaves typing, then returns from
+the composer to its timeline. Idle Escape retains the ordinary thread-close
+behavior. Ctrl+U retains its attachment action while typing.
+
+Follow labels use the same alphabet as Alt+F. Shift on the completing letter
+reverses the tab choice. Ctrl opens the owning channel or message menu.
+Message headers always open the message menu, including with Shift or F.
+In a channel, choose Open thread (`t`) from that menu or follow the thread
+button directly. Both use the configured thread presentation by default. Usernames
+open profiles and external links retain normal browser handling.
+
+The navigation controller owns modal routing. Hints only inspect visible
+widgets and rows. Revalidate position and destination identity before dispatch
+because timeline and sidebar updates can replace a row during a sequence.

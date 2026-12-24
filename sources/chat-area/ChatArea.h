@@ -107,7 +107,7 @@ public:
     bool cancelMessageSelection();
     void openFind();
     void attachFileFromKeyboard();
-    void openLinkHints();
+    void openLinkHints(bool vim = false, bool inverted = false);
     QString teamContextId() const;
     ChatArea* parentChatArea() const { return parentArea.data(); }
     /** Last semantic centre captured when an inactive channel view was detached. */

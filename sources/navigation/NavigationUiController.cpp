@@ -153,6 +153,7 @@ NavigationUiController::NavigationUiController(MainWindow& mainWindow)
     connect(sessionSaveTimer, &QTimer::timeout, this, &NavigationUiController::saveSession);
     setupMainWindow();
     qApp->installEventFilter(this);
+    setupVimNavigation();
 }
 
 NavigationUiController::~NavigationUiController()
@@ -1298,9 +1299,20 @@ void NavigationUiController::removeTab(int index, bool closeThread)
     }
 }
 
+void NavigationUiController::focusCentralTimeline()
+{
+    auto* area = centralTabArea();
+    if (!area || !area->isVisible()) return;
+    if (auto* log = area->findChild<ChatLogWidget*>(QStringLiteral("listWidget")))
+        log->setFocus(Qt::OtherFocusReason);
+}
+
 void NavigationUiController::closeTab(int index)
 {
+    const auto* entry = tabModel.at(index);
+    const bool closingActiveThread = index == activeTabIndex && entry && !entry->rootId.isEmpty();
     removeTab(index, true);
+    if (closingActiveThread) focusCentralTimeline();
     scheduleSessionSave();
 }
 
@@ -2587,8 +2599,11 @@ void NavigationUiController::closeThreadFromUi(ChatArea* area)
     const bool wasActive = activeArea == area;
     closeThreadView(area);
     if (wasActive) {
-        QTimer::singleShot(0, this, [this] {
-            if (channelTree) recordArea(currentChannelPage());
+        // A new tab can already own the surface when the queued close settles.
+        const QPointer<ChatArea> channel = currentChannelPage();
+        QTimer::singleShot(0, this, [this, channel] {
+            if (!shuttingDown && channel && centralTabArea() == channel && !activeArea)
+                recordArea(channel);
         });
     }
 }
@@ -2630,8 +2645,11 @@ void NavigationUiController::closeThreadView(ChatArea* area)
     area->setSplitterEdgeGutters(false, false);
     if (activeArea == area) activeArea = nullptr;
     area->close();
-    if (current)
+    if (current) {
         syncSplitterEdgeGutters();
+        // Hiding the dock can move Qt focus to the first sidebar row.
+        focusCentralTimeline();
+    }
 }
 
 bool NavigationUiController::needsUnreadChannelContext(
