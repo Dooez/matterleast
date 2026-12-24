@@ -1,4 +1,5 @@
 #include <QtTest>
+#include "navigation/VimOptions.h"
 
 #include <QAction>
 #include <QBuffer>
@@ -93,6 +94,7 @@ class Server final : public QTcpServer
 public:
     QString secondMessage;
     bool secondHasImage = true;
+    bool secondEdited = false;
     bool channelMode = false;
 
     Server()
@@ -117,6 +119,7 @@ public:
                         post(RootId, QStringLiteral("Message above the picture"), base, false);
                     QJsonObject image =
                         post(ImagePostId, secondMessage, base + 1000, secondHasImage);
+                    if (secondEdited) image.insert(QStringLiteral("edit_at"), double(base + 2000));
                     if (channelMode) image.insert(QStringLiteral("root_id"), QString());
 
                     QByteArray contentType = "application/json";
@@ -190,12 +193,13 @@ struct Thread {
 };
 
 void openThread(Thread& thread, const QString& secondMessage, bool secondHasImage,
-                bool channelMode = false)
+                bool channelMode = false, bool secondEdited = false)
 {
     thread.server = std::make_unique<Server>();
     thread.server->secondMessage = secondMessage;
     thread.server->secondHasImage = secondHasImage;
     thread.server->channelMode = channelMode;
+    thread.server->secondEdited = secondEdited;
     QVERIFY(thread.server->listen(QHostAddress::LocalHost));
     thread.manager = std::make_unique<AccountManager>();
     thread.account = &AccountTestSession::createAccount(*thread.manager, QStringLiteral("fixture-account"));
@@ -341,6 +345,29 @@ private slots:
         QCOMPARE(composer->toPlainText(), QStringLiteral("Draft"));
     }
 
+    void vimHeaderHintsFollowTimeAndEditMarker()
+    {
+        Thread chat;
+        openThread(chat, QStringLiteral("Edited message"), false, true, true);
+        if (QTest::currentTestFailed()) return;
+        chat.area->openLinkHints(true);
+        auto* overlay = chat.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
+        QVERIFY(overlay && overlay->isVisible());
+        QImage image(overlay->size(), QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        overlay->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        for (auto* post : {chat.rootPost, chat.secondPost}) {
+            auto* label = post->findChild<QLabel*>(post == chat.rootPost
+                ? QStringLiteral("time") : QStringLiteral("postEditedIndicator"));
+            QVERIFY(label && label->isVisible());
+            const auto edge = label->mapTo(overlay->parentWidget(),
+                QPoint(label->width() - 1, label->rect().center().y()));
+            QVERIFY(image.rect().contains(edge + QPoint(8, 0)));
+            QCOMPARE(image.pixelColor(edge).alpha(), 0);
+            QCOMPARE(image.pixelColor(edge + QPoint(8, 0)), QColor(255, 216, 64));
+        }
+    }
+
     void linkHintsActivateExistingAndNewThreads()
     {
         Thread channel;
@@ -428,6 +455,15 @@ private slots:
         QCOMPARE(toggled.takeFirst().first().toString(), RootId);
         channel.area->openLinkHints(true, true);
         QTest::keyClick(channel.area.get(), Qt::Key_S);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
+
+        auto* reverse = VimOptions::modifierOption(VimOptions::ReverseTab);
+        const auto original = reverse->value();
+        const auto restoreReverse = qScopeGuard([&] { reverse->setValue(original); });
+        reverse->setValue(int(Qt::AltModifier));
+        channel.area->openLinkHints(true);
+        QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::AltModifier);
         QCOMPARE(tabs.count(), 1);
         QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
     }

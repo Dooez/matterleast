@@ -224,13 +224,13 @@ void ChannelQuickList::refreshThreads()
     sources_.refreshThreads();
 }
 
-void ChannelQuickList::activateItem(SidebarTreeNode* current)
+bool ChannelQuickList::activateItem(SidebarTreeNode* current)
 {
-    if (refreshing_ || !current) return;
+    if (refreshing_ || !current) return false;
     const QString accountId = current->data(SidebarItem::AccountIdRole).toString();
     Backend* owner = sources_.backend(accountId);
     auto* account = sources_.account(accountId);
-    if (!account) return;
+    if (!account) return false;
     auto* model = &account->following();
     const QString key = current->data(FollowingKeyRole).toString();
     const bool repeatedActivation =
@@ -263,7 +263,7 @@ void ChannelQuickList::activateItem(SidebarTreeNode* current)
         retainedFromFollowing_ = false;
         lastActivatedKey_ = key;
         account->navigation().openChannel(channelId);
-        return;
+        return true;
     }
 
     const FollowingModel::Entry* entry = modelEntry;
@@ -297,20 +297,20 @@ void ChannelQuickList::activateItem(SidebarTreeNode* current)
         }
     }
     if (!entry) {
-        return;
+        return false;
     }
 
     lastActivatedKey_ = key;
 
     if (entry->isThread()) {
         openFollowingThread(*account, *entry);
-        return;
+        return true;
     }
 
     BackendChannel* channel = account->storage()->getChannelById(channelId);
     if (!channel) {
         if (owner) emit channelSelected(channelId, owner);
-        return;
+        return owner != nullptr;
     }
 
     auto* page = pageHost_ ? pageHost_->currentPage() : nullptr;
@@ -324,7 +324,7 @@ void ChannelQuickList::activateItem(SidebarTreeNode* current)
         if (owner && entry->requiresAttention())
             emit conversationAttentionReactivated(channelId, owner);
         account->navigation().openChannel(channelId);
-        return;
+        return true;
     }
 
     const QPointer<ChannelQuickList> guard(this);
@@ -335,6 +335,7 @@ void ChannelQuickList::activateItem(SidebarTreeNode* current)
                 && guard->sources_.backend(accountId) == session.data()
                 && guard->retainedKey_ == key && guard->lastActivatedKey_ == key;
         });
+    return true;
 }
 
 void ChannelQuickList::releaseSelectionRetention()

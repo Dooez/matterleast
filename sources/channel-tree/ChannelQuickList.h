@@ -62,7 +62,8 @@ protected:
 
 private:
     friend class VimNavigation;
-    void activateItem(SidebarTreeNode* item);
+    friend class MainWindow;
+    bool activateItem(SidebarTreeNode* item);
     void updateDirectUser(const QString& accountId, const BackendUser& user);
     SidebarQueueSources sources_;
     QPointer<ChannelPageHost> pageHost_;

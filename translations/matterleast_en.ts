@@ -8190,22 +8190,6 @@ Channel: %3</source>
         <translation>Enable Vim mode</translation>
     </message>
     <message>
-        <source>Scroll down</source>
-        <translation>Scroll down</translation>
-    </message>
-    <message>
-        <source>Scroll up</source>
-        <translation>Scroll up</translation>
-    </message>
-    <message>
-        <source>Half page down</source>
-        <translation>Half page down</translation>
-    </message>
-    <message>
-        <source>Half page up</source>
-        <translation>Half page up</translation>
-    </message>
-    <message>
         <source>Clear</source>
         <translation>Clear</translation>
     </message>
@@ -8214,28 +8198,12 @@ Channel: %3</source>
         <translation>Reset to defaults</translation>
     </message>
     <message>
-        <source>Choose a single unused key combination.</source>
-        <translation>Choose a single unused key combination.</translation>
+        <source>Press keys in order to record a sequence of up to four steps. Cancel and hint deletion use one step.</source>
+        <translation>Press keys in order to record a sequence of up to four steps. Cancel and hint deletion use one step.</translation>
     </message>
     <message>
-        <source>Ctrl+O / Ctrl+I — back / forward
-G — newest message
-gt / gT — next / previous tab
-gc / ga / gs — Channels / Activity / sidebar
-gm / gh / gl — main / left / right
-gi — focus composer • i / I — type • Esc — cancel or leave
-/ — Find • f / F — follow / new tab
-Message headers open the menu.
-Shift reverses tab choice. Ctrl opens the context menu.</source>
-        <translation>Ctrl+O / Ctrl+I — back / forward
-G — newest message
-gt / gT — next / previous tab
-gc / ga / gs — Channels / Activity / sidebar
-gm / gh / gl — main / left / right
-gi — focus composer • i / I — type • Esc — cancel or leave
-/ — Find • f / F — follow / new tab
-Message headers open the menu.
-Shift reverses tab choice. Ctrl opens the context menu.</translation>
+        <source>Choose different modifiers for follow actions.</source>
+        <translation>Choose different modifiers for follow actions.</translation>
     </message>
     <message>
         <location filename="../sources/SettingsWindow.cpp" line="285"/>
@@ -12582,6 +12550,117 @@ Failed to change plugin state.</source>
     <message>
         <source>Could not save the image. Check free space and try again.</source>
         <translation>Could not save the image. Check free space and try again.</translation>
+    </message>
+</context>
+<context>
+    <name>VimOptions</name>
+    <message>
+        <source>Scroll down</source>
+        <translation>Scroll down</translation>
+    </message>
+    <message>
+        <source>Scroll up</source>
+        <translation>Scroll up</translation>
+    </message>
+    <message>
+        <source>Half page down</source>
+        <translation>Half page down</translation>
+    </message>
+    <message>
+        <source>Half page up</source>
+        <translation>Half page up</translation>
+    </message>
+    <message>
+        <source>Back in history</source>
+        <translation>Back in history</translation>
+    </message>
+    <message>
+        <source>Forward in history</source>
+        <translation>Forward in history</translation>
+    </message>
+    <message>
+        <source>Newest message</source>
+        <translation>Newest message</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>Next tab</translation>
+    </message>
+    <message>
+        <source>Previous tab</source>
+        <translation>Previous tab</translation>
+    </message>
+    <message>
+        <source>Focus Channels</source>
+        <translation>Focus Channels</translation>
+    </message>
+    <message>
+        <source>Focus Activity</source>
+        <translation>Focus Activity</translation>
+    </message>
+    <message>
+        <source>Focus sidebar</source>
+        <translation>Focus sidebar</translation>
+    </message>
+    <message>
+        <source>Focus main pane</source>
+        <translation>Focus main pane</translation>
+    </message>
+    <message>
+        <source>Move focus left</source>
+        <translation>Move focus left</translation>
+    </message>
+    <message>
+        <source>Move focus right</source>
+        <translation>Move focus right</translation>
+    </message>
+    <message>
+        <source>Focus composer</source>
+        <translation>Focus composer</translation>
+    </message>
+    <message>
+        <source>Start typing</source>
+        <translation>Start typing</translation>
+    </message>
+    <message>
+        <source>Start typing (alternate)</source>
+        <translation>Start typing (alternate)</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Find</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <translation>Follow</translation>
+    </message>
+    <message>
+        <source>Follow in new tab</source>
+        <translation>Follow in new tab</translation>
+    </message>
+    <message>
+        <source>Cancel or leave mode</source>
+        <translation>Cancel or leave mode</translation>
+    </message>
+    <message>
+        <source>Erase last hint letter</source>
+        <translation>Erase last hint letter</translation>
+    </message>
+    <message>
+        <source>Cancel requires one key combination. Hint deletion accepts at most one.</source>
+        <translation>Cancel requires one key combination. Hint deletion accepts at most one.</translation>
+    </message>
+    <message>
+        <source>%1 conflicts with %2.</source>
+        <translation>%1 conflicts with %2.</translation>
+    </message>
+    <message>
+        <source>Reverse tab choice</source>
+        <translation>Reverse tab choice</translation>
+    </message>
+    <message>
+        <source>Open context menu</source>
+        <translation>Open context menu</translation>
     </message>
 </context>
 </TS>

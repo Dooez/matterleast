@@ -113,9 +113,21 @@ desktop defaults. The Widgets layer handles QKeySequence, settings and dispatch.
 Media viewer and call controls remain local to their respective windows.
 
 Ctrl+K focuses the Channels filter and selects the current query. Enter applies
-the filter immediately and opens the first matching conversation. With a
-selection in the message editor Ctrl+K inserts a link, as does Ctrl+Alt+K
-regardless of selection. Ctrl+Shift+K opens the account conversation picker.
+the filter immediately and opens the first matching conversation. In Vim
+mode the configured channel switch shortcut works across all main window
+zones, including typing with selected text. With Vim mode disabled, Ctrl+K
+inserts a link when the composer has a selection. Ctrl+Alt+K inserts a link
+in either mode. Ctrl+Shift+K opens the account conversation picker.
+
+In Channels and Activity, Escape in the filter applies pending text immediately
+and focuses the list. Up and Down also work while typing, keeping the cursor
+in the filter and highlighting results without opening them. Each new query
+highlights the first matching conversation, skipping group headings.
+Enter opens the highlighted result. Escape in the list clears
+the query before any thread-close action. With no query, Escape in the field
+simply returns focus to the list. Vim hints also work on filtered rows.
+Opening a result with Enter or a hint clears the query. Cancelling hints or
+opening a context menu leaves it intact.
 Alt+Up/Down cycles through expanded channel rows in tree order. Adding Shift
 includes unread rows inside collapsed categories without expanding them. Hidden
 rows are excluded and account identity is preserved. Ctrl+U attaches a file
@@ -126,12 +138,21 @@ existing page-key bindings.
 ## Desktop Vim mode
 
 Settings → Navigation → Vim mode enables modal keyboard navigation. It defaults
-to off. The four movement bindings can be changed, cleared or reset there.
-Changes apply when settings are accepted. The ordinary shortcut catalog and
-Alt+F hints remain independent.
+to off. Every command and both follow modifiers can be rebound there.
+Record up to four key combinations in order. Commands may share a prefix
+but a complete command cannot also start a longer one. Clear removes a
+binding. Cancel requires one combination and must remain available during
+a sequence. Erase last hint letter takes at most one combination and defaults
+to Backspace. Reset restores all Vim defaults. Accepting settings updates
+dispatch and Keyboard shortcuts help. The ordinary shortcut catalog, post
+menu accelerators and Alt+F hints remain independent.
+
+The keys below are defaults.
 
 A highlight outlines the active sidebar, central timeline, right-hand thread
-or composer. A thread in a central tab occupies the main zone. Type sequences
+or composer. The composer outline encloses the full panel, including its
+action buttons, staged attachments and pinned formatting tools. Keyboard
+focus stays in the editor. A thread in a central tab occupies the main zone. Type sequences
 one key at a time. Escape cancels an unfinished sequence.
 
 | Keys | Action |
@@ -145,8 +166,11 @@ one key at a time. Escape cancels an unfinished sequence.
 | gm / gh / gl | Focus main / move left / move right |
 | gi | Focus the composer in normal mode |
 | i / I | Start typing in the composer |
-| / | Find in the focused conversation |
+| / | Find in the focused conversation or select the filter text in the current sidebar tab |
 | f / F | Follow a visible target / prefer a new tab |
+
+On the standard Russian layout, both the physical US slash key (period)
+and the slash typed with Shift+Backslash match a Vim `/` binding.
 
 In Channels and Activity, unused keys no longer select rows by name or
 activate them. The sidebar filter still accepts text, and window shortcuts,

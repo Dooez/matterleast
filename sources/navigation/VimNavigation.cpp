@@ -1,5 +1,6 @@
 #include "NavigationUiController.h"
 #include "VimOptions.h"
+#include "ui/ShortcutBindings.h"
 #include "LinkHints.h"
 #include "AppNavigationService.h"
 #include "backend/Account.h"
@@ -15,6 +16,8 @@
 #include <QApplication>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QLayout>
+#include <QLabel>
 #include <QPainter>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -27,7 +30,7 @@ class ZoneFrame final : public QWidget {
 public:
     static QWidget* outlineParent(QWidget* target)
     {
-        if (qobject_cast<ChatLogWidget*>(target)) {
+        if (qobject_cast<ChatLogWidget*>(target) || qobject_cast<OutgoingPostCreator*>(target)) {
             for (auto* parent = target->parentWidget(); parent; parent = parent->parentWidget())
                 if (qobject_cast<ChatArea*>(parent)) return parent;
         }
@@ -35,34 +38,71 @@ public:
     }
     explicit ZoneFrame(QWidget* target) : QWidget(outlineParent(target)), zone(target)
     {
+        if (qobject_cast<OutgoingPostCreator*>(target)) {
+            panel = parentWidget()->findChild<QLayout*>(QStringLiteral("composerPanelLayout"));
+            if (panel) {
+                // Keep the mode label above the panel, clear of the editor and buttons.
+                composerBadge = new QLabel(parentWidget());
+                composerBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
+                composerBadge->setBackgroundRole(QPalette::Highlight);
+                composerBadge->setForegroundRole(QPalette::HighlightedText);
+                composerBadge->setAutoFillBackground(true);
+                composerBadge->setContentsMargins(6, 1, 6, 1);
+                composerBadge->setTextFormat(Qt::PlainText);
+                composerBadge->hide();
+            }
+        }
         setObjectName(QStringLiteral("vimZone"));
         setAttribute(Qt::WA_TransparentForMouseEvents);
         updateBounds();
         show();
     }
-    // Keyboard focus stays on the log. Its sibling header shares the outline.
+    ~ZoneFrame() override { delete composerBadge.data(); }
+
+    // Keep keyboard focus on the actual editor or timeline.
     QPointer<QWidget> zone;
+    QPointer<QLayout> panel;
+    QPointer<QLabel> composerBadge;
+    QString modeText() const
+    {
+        return typing ? QStringLiteral("INSERT") : pending.toString(QKeySequence::NativeText);
+    }
+    void refresh()
+    {
+        if (composerBadge) {
+            composerBadge->setText(modeText());
+            composerBadge->adjustSize();
+            composerBadge->move(qMax(0, geometry().right() - composerBadge->width()), qMax(0, y() - composerBadge->height()));
+            composerBadge->setVisible(typing || !pending.isEmpty());
+        }
+        update();
+    }
     void updateBounds()
     {
         if (!zone) return;
         auto bounds = parentWidget()->rect();
-        if (zone != parentWidget())
+        if (panel)
+            bounds = panel->geometry();
+        else if (zone != parentWidget())
             bounds.setBottom(zone->mapTo(parentWidget(), zone->rect().bottomLeft()).y());
         setGeometry(bounds);
+        if (panel) refresh();
     }
     bool typing = false;
-    bool pending = false;
+    QKeySequence pending;
     void paintEvent(QPaintEvent*) override
     {
         QPainter p(this);
         p.setPen(QPen(palette().highlight(), 2, typing ? Qt::DashLine : Qt::SolidLine));
         p.drawRect(rect().adjusted(1, 1, -1, -1));
-        if (pending || typing) {
+        if (!composerBadge && (!pending.isEmpty() || typing)) {
             const int top = zone && zone != parentWidget() ? zone->mapTo(parentWidget(), QPoint()).y() : 0;
-            QRect badge(width()-54, top+2, 52, fontMetrics().height()+2);
+            const auto text = modeText();
+            const int w = qMin(width(), fontMetrics().horizontalAdvance(text) + 12);
+            QRect badge(width()-w-2, top+2, w, fontMetrics().height()+2);
             p.fillRect(badge, palette().highlight());
             p.setPen(palette().highlightedText().color());
-            p.drawText(badge, Qt::AlignCenter, pending ? QStringLiteral("g") : QStringLiteral("INSERT"));
+            p.drawText(badge, Qt::AlignCenter, text);
         }
     }
 };
@@ -134,13 +174,19 @@ public:
     LinkHints hints{0};
 };
 
-int commandKey(int key)
+// The Russian layout puts a period on the US slash key. Check the
+// physical key so a period on an English layout stays independently bindable.
+bool slashPosition(const QKeyEvent& event)
 {
-    if (key < 0x410 || key > 0x42f) return key;
-    const auto russian = QStringLiteral("ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ");
-    const auto index = russian.indexOf(QChar(ushort(key)));
-    return index < 0 ? key : QStringLiteral("QWERTYUIOPASDFGHJKLZXCVBNM").at(index).unicode();
+#if defined(Q_OS_WIN)
+    return event.nativeScanCode() == 0x35;
+#elif defined(Q_OS_MACOS)
+    return event.nativeVirtualKey() == 0x2c;
+#else
+    return event.nativeScanCode() == 61; // XKB AB10
+#endif
 }
+
 }
 
 class VimNavigation final : public QObject {
@@ -150,6 +196,8 @@ class VimNavigation final : public QObject {
     QPointer<SidebarHints> sidebarHints;
     bool enabled = false;
     int insertKey = 0;
+    QKeySequence bindings[VimOptions::Count];
+    QKeySequence switchKey = Shortcuts::sequence(Shortcuts::Switch);
 
     SidebarTreeView* sidebar() const
     {
@@ -164,7 +212,7 @@ class VimNavigation final : public QObject {
     void cancel()
     {
         delete sidebarHints.data();
-        if (frame) { frame->pending = false; frame->update(); }
+        if (frame) { frame->pending = QKeySequence(); frame->refresh(); }
     }
     void focus(QWidget* zone, bool typing = false, bool move = true)
     {
@@ -176,7 +224,7 @@ class VimNavigation final : public QObject {
         }
         frame->typing = typing;
         frame->raise();
-        frame->update();
+        frame->refresh();
         if (move) zone->setFocus(Qt::ShortcutFocusReason);
     }
     static ChatLogWidget* logFor(ChatArea* area)
@@ -197,21 +245,23 @@ class VimNavigation final : public QObject {
     {
         auto* tree = sidebarHints->view;
         const auto row = sidebarHints->rows.at(selected);
-        const bool tab = sidebarHints->inverted != mods.testFlag(Qt::ShiftModifier);
+        const bool tab = sidebarHints->inverted != mods.testFlag(VimOptions::modifier(VimOptions::ReverseTab));
         cancel();
         if (!row.index.isValid() || !tree->isVisible() || tree->indexAt(row.point) != row.index) return;
         const auto current = snapshot(tree, row.index);
         if (current.account != row.account || current.channel != row.channel
             || current.thread != row.thread || current.point != row.point) return;
         auto* item = tree->itemFromIndex(row.index);
-        if (mods.testFlag(Qt::ControlModifier)) {
+        if (mods.testFlag(VimOptions::modifier(VimOptions::Menu))) {
             emit tree->customContextMenuRequested(row.point);
             return;
         }
         const bool activity = tree == win.recentChannels;
         if (!tab) {
-            if (activity) win.recentChannels->activateItem(item);
-            else nav.channelTree->activateChannelItem(item);
+            if (activity) {
+                if (!win.recentChannels->activateItem(item)) return;
+            } else nav.channelTree->activateChannelItem(item);
+            win.clearSidebarSearch();
             return;
         }
         auto* owner = activity ? win.recentChannels->sources_.account(row.account)
@@ -221,7 +271,8 @@ class VimNavigation final : public QObject {
         else if (auto* entry = owner->following().findEntry(row.channel, row.thread)) {
             if (entry->synthetic) owner->navigation().openPostInTab(row.thread);
             else owner->navigation().openThreadInTab(row.channel, row.thread);
-        }
+        } else return;
+        win.clearSidebarSearch();
     }
 
     bool eventFilter(QObject* object, QEvent* event) override
@@ -232,6 +283,10 @@ class VimNavigation final : public QObject {
             && object == frame->zone && qobject_cast<OutgoingPostCreator*>(object)) {
             event->accept();
             return true;
+        }
+        if (frame && frame->panel && type == QEvent::LayoutRequest && object == frame->parentWidget()) {
+            // The application filter runs before Qt lays out pinned tools and previews.
+            QTimer::singleShot(0, frame.data(), &ZoneFrame::updateBounds);
         }
         if (frame && ((type == QEvent::Resize && object == frame->parentWidget())
                       || ((type == QEvent::Move || type == QEvent::Resize) && frame->zone
@@ -276,7 +331,7 @@ class VimNavigation final : public QObject {
         if (type == QEvent::FocusIn || type == QEvent::MouseButtonPress) {
             const bool click = type == QEvent::MouseButtonPress;
             if (click) cancel();
-            if (contains(win.channelTabs, w)) {
+            if (contains(win.channelTabs, w) || w == win.sidebarFilterEdit) {
                 if (sidebar()) focus(sidebar(), false, false);
                 else focus(win.channelTabs, false, false);
             }
@@ -300,6 +355,16 @@ class VimNavigation final : public QObject {
             }
             return false;
         }
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (!detached && type != QEvent::KeyRelease
+            && QKeySequence(key->key() | int(key->modifiers())) == switchKey) {
+            key->accept();
+            if (type == QEvent::KeyPress && !key->isAutoRepeat()) {
+                cancel();
+                win.focusSidebarSearch(true);
+            }
+            return true;
+        }
         if (!frame || !frame->isVisible() || frame->window() != w->window()) return false;
         auto* zone = frame->zone.data();
         if (!zone) return false;
@@ -307,8 +372,17 @@ class VimNavigation final : public QObject {
         auto* input = area ? composerFor(area) : nullptr;
         if (qobject_cast<QLineEdit*>(w) || (w->testAttribute(Qt::WA_InputMethodEnabled)
             && !contains(input, w) && !qobject_cast<SidebarTreeView*>(w))) return false;
-        auto* key = static_cast<QKeyEvent*>(event);
-        const int code = commandKey(key->key());
+        using namespace VimOptions;
+        int code = commandKey(key->key());
+        auto modifiers = key->modifiers();
+        if (!frame->typing && !sidebarHints) {
+            if (code == Qt::Key_Period && slashPosition(*key))
+                code = Qt::Key_Slash;
+            else if (modifiers == Qt::ShiftModifier && key->text() == QStringLiteral("/")) {
+                code = Qt::Key_Slash;
+                modifiers = Qt::NoModifier;
+            }
+        }
         if (type == QEvent::KeyRelease) {
             if (insertKey == code && !key->isAutoRepeat()) insertKey = 0;
             return false;
@@ -319,37 +393,45 @@ class VimNavigation final : public QObject {
         }
         const bool shift = key->modifiers() == Qt::ShiftModifier;
         const bool plain = !key->modifiers();
-        const bool esc = plain && code == Qt::Key_Escape;
         const bool editor = zone == input;
-        if (frame->typing) {
-            if (!esc || !input || !input->canReplyInline() || input->isScheduledEditing()
-                || input->isRecordingVoiceMessage()
-                || !input->property(PostProps::ReplyToPostId).toString().isEmpty()) return false;
-        }
         if (code == Qt::Key_Control || code == Qt::Key_Shift || code == Qt::Key_Alt || code == Qt::Key_Meta)
             return false;
-        int motion = -1;
-        if (!editor && !frame->pending && !sidebarHints) {
-            const QKeySequence stroke(code | int(key->modifiers()));
-            for (int i = 0; i < 4; ++i)
-                if (stroke == VimOptions::binding(i)) motion = i;
+        const int stroke = code | int(modifiers);
+        const bool cancelKey = bindings[Cancel] == QKeySequence(stroke);
+        if (frame->typing && (!cancelKey || !input || !input->canReplyInline() || input->isScheduledEditing()
+            || input->isRecordingVoiceMessage()
+            || !input->property(PostProps::ReplyToPostId).toString().isEmpty())) return false;
+
+        const bool pending = !frame->pending.isEmpty();
+        const auto sequence = append(frame->pending, stroke);
+        int command = -1;
+        bool prefix = false;
+        if (!sidebarHints && !cancelKey) {
+            for (int i = 0; i < Cancel; ++i) {
+                if (bindings[i].isEmpty()) continue;
+                if (editor && (i <= HalfUp || i == Newest || i == Find || i == Follow || i == FollowTab))
+                    continue;
+                if (!area && (i == Newest || i == Insert || i == AlternateInsert)) continue;
+                if (i == Find && !area && !contains(win.channelTabs, zone)) continue;
+                if (detached && ((i >= NextTab && i <= Right) || i == Back || i == Forward)) continue;
+                const auto match = sequence.matches(bindings[i]);
+                if (match == QKeySequence::PartialMatch) prefix = true;
+                if (match == QKeySequence::ExactMatch) { command = i; break; }
+            }
         }
-        const bool history = !detached && key->modifiers() == Qt::ControlModifier
-            && (code == Qt::Key_O || code == Qt::Key_I);
-        const bool newest = area && !editor && shift && code == Qt::Key_G;
-        const bool prefix = plain && code == Qt::Key_G;
-        const bool insert = area && (plain || shift) && code == Qt::Key_I;
-        const bool hints = !editor && (plain || shift) && code == Qt::Key_F;
-        const bool find = area && !editor && plain && code == Qt::Key_Slash;
+        const bool movement = command >= Down && command <= HalfUp;
         const bool editing = editor && (key->matches(QKeySequence::Paste) || key->matches(QKeySequence::Cut)
             || key->matches(QKeySequence::Undo) || key->matches(QKeySequence::Redo)
             || code == Qt::Key_Backspace || code == Qt::Key_Delete || code == Qt::Key_Return
             || code == Qt::Key_Enter);
-        if (!history && !editing && !sidebarHints && !frame->pending && motion < 0 && !newest && !prefix && !insert && !hints && !find
-            && !(editor && (esc || plain || shift))) {
+        if (!editing && !sidebarHints && !pending && !prefix && command < 0
+            && !(editor && (cancelKey || plain || shift))) {
             // Let window shortcuts resolve first. Unclaimed keys must not
             // reach the tree's incremental search or row activation handlers.
-            if (type == QEvent::KeyPress && !esc && code != Qt::Key_Tab && code != Qt::Key_Backtab
+            if (win.sidebarFilterEdit && !win.sidebarFilterEdit->text().isEmpty() && plain
+                && (code == Qt::Key_Up || code == Qt::Key_Down || code == Qt::Key_Return || code == Qt::Key_Enter))
+                return false;
+            if (type == QEvent::KeyPress && code != Qt::Key_Escape && code != Qt::Key_Tab && code != Qt::Key_Backtab
                 && (w == nav.channelTree || w == win.recentChannels)) {
                 key->accept();
                 return true;
@@ -357,58 +439,77 @@ class VimNavigation final : public QObject {
             return false;
         }
         key->accept();
-        if (type == QEvent::ShortcutOverride || (key->isAutoRepeat() && motion < 0)) return true;
+        if (type == QEvent::ShortcutOverride || (key->isAutoRepeat() && (!movement || pending))) return true;
+        if (cancelKey) {
+            if (sidebarHints || pending) cancel();
+            else if (frame->typing) focus(input);
+            else timeline(area);
+            return true;
+        }
         if (sidebarHints) {
-            if (esc) cancel();
-            else if (code == Qt::Key_Backspace) sidebarHints->hints.backspace();
+            if (bindings[HintBackspace] == QKeySequence(stroke)) sidebarHints->hints.backspace();
             else {
                 const int selected = sidebarHints->hints.type(code);
                 if (selected >= 0) follow(selected, key->modifiers());
             }
             if (sidebarHints) sidebarHints->update();
-        } else if (frame->pending) {
-            cancel();
-            if (esc || (!plain && !shift)) return true;
-            if (code == Qt::Key_T && !detached) {
-                if (shift) nav.activatePreviousTab(); else nav.activateNextTab();
-                timeline(nav.centralTabArea());
-            } else if (plain && code == Qt::Key_I && input) focus(input);
-            else if (plain && !detached) {
-                if (code == Qt::Key_C || code == Qt::Key_A || code == Qt::Key_S) {
-                    if (code == Qt::Key_C) win.showChannelsSidebar();
-                    if (code == Qt::Key_A) win.channelTabs->setCurrentWidget(win._unreadPage);
-                    if (sidebar()) focus(sidebar()); else focus(win.channelTabs);
-                } else if (code == Qt::Key_M) timeline(main);
-                else if (code == Qt::Key_L) {
-                    if (contains(win.channelTabs, zone)) timeline(main);
-                    else if (area != right && right) timeline(right);
-                } else if (code == Qt::Key_H) {
-                    if (right && area == right) timeline(main);
-                    else if (!contains(win.channelTabs, zone)) {
-                        if (sidebar()) focus(sidebar()); else focus(win.channelTabs);
-                    }
-                }
-            }
-        } else if (history) {
-            if (code == Qt::Key_O) nav.goBack();
-            else nav.goForward();
-        } else if (prefix) { frame->pending = true; frame->update(); }
-        else if (esc && frame->typing) focus(input);
-        else if (esc) timeline(area);
-        else if (insert) { insertKey = code; focus(input, true); }
-        else if (newest) area->goToNewest();
-        else if (find) area->openFind();
-        else if (hints) {
-            if (area) area->openLinkHints(true, shift);
-            else if (sidebar()) sidebarHints = new SidebarHints(sidebar(), shift);
-        } else if (motion >= 0) {
-            const int delta = (motion % 2 ? -1 : 1) * (motion < 2 ? 60 : zone->height()/2);
+            return true;
+        }
+        if (prefix && command < 0) {
+            frame->pending = sequence;
+            frame->refresh();
+            return true;
+        }
+        if (pending) cancel();
+        if (command == Composer) {
+            if (input) focus(input);
+        } else if (command == Insert || command == AlternateInsert) {
+            if (input) { insertKey = code; focus(input, true); }
+        } else if (command == Newest) {
+            area->goToNewest();
+        } else if (command == Find) {
+            if (area) area->openFind();
+            else win.focusSidebarSearch(false);
+        } else if (command == Follow || command == FollowTab) {
+            if (area) area->openLinkHints(true, command == FollowTab);
+            else if (sidebar()) sidebarHints = new SidebarHints(sidebar(), command == FollowTab);
+        } else if (movement) {
+            const int delta = (command == Up || command == HalfUp ? -1 : 1)
+                * (command == Down || command == Up ? 60 : zone->height()/2);
             if (area) logFor(area)->scrollByUserStep(delta);
             else if (auto* tree = sidebar()) {
                 auto* bar = tree->verticalScrollBar();
                 const int unit = tree->verticalScrollMode() == QAbstractItemView::ScrollPerPixel
                     ? 1 : qMax(1, tree->sizeHintForRow(0));
                 bar->setValue(bar->value() + qRound(double(delta)/unit));
+            }
+        } else if (!detached) {
+            switch (command) {
+            case Back: nav.goBack(); break;
+            case Forward: nav.goForward(); break;
+            case NextTab:
+            case PreviousTab:
+                if (command == PreviousTab) nav.activatePreviousTab(); else nav.activateNextTab();
+                timeline(nav.centralTabArea());
+                break;
+            case Channels:
+            case Activity:
+            case Sidebar:
+                if (command == Channels) win.showChannelsSidebar();
+                if (command == Activity) win.channelTabs->setCurrentWidget(win._unreadPage);
+                if (sidebar()) focus(sidebar()); else focus(win.channelTabs);
+                break;
+            case Main: timeline(main); break;
+            case Right:
+                if (contains(win.channelTabs, zone)) timeline(main);
+                else if (area != right && right) timeline(right);
+                break;
+            case Left:
+                if (right && area == right) timeline(main);
+                else if (!contains(win.channelTabs, zone)) {
+                    if (sidebar()) focus(sidebar()); else focus(win.channelTabs);
+                }
+                break;
             }
         }
         return true;
@@ -417,6 +518,16 @@ public:
     explicit VimNavigation(NavigationUiController& owner)
         : QObject(&owner), nav(owner), win(owner.window)
     {
+        connect(Shortcuts::option(Shortcuts::Switch), &MLOptionObject::changed, this, [this] {
+            switchKey = Shortcuts::sequence(Shortcuts::Switch);
+        });
+        for (int i = 0; i < VimOptions::Count; ++i) {
+            bindings[i] = VimOptions::binding(i);
+            connect(VimOptions::option(i), &MLOptionObject::changed, this, [this, i] {
+                bindings[i] = VimOptions::binding(i);
+                cancel();
+            });
+        }
         const auto apply = [this] {
             enabled = VimOptions::enabled()->value().toBool();
             cancel();

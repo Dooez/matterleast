@@ -233,6 +233,7 @@ protected:
 
 private:
     friend class VimNavigation;
+    friend class MainWindow;
     void attachTeamToAccountRoot(SidebarTreeNode* team);
     using ScopedId = QPair<QString, QString>;
     // Keep the remote identifier local to its owning account. The row role

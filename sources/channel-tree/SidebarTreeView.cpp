@@ -1,3 +1,4 @@
+#include "SidebarItem.h"
 #include "SidebarTreeView.h"
 
 #include <QSignalBlocker>
@@ -156,6 +157,33 @@ QList<SidebarTreeNode*> SidebarTreeView::allItems() const
             result.append(item->childNode(j));
     }
     return result;
+}
+
+static bool conversationResult(const QModelIndex& index)
+{
+    const int kind = index.data(SidebarItem::KindRole).toInt();
+    return kind == SidebarItem::Channel || kind == SidebarItem::Thread;
+}
+
+bool SidebarTreeView::hasSearchResult() const
+{
+    return conversationResult(currentIndex()) && !visualRect(currentIndex()).isEmpty();
+}
+
+void SidebarTreeView::highlightSearchResult(int direction)
+{
+    // Use visual tree order, including expanded categories, without triggering
+    // the currentItemChanged navigation that normally follows a cursor move.
+    const QSignalBlocker guard(this);
+    const bool first = !direction || !hasSearchResult();
+    const auto next = [this, direction, first](const QModelIndex& index) {
+        return !first && direction < 0 ? indexAbove(index) : indexBelow(index);
+    };
+    auto index = first ? moveCursor(MoveHome, Qt::NoModifier) : next(currentIndex());
+    while (index.isValid() && !conversationResult(index)) index = next(index);
+    if (!index.isValid() && !first) return;
+    selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    if (index.isValid()) scrollTo(index);
 }
 
 void SidebarTreeView::focusInEvent(QFocusEvent* event)

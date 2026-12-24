@@ -99,16 +99,15 @@ QWidget* makePage(QWidget* parent, QVector<QKeySequenceEdit*>* editors)
     if (!editors && VimOptions::enabled()->value().toBool()) {
         auto* box = new QGroupBox(QCoreApplication::translate("Mattermost::SettingsWindow", "Vim mode"), page);
         auto* commandsLayout = new QFormLayout(box);
-        const char* labels[] = {"Scroll down", "Scroll up", "Half page down", "Half page up"};
-        for (int i = 0; i < 4; ++i) {
+        commandsLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        for (int i = 0; i < VimOptions::Count; ++i) {
             const auto key = VimOptions::binding(i);
             if (!key.isEmpty())
-                commandsLayout->addRow(QCoreApplication::translate("Mattermost::SettingsWindow", labels[i]),
-                                       new QLabel(key.toString(QKeySequence::NativeText), box));
+                commandsLayout->addRow(VimOptions::title(i), new QLabel(key.toString(QKeySequence::NativeText), box));
         }
-        auto* reference = new QLabel(VimOptions::reference(), box);
-        reference->setWordWrap(true);
-        commandsLayout->addRow(reference);
+        for (auto which : {VimOptions::ReverseTab, VimOptions::Menu})
+            commandsLayout->addRow(VimOptions::modifierTitle(which),
+                new QLabel(VimOptions::modifierName(VimOptions::modifier(which)), box));
         layout->addWidget(box);
     }
     layout->addStretch();

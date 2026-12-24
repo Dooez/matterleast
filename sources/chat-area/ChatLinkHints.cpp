@@ -5,6 +5,8 @@
 #include <QLabel>
 #include "ChatLogWidget.h"
 #include "navigation/LinkHints.h"
+#include "navigation/VimOptions.h"
+#include "ui/ShortcutBindings.h"
 #include "post/PostWidget.h"
 #include "ui_ChatArea.h"
 
@@ -47,10 +49,18 @@ QVector<Target> visibleTargets(ChatLogWidget& log, bool menus, bool vim)
         if (!row || !row->isVisible()) continue;
         if (auto* post = qobject_cast<PostWidget*>(row)) {
             if (vim && post->menuHintAnchor()) {
-                QWidget* header = post->findChild<QLabel*>(QStringLiteral("authorName"));
-                if (!header || header->visibleRegion().isEmpty()) header = post->menuHintAnchor();
+                QWidget* header = post->menuHintAnchor();
+                for (const auto& name : {QStringLiteral("postEditedIndicator"), QStringLiteral("time"),
+                                         QStringLiteral("continuationTime")}) {
+                    auto* label = post->findChild<QLabel*>(name);
+                    if (label && label->isVisible() && !label->visibleRegion().isEmpty()) {
+                        header = label;
+                        break;
+                    }
+                }
                 const auto bounds = header->visibleRegion().boundingRect();
-                const QPoint point(bounds.right(), bounds.top() + qMin(10, bounds.height()/2));
+                const QPoint point(bounds.right(), header == post->menuHintAnchor()
+                    ? bounds.top() + qMin(10, bounds.height()/2) : bounds.center().y());
                 if (header->visibleRegion().contains(point))
                     result.push_back({header, nullptr, post, post->post.id, point,
                                       header->mapTo(log.viewport(), point), post->post.id, true});
@@ -227,6 +237,11 @@ private:
         auto* widget = qobject_cast<QWidget*>(object);
         if (!widget || widget->window() != window() || !isVisible()) return false;
         auto* key = static_cast<QKeyEvent*>(event);
+        if (vim && type != QEvent::KeyRelease && !qobject_cast<ChatArea*>(window())
+            && QKeySequence(key->key() | int(key->modifiers())) == Shortcuts::sequence(Shortcuts::Switch)) {
+            dismiss();
+            return false;
+        }
         if (type == QEvent::ShortcutOverride) {
             key->accept();
             return true;
@@ -251,6 +266,16 @@ private:
             if (!key->isAutoRepeat()) composerFocusKey = key->key();
             return true;
         }
+        const QKeySequence stroke(VimOptions::commandKey(key->key()) | int(key->modifiers()));
+        if (vim && stroke == VimOptions::binding(VimOptions::Cancel)) {
+            dismiss();
+            return true;
+        }
+        if (vim && stroke == VimOptions::binding(VimOptions::HintBackspace)) {
+            hints.backspace();
+            update();
+            return true;
+        }
         if (key->modifiers() == Qt::NoModifier && log
             && (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down
                 || key->key() == Qt::Key_PageUp || key->key() == Qt::Key_PageDown)) {
@@ -272,20 +297,19 @@ private:
             rebuild();
             return true;
         }
-        if (key->key() == Qt::Key_Escape) {
+        if (!vim && key->key() == Qt::Key_Escape) {
             dismiss();
-        } else if (key->key() == Qt::Key_Backspace) {
+        } else if (!vim && key->key() == Qt::Key_Backspace) {
             hints.backspace();
             update();
-        } else if (vim && (key->key() == Qt::Key_Control || key->key() == Qt::Key_Shift)) {
-            return true;
-        } else if ((!vim && key->modifiers().testFlag(Qt::ControlModifier))
-                   || (key->modifiers() & (Qt::MetaModifier | Qt::AltModifier))) {
+        } else if (!vim && (key->modifiers() & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier))) {
             dismiss();
         } else {
             if (refreshTimer.isActive()) return true;
             const auto input = key->text();
-            const int selected = hints.type(input.size() == 1 && input.at(0).isLetter() ? input.at(0).unicode() : key->key());
+            const int letter = vim ? VimOptions::commandKey(key->key())
+                : input.size() == 1 && input.at(0).isLetter() ? input.at(0).unicode() : key->key();
+            const int selected = hints.type(letter);
             if (selected < 0) {
                 update();
                 return true;
@@ -298,14 +322,14 @@ private:
                 || !target.anchor->visibleRegion().contains(target.local)
                 || target.anchor->mapTo(parentWidget(), target.local) != target.position)
                 return true;
-            const bool newTab = inverted != key->modifiers().testFlag(Qt::ShiftModifier);
+            const bool newTab = inverted != key->modifiers().testFlag(VimOptions::modifier(VimOptions::ReverseTab));
             if (target.browser && target.browser->anchorAt(target.local) != target.identity) return true;
             if (vim && !target.ownerId.isEmpty()
                 && (!target.post || target.post->post.id != target.ownerId)) return true;
             if (vim && target.post && target.post->menuHintAnchor()) {
                 auto* post = target.post.data();
                 if (!target.browser && post->post.id != target.identity) return true;
-                if (target.header || key->modifiers().testFlag(Qt::ControlModifier)) {
+                if (target.header || key->modifiers().testFlag(VimOptions::modifier(VimOptions::Menu))) {
                     post->openHintMenu(target.anchor->mapToGlobal(target.local));
                 } else if (!target.browser) {
                     if (newTab) post->openThreadInNewTab();
@@ -348,8 +372,18 @@ private:
             const int w = metrics.horizontalAdvance(text) + 10;
             const int h = metrics.height() + 4;
             const auto point = targets[i].position;
-            QRect badge(qBound(0, point.x() - 4, qMax(0, width() - w)),
-                        qBound(0, point.y() - h / 2, qMax(0, height() - h)), w, h);
+            // Keep the activation point inside the label for hit validation.
+            // Only the painted badge sits beyond its trailing edge.
+            const bool afterLabel = targets[i].header && qobject_cast<QLabel*>(targets[i].anchor.data());
+            const int x = point.x() + (afterLabel ? 5 : -4);
+            int y = point.y() - h / 2;
+            if (afterLabel && x + w > width()) {
+                const auto* label = targets[i].anchor.data();
+                y = point.y() - targets[i].local.y() + label->height() + 2;
+                if (y + h > height()) y = point.y() - targets[i].local.y() - h - 2;
+            }
+            QRect badge(qBound(0, x, qMax(0, width() - w)),
+                        qBound(0, y, qMax(0, height() - h)), w, h);
             const auto initial = badge;
             for (int step = 1; occupied.intersects(badge) && step <= 8; ++step) {
                 const int distance = (step + 1) / 2 * (h + 1);

@@ -2801,6 +2801,10 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
         && !QApplication::activePopupWidget() && !QApplication::activeModalWidget()) {
         auto* key = static_cast<QKeyEvent*>(event);
         auto* target = qobject_cast<QWidget*>(watched);
+        if (window.handleSidebarSearchKey(target, key)) {
+            key->accept();
+            return true;
+        }
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
             auto* collection = mainStack
                 ? qobject_cast<PostCollectionView*>(mainStack->currentWidget()) : nullptr;

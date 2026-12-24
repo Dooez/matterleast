@@ -47,6 +47,7 @@
 #include <QTabWidget>
 #include "ui/SidebarTabWidget.h"
 #include <QTimer>
+#include <QKeyEvent>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -910,23 +911,23 @@ void MainWindow::setupChannelTabs()
 	ui->gridLayout_2->setRowStretch(1, 0);
 	ui->gridLayout_2->setColumnStretch(0, 1);
 
-	auto* filterDelay = new QTimer(this);
+	filterDelay = new QTimer(this);
     filterDelay->setSingleShot(true);
     filterDelay->setInterval(100);
-    connect(sidebarFilterEdit, &QLineEdit::textChanged, filterDelay, [filterDelay] { filterDelay->start(); });
+    connect(sidebarFilterEdit, &QLineEdit::textChanged, this, [this] {
+        filterDelay->start();
+    });
     connect(filterDelay, &QTimer::timeout, this, &MainWindow::applySidebarSearch);
     connect(Shortcuts::bind(this, Shortcuts::Switch), &QShortcut::activated, this, [this] {
-        showChannelsSidebar();
-        sidebarFilterEdit->setFocus(Qt::ShortcutFocusReason);
-        sidebarFilterEdit->selectAll();
+        focusSidebarSearch(true);
     });
-    connect(sidebarFilterEdit, &QLineEdit::returnPressed, this, [this, filterDelay] {
+    connect(sidebarFilterEdit, &QLineEdit::returnPressed, this, [this] {
         if (channelTabs->currentWidget() != channelsPage || sidebarFilterEdit->text().trimmed().isEmpty())
             return;
         filterDelay->stop();
         applySidebarSearch();
         if (ui->channelList->stepConversation(1, false, true))
-            sidebarFilterEdit->clear();
+            clearSidebarSearch();
     });
     connect(Shortcuts::bind(this, Shortcuts::Direct), &QShortcut::activated,
             this, &MainWindow::openDirectMessageSearch);
@@ -995,6 +996,63 @@ void MainWindow::setupChannelTabs()
 	});
 }
 
+void MainWindow::focusSidebarSearch(bool channels)
+{
+    if (channels) showChannelsSidebar();
+    if (!sidebarFilterEdit || !sidebarFilterEdit->isEnabled()) return;
+    sidebarFilterEdit->setFocus(Qt::ShortcutFocusReason);
+    sidebarFilterEdit->selectAll();
+}
+
+void MainWindow::clearSidebarSearch()
+{
+    if (!sidebarFilterEdit || sidebarFilterEdit->text().isEmpty()) return;
+    sidebarFilterEdit->clear();
+    filterDelay->stop();
+    applySidebarSearch();
+}
+
+bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
+{
+    if (!sidebarFilterEdit || !target || key->modifiers() != Qt::NoModifier
+        || (target != sidebarFilterEdit && target != ui->channelList && target != recentChannels))
+        return false;
+    SidebarTreeView* tree = channelTabs->currentWidget() == channelsPage
+        ? static_cast<SidebarTreeView*>(ui->channelList) : recentChannels;
+    if (!tree || !tree->isVisible()) return false;
+    const bool editing = target == sidebarFilterEdit;
+    const bool escape = key->key() == Qt::Key_Escape;
+    const bool up = key->key() == Qt::Key_Up;
+    const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+    if (!escape && !up && !enter && key->key() != Qt::Key_Down) return false;
+    if (!editing && target != tree) return false;
+    if (sidebarFilterEdit->text().isEmpty() && !(editing && escape)) return false;
+    if (escape && key->isAutoRepeat()) return true;
+    if (!editing && escape) {
+        clearSidebarSearch();
+        return true;
+    }
+    if (filterDelay->isActive()) {
+        filterDelay->stop();
+        applySidebarSearch();
+    }
+    if (escape) {
+        tree->setFocus(Qt::ShortcutFocusReason);
+    } else if (enter) {
+        if (key->isAutoRepeat()) return true;
+        if (!tree->hasSearchResult()) return !editing;
+        if (tree == recentChannels) {
+            if (!recentChannels->activateItem(tree->currentItem())) return true;
+        } else {
+            ui->channelList->activateChannelItem(tree->currentItem());
+        }
+        clearSidebarSearch();
+    } else {
+        tree->highlightSearchResult(up ? -1 : 1);
+    }
+    return true;
+}
+
 void MainWindow::applySidebarSearch()
 {
     // A text filter never changes the Activity catalog. Only the visible
@@ -1003,6 +1061,12 @@ void MainWindow::applySidebarSearch()
     if (channelTabs && channelTabs->currentWidget() == channelsPage) {
         ui->channelList->setConversationSearchTerm(sidebarFilterEdit->text());
         refreshChannelUnreadFilter();
+    }
+    if (!sidebarFilterEdit->text().trimmed().isEmpty()) {
+        if (channelTabs->currentWidget() == channelsPage)
+            ui->channelList->highlightSearchResult();
+        else if (channelTabs->currentWidget() == _unreadPage)
+            recentChannels->highlightSearchResult();
     }
 }
 

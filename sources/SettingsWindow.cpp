@@ -19,6 +19,7 @@
 
 #include "navigation/VimOptions.h"
 #include <QCheckBox>
+#include <QComboBox>
 #include <QFormLayout>
 #include "ui/ShortcutBindings.h"
 #include "ui/NotificationExceptions.h"
@@ -306,34 +307,46 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             column->addStretch();
             auto* form = new QFormLayout(controls);
             form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-            const QString labels[] = {tr("Scroll down"), tr("Scroll up"),
-                tr("Half page down"), tr("Half page up")};
-            for (int i = 0; i < 4; ++i) {
+            auto* help = new QLabel(tr("Press keys in order to record a sequence of up to four steps. Cancel and hint deletion use one step."), controls);
+            help->setWordWrap(true);
+            form->addRow(help);
+            for (int i = 0; i < VimOptions::Count; ++i) {
                 auto* edit = new QKeySequenceEdit(VimOptions::binding(i), controls);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-                edit->setMaximumSequenceLength(1);
+                if (i >= VimOptions::Cancel) edit->setMaximumSequenceLength(1);
 #endif
-                edit->setAccessibleName(labels[i]);
-                edit->setObjectName(QStringLiteral("vimMotion%1").arg(i));
+                edit->setAccessibleName(VimOptions::title(i));
+                edit->setObjectName(i <= VimOptions::HalfUp ? QStringLiteral("vimMotion%1").arg(i)
+                    : QStringLiteral("vimKey_") + QString::fromLatin1(VimOptions::commands[i].name));
                 vimKeys_.append(edit);
                 auto* row = new QHBoxLayout;
-                row->addWidget(edit);
-                auto* clear = new QPushButton(tr("Clear"), controls);
-                clear->setAutoDefault(false);
-                connect(clear, &QPushButton::clicked, edit, &QKeySequenceEdit::clear);
-                row->addWidget(clear);
-                form->addRow(labels[i], row);
+                row->addWidget(edit, 1);
+                if (i != VimOptions::Cancel) {
+                    auto* clear = new QPushButton(tr("Clear"), controls);
+                    clear->setAutoDefault(false);
+                    connect(clear, &QPushButton::clicked, edit, &QKeySequenceEdit::clear);
+                    row->addWidget(clear);
+                }
+                form->addRow(VimOptions::title(i), row);
+            }
+            for (auto which : {VimOptions::ReverseTab, VimOptions::Menu}) {
+                auto* combo = new QComboBox(controls);
+                for (auto mod : {Qt::ShiftModifier, Qt::ControlModifier, Qt::AltModifier, Qt::MetaModifier})
+                    combo->addItem(VimOptions::modifierName(mod), int(mod));
+                combo->setCurrentIndex(combo->findData(int(VimOptions::modifier(which))));
+                vimModifiers_.append(combo);
+                form->addRow(VimOptions::modifierTitle(which), combo);
             }
             auto* reset = new QPushButton(tr("Reset to defaults"), controls);
             reset->setAutoDefault(false);
             connect(reset, &QPushButton::clicked, this, [this] {
-                for (int i = 0; i < 4; ++i)
-                    vimKeys_[i]->setKeySequence(QKeySequence(QString::fromLatin1(VimOptions::defaults[i])));
+                for (int i = 0; i < VimOptions::Count; ++i)
+                    vimKeys_[i]->setKeySequence(QKeySequence::fromString(
+                        QString::fromLatin1(VimOptions::commands[i].initial), QKeySequence::PortableText));
+                vimModifiers_[VimOptions::ReverseTab]->setCurrentIndex(0);
+                vimModifiers_[VimOptions::Menu]->setCurrentIndex(1);
             });
             form->addRow(reset);
-            auto* help = new QLabel(VimOptions::reference(), controls);
-            help->setWordWrap(true);
-            form->addRow(help);
             controls->setVisible(vimEnabled_->isChecked());
             connect(vimEnabled_, &QCheckBox::toggled, controls, &QWidget::setVisible);
             tabs->addTab(scroll, tr("Vim mode"));
@@ -428,17 +441,17 @@ SettingsWindow::~SettingsWindow()
 
 void SettingsWindow::accept()
 {
-    QVector<QKeySequence> reserved;
-    for (const auto& name : {"Ctrl+O", "Ctrl+I", "G", "Shift+G", "F", "Shift+F", "I", "Shift+I", "/", "Esc"})
-        reserved.append(QKeySequence(QString::fromLatin1(name)));
-    for (auto* editor : vimKeys_) {
-        const auto key = editor->keySequence();
-        if (key.isEmpty()) continue;
-        if (key.count() != 1 || reserved.contains(key)) {
-            QMessageBox::warning(this, tr("Vim mode"), tr("Choose a single unused key combination."));
+    if (vimEnabled_ && vimEnabled_->isChecked()) {
+        QVector<QKeySequence> bindings;
+        for (auto* edit : vimKeys_) bindings.append(VimOptions::normalize(edit->keySequence()));
+        const auto problem = VimOptions::conflict(bindings,
+            vimModifiers_[VimOptions::ReverseTab]->currentData().toInt(),
+            vimModifiers_[VimOptions::Menu]->currentData().toInt());
+        if (!problem.isEmpty() || vimModifiers_[0]->currentData() == vimModifiers_[1]->currentData()) {
+            QMessageBox::warning(this, tr("Vim mode"), problem.isEmpty()
+                ? tr("Choose different modifiers for follow actions.") : problem);
             return;
         }
-        reserved.append(key);
     }
     QVector<QKeySequence> keys;
     for (auto* edit : shortcutEditors_) keys.append(edit->keySequence());
@@ -466,7 +479,9 @@ void SettingsWindow::applyNewSettings ()
             option->setValue(key.toString(QKeySequence::PortableText));
     }
     for (int i = 0; i < vimKeys_.size(); ++i)
-        VimOptions::motion(i)->setValue(vimKeys_[i]->keySequence().toString(QKeySequence::PortableText));
+        VimOptions::option(i)->setValue(VimOptions::normalize(vimKeys_[i]->keySequence()).toString(QKeySequence::PortableText));
+    for (int i = 0; i < vimModifiers_.size(); ++i)
+        VimOptions::modifierOption(i)->setValue(vimModifiers_[i]->currentData());
     if (vimEnabled_) VimOptions::enabled()->setValue(vimEnabled_->isChecked());
     if (exceptions_) exceptions_->apply();
     if (!applicationSettings_->apply())

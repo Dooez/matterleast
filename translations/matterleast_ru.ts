@@ -8390,22 +8390,6 @@ Channel: %3</source>
         <translation>Включить режим Vim</translation>
     </message>
     <message>
-        <source>Scroll down</source>
-        <translation>Прокрутить вниз</translation>
-    </message>
-    <message>
-        <source>Scroll up</source>
-        <translation>Прокрутить вверх</translation>
-    </message>
-    <message>
-        <source>Half page down</source>
-        <translation>На полстраницы вниз</translation>
-    </message>
-    <message>
-        <source>Half page up</source>
-        <translation>На полстраницы вверх</translation>
-    </message>
-    <message>
         <source>Clear</source>
         <translation>Очистить</translation>
     </message>
@@ -8414,28 +8398,12 @@ Channel: %3</source>
         <translation>Восстановить значения по умолчанию</translation>
     </message>
     <message>
-        <source>Choose a single unused key combination.</source>
-        <translation>Выберите одну свободную комбинацию клавиш.</translation>
+        <source>Press keys in order to record a sequence of up to four steps. Cancel and hint deletion use one step.</source>
+        <translation>Нажмите клавиши по порядку, чтобы записать последовательность до четырёх шагов. Для отмены и удаления буквы метки используется один шаг.</translation>
     </message>
     <message>
-        <source>Ctrl+O / Ctrl+I — back / forward
-G — newest message
-gt / gT — next / previous tab
-gc / ga / gs — Channels / Activity / sidebar
-gm / gh / gl — main / left / right
-gi — focus composer • i / I — type • Esc — cancel or leave
-/ — Find • f / F — follow / new tab
-Message headers open the menu.
-Shift reverses tab choice. Ctrl opens the context menu.</source>
-        <translation>Ctrl+O / Ctrl+I — назад / вперёд
-G — последнее сообщение
-gt / gT — следующая / предыдущая вкладка
-gc / ga / gs — каналы / активность / боковая панель
-gm / gh / gl — основная область / влево / вправо
-gi — перейти к полю ввода • i / I — ввод • Esc — отмена или выход
-/ — поиск • f / F — переход / новая вкладка
-Заголовки сообщений открывают меню.
-Shift меняет способ открытия. Ctrl открывает контекстное меню.</translation>
+        <source>Choose different modifiers for follow actions.</source>
+        <translation>Выберите разные клавиши-модификаторы для действий с метками.</translation>
     </message>
     <message>
         <location filename="../sources/SettingsWindow.cpp" line="285"/>
@@ -12878,6 +12846,117 @@ Failed to change plugin state.</source>
     <message>
         <source>Could not save the image. Check free space and try again.</source>
         <translation>Не удалось сохранить изображение. Проверьте свободное место и повторите попытку.</translation>
+    </message>
+</context>
+<context>
+    <name>VimOptions</name>
+    <message>
+        <source>Scroll down</source>
+        <translation>Прокрутить вниз</translation>
+    </message>
+    <message>
+        <source>Scroll up</source>
+        <translation>Прокрутить вверх</translation>
+    </message>
+    <message>
+        <source>Half page down</source>
+        <translation>На полстраницы вниз</translation>
+    </message>
+    <message>
+        <source>Half page up</source>
+        <translation>На полстраницы вверх</translation>
+    </message>
+    <message>
+        <source>Back in history</source>
+        <translation>Назад по истории</translation>
+    </message>
+    <message>
+        <source>Forward in history</source>
+        <translation>Вперёд по истории</translation>
+    </message>
+    <message>
+        <source>Newest message</source>
+        <translation>Последнее сообщение</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>Следующая вкладка</translation>
+    </message>
+    <message>
+        <source>Previous tab</source>
+        <translation>Предыдущая вкладка</translation>
+    </message>
+    <message>
+        <source>Focus Channels</source>
+        <translation>Перейти к каналам</translation>
+    </message>
+    <message>
+        <source>Focus Activity</source>
+        <translation>Перейти к активности</translation>
+    </message>
+    <message>
+        <source>Focus sidebar</source>
+        <translation>Перейти к боковой панели</translation>
+    </message>
+    <message>
+        <source>Focus main pane</source>
+        <translation>Перейти к основной области</translation>
+    </message>
+    <message>
+        <source>Move focus left</source>
+        <translation>Переместить фокус влево</translation>
+    </message>
+    <message>
+        <source>Move focus right</source>
+        <translation>Переместить фокус вправо</translation>
+    </message>
+    <message>
+        <source>Focus composer</source>
+        <translation>Перейти к полю ввода</translation>
+    </message>
+    <message>
+        <source>Start typing</source>
+        <translation>Начать ввод</translation>
+    </message>
+    <message>
+        <source>Start typing (alternate)</source>
+        <translation>Начать ввод (дополнительно)</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Поиск</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <translation>Перейти по метке</translation>
+    </message>
+    <message>
+        <source>Follow in new tab</source>
+        <translation>Перейти по метке в новой вкладке</translation>
+    </message>
+    <message>
+        <source>Cancel or leave mode</source>
+        <translation>Отмена или выход из режима</translation>
+    </message>
+    <message>
+        <source>Erase last hint letter</source>
+        <translation>Стереть последнюю букву метки</translation>
+    </message>
+    <message>
+        <source>Cancel requires one key combination. Hint deletion accepts at most one.</source>
+        <translation>Для отмены нужна одна комбинация клавиш. Для удаления буквы метки можно задать не более одной комбинации.</translation>
+    </message>
+    <message>
+        <source>%1 conflicts with %2.</source>
+        <translation>Конфликт команд «%1» и «%2».</translation>
+    </message>
+    <message>
+        <source>Reverse tab choice</source>
+        <translation>Изменить способ открытия вкладки</translation>
+    </message>
+    <message>
+        <source>Open context menu</source>
+        <translation>Открыть контекстное меню</translation>
     </message>
 </context>
 </TS>

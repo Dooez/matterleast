@@ -29,6 +29,7 @@ public:
 
     const std::string& label(int index) const { return codes.at(index); }
     bool matches(int index) const { return label(index).compare(0, prefix.size(), prefix) == 0; }
+    static bool isHintKey(char32_t key) { return normalize(key) != 0; }
     int typed() const { return int(prefix.size()); }
     void backspace() { if (!prefix.empty()) prefix.pop_back(); }
 

@@ -25,6 +25,7 @@
 #include <QVector>
 class QKeySequenceEdit;
 class QCheckBox;
+class QComboBox;
 
 class QShowEvent;
 class QListWidget;
@@ -59,6 +60,7 @@ protected:
 private:
     QCheckBox* vimEnabled_ = nullptr;
     QVector<QKeySequenceEdit*> vimKeys_;
+    QVector<QComboBox*> vimModifiers_;
     Ui::SettingsWindow *ui;
 
     void addSettingsPage(QWidget* page, const QString& title);
