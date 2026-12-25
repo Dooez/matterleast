@@ -3629,8 +3629,8 @@ private slots:
             QVERIFY(border && panel && border->isVisible());
             QCOMPARE(border->parentWidget(), area);
             QVERIFY(input->hasFocus());
-            QTRY_VERIFY(border->geometry().contains(QRect(input->mapTo(area, QPoint()), input->size())));
-            QTRY_COMPARE(border->geometry(), panel->geometry());
+            QTRY_COMPARE(border->geometry(), panel->geometry().united(
+                QRect(input->mapTo(area, QPoint()), input->size())));
             for (auto name : {"attachButton", "addEmojiButton", "sendButton"}) {
                 auto* button = area->findChild<QWidget*>(QString::fromLatin1(name));
                 QVERIFY(button);
@@ -3753,6 +3753,8 @@ private slots:
         const auto oldPrevious = previous->value();
         const auto restorePrevious = qScopeGuard([&] { previous->setValue(oldPrevious); });
         previous->setValue(QStringLiteral("Z, P"));
+        // Count commands, independent of how many animation frames fit between keys.
+        replies->setSmoothScrollingEnabled(false);
         QSignalSpy steps(replies, &LongListWidget::userScrollStep);
         press(Qt::Key_Z);
         press(Qt::Key_P);
@@ -3762,7 +3764,6 @@ private slots:
         QCOMPARE(steps.last().first().toInt(), 1);
         steps.clear();
         previous->setValue(oldPrevious);
-        replies->setSmoothScrollingEnabled(false);
         press(Qt::Key_J);
         QTest::keyClick(replies, Qt::Key_U, Qt::ControlModifier);
         QCOMPARE(steps.count(), 2);

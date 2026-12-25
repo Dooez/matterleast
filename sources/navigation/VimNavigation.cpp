@@ -98,9 +98,12 @@ public:
     {
         if (!zone) return;
         auto bounds = parentWidget()->rect();
-        if (panel)
-            bounds = panel->geometry();
-        else if (zone != parentWidget())
+        if (panel) {
+            // Native layout margins and minimum editor sizes can extend the
+            // editor beyond its allocated layout rectangle.
+            const QRect editor(zone->mapTo(parentWidget(), QPoint()), zone->size());
+            bounds = panel->geometry().united(editor);
+        } else if (zone != parentWidget())
             bounds.setBottom(zone->mapTo(parentWidget(), zone->rect().bottomLeft()).y());
         setGeometry(bounds);
         if (panel) refresh();
