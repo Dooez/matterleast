@@ -339,39 +339,24 @@ void PostListWidget::ensureHoverActions()
         if (toolbarPost_ && toolbarPost_->hoverActionsWanted_) animateToolbar(true, true);
     });
 
-    auto* toolbarLayout = new QHBoxLayout(toolbar_);
-    toolbarLayout->setContentsMargins(3, 2, 3, 2);
-    toolbarLayout->setSpacing(0);
-
-    quickBarSlot_ = new QWidget(toolbar_);
-    quickBarSlot_->setObjectName(QStringLiteral("reactionQuickBarSlot"));
-    quickBarSlot_->setMinimumWidth(0);
-    quickBarSlot_->setMaximumWidth(0);
-    quickBarSlot_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    auto* quickLayout = new QHBoxLayout(quickBarSlot_);
-    quickLayout->setContentsMargins(0, 0, 0, 0);
-    quickLayout->setSpacing(0);
-    toolbarLayout->addWidget(quickBarSlot_);
-
-    auto* actionsContainer = new QWidget(toolbar_);
-    auto* actionsLayout = new QHBoxLayout(actionsContainer);
-    actionsLayout->setContentsMargins(0, 0, 0, 0);
+    auto* actionsLayout = new QHBoxLayout(toolbar_);
+    actionsLayout->setContentsMargins(3, 2, 3, 2);
     actionsLayout->setSpacing(1);
-    toolbarLayout->addWidget(actionsContainer);
 
-    const auto makeButton = [this, actionsContainer, actionsLayout](
+    const auto makeButton = [this, actionsLayout](
         const QString& iconPath, const QString& tooltip) {
-        auto* button = PostWidget::createHoverButton(actionsContainer, iconPath, tooltip);
+        auto* button = PostWidget::createHoverButton(toolbar_, iconPath, tooltip);
         button->installEventFilter(this);
         actionsLayout->addWidget(button);
         return button;
     };
 
-    reactionButton_ = makeButton(QStringLiteral(":/icons/emoji"), tr("Add reaction"));
+    reactionButton_ = PostWidget::createReactionGroup(actionsLayout, quickBarSlot_);
+    reactionButton_->installEventFilter(this);
     threadButton_ = makeButton(QStringLiteral(":/icons/message-balloon"), tr("Open thread"));
     replyButton_ = makeButton(QStringLiteral(":/icons/reply"), PostWidget::tr("Reply"));
     replyButton_->setObjectName(QStringLiteral("postReplyButton"));
-    followButton_ = PostWidget::createThreadFollowButton(actionsContainer);
+    followButton_ = PostWidget::createThreadFollowButton(toolbar_);
     followButton_->installEventFilter(this);
     actionsLayout->addWidget(followButton_);
     saveButton_ = makeButton(QStringLiteral(":/icons/bookmark"), tr("Save message"));

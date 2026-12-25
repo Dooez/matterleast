@@ -310,41 +310,20 @@ PostWidget::PostWidget(Account& account,
         hoverActions_->hide();
         hoverActions_->installEventFilter(this);
 
-        // Keep the ranked-reaction area structurally separate from the normal
-        // action layout. Its permanent zero-width slot can grow leftward
-        // without ever changing spacing or local geometry of the ordinary
-        // buttons.
-        auto* toolbarLayout = new QHBoxLayout(hoverActions_);
-        toolbarLayout->setContentsMargins(3, 2, 3, 2);
-        toolbarLayout->setSpacing(0);
-
-        reactionQuickBarSlot_ = new QWidget(hoverActions_);
-        reactionQuickBarSlot_->setObjectName(
-            QStringLiteral("reactionQuickBarSlot"));
-        reactionQuickBarSlot_->setMinimumWidth(0);
-        reactionQuickBarSlot_->setMaximumWidth(0);
-        reactionQuickBarSlot_->setSizePolicy(
-            QSizePolicy::Preferred, QSizePolicy::Preferred);
-        auto* quickSlotLayout = new QHBoxLayout(reactionQuickBarSlot_);
-        quickSlotLayout->setContentsMargins(0, 0, 0, 0);
-        quickSlotLayout->setSpacing(0);
-        toolbarLayout->addWidget(reactionQuickBarSlot_);
-
-        auto* actionsContainer = new QWidget(hoverActions_);
-        auto* actionsLayout = new QHBoxLayout(actionsContainer);
-        actionsLayout->setContentsMargins(0, 0, 0, 0);
+        auto* actionsLayout = new QHBoxLayout(hoverActions_);
+        actionsLayout->setContentsMargins(3, 2, 3, 2);
         actionsLayout->setSpacing(1);
-        toolbarLayout->addWidget(actionsContainer);
 
-        const auto makeActionButton = [this, actionsContainer, actionsLayout](
+        const auto makeActionButton = [this, actionsLayout](
                 const QString& resource, const QString& tooltip) {
-            auto* button = createHoverButton(actionsContainer, resource, tooltip);
+            auto* button = createHoverButton(hoverActions_, resource, tooltip);
             button->installEventFilter(this);
             actionsLayout->addWidget(button);
             return button;
         };
 
-        reactionAffordance_ = makeActionButton(QStringLiteral(":/icons/emoji"), tr("Add reaction"));
+        reactionAffordance_ = createReactionGroup(actionsLayout, reactionQuickBarSlot_);
+        reactionAffordance_->installEventFilter(this);
         reactionAffordance_->setProperty(
             "matterleastPostOwner",
             QVariant::fromValue(static_cast<QObject*>(this)));
@@ -370,7 +349,7 @@ PostWidget::PostWidget(Account& account,
             replyAffordance_->setObjectName(QStringLiteral("postReplyButton"));
             connect(replyAffordance_, &QPushButton::clicked, this, &PostWidget::beginQuotedReply);
             if (canThread) {
-                followAffordance_ = createThreadFollowButton(actionsContainer);
+                followAffordance_ = createThreadFollowButton(hoverActions_);
                 followAffordance_->installEventFilter(this);
                 actionsLayout->addWidget(followAffordance_);
                 connect(followAffordance_, &QPushButton::clicked,
@@ -1617,21 +1596,19 @@ bool PostWidget::refreshHoverVisibility()
 {
     const bool root = parentChatArea && !parentChatArea->isThread && post.root_id.isEmpty();
     const bool mixed = parentChatArea && !parentChatArea->isThread && parentChatArea->inlineThreads();
-    const auto show = [](QPushButton* button, const char* id, bool eligible = true) {
+    const auto show = [](QWidget* button, const char* id, bool eligible = true) {
         const int position = button && eligible ? ContextMenus::hoverPosition(id) : -1;
         if (button) button->setVisible(position >= 0);
         return qMakePair(position, button);
     };
     std::array buttons{
-        show(reactionAffordance_, ContextMenus::Id::Reaction),
+        show(reactionAffordance_ ? reactionAffordance_->parentWidget() : nullptr, ContextMenus::Id::Reaction),
         show(threadAffordance_, ContextMenus::Id::OpenThread, root || mixed),
         show(replyAffordance_, ContextMenus::Id::Reply, bool(parentChatArea)),
         show(followAffordance_, ContextMenus::Id::Follow, root && !postThreadFollowTeam().isEmpty()),
         show(saveAffordance_, ContextMenus::Id::Save),
         show(moreAffordance_, ContextMenus::Id::More)
     };
-    if (reactionQuickBarSlot_ && reactionAffordance_)
-        reactionQuickBarSlot_->setVisible(!reactionAffordance_->isHidden());
     std::sort(buttons.begin(), buttons.end(), [](const auto& a, const auto& b) {
         return a.first < b.first;
     });
@@ -2232,6 +2209,27 @@ QString PostWidget::postThreadFollowTeam() const
         return {};
     return ThreadFollowModel::teamFor(*_account, channel,
         post.root_id.isEmpty() ? post.id : post.root_id, parentChatArea->teamContextId());
+}
+
+QPushButton* PostWidget::createReactionGroup(QHBoxLayout* actions, QWidget*& slot)
+{
+    // Reorder the pair together. Only the slot grows, to the left of the button.
+    auto* group = new QWidget(actions->parentWidget());
+    auto* pair = new QHBoxLayout(group);
+    pair->setContentsMargins(0, 0, 0, 0);
+    pair->setSpacing(0);
+    slot = new QWidget(group);
+    slot->setObjectName(QStringLiteral("reactionQuickBarSlot"));
+    slot->setMaximumWidth(0);
+    auto* content = new QHBoxLayout(slot);
+    content->setContentsMargins(0, 0, 0, 0);
+    content->setSpacing(0);
+    pair->addWidget(slot);
+    auto* button = createHoverButton(group, QStringLiteral(":/icons/emoji"), tr("Add reaction"));
+    button->setObjectName(QStringLiteral("postReactionButton"));
+    pair->addWidget(button);
+    actions->addWidget(group);
+    return button;
 }
 
 QPushButton* PostWidget::createHoverButton(QWidget* parent, const QString& resource, const QString& tooltip)

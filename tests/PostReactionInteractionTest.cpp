@@ -672,7 +672,7 @@ private slots:
         QCOMPARE(bars.size(), 1);
         QFrame* bar = bars.first();
         QVERIFY(bar->isVisible());
-        auto* reaction = bar->findChild<QPushButton*>();
+        auto* reaction = bar->findChild<QPushButton*>(QStringLiteral("postReactionButton"));
         QVERIFY(reaction);
         QCOMPARE(reaction->property("matterleastPostOwner").value<QObject*>(),
                  static_cast<QObject*>(one));
@@ -682,14 +682,31 @@ private slots:
         auto* prefs = ContextMenus::preferences();
         const auto initial = prefs->value();
         const auto restorePrefs = qScopeGuard([&] { prefs->setValue(initial); });
-        prefs->setValue(QVariantMap{{"hover/order", QStringList{"save", "reaction"}}});
-        auto* buttons = save->parentWidget()->layout();
-        QVERIFY(buttons->indexOf(save) < buttons->indexOf(reaction));
-        prefs->setValue(QVariantMap{{"hover/save/hidden", true}});
+        auto* slot = bar->findChild<QWidget*>(QStringLiteral("reactionQuickBarSlot"));
+        QVERIFY(slot);
+        QEvent enterReaction(QEvent::Enter);
+        for (const auto& order : {QStringList{"reaction", "save", "more"},
+                                  QStringList{"save", "reaction", "more"},
+                                  QStringList{"save", "more", "reaction"}}) {
+            prefs->setValue(QVariantMap{{"hover/order", order}});
+            QApplication::processEvents();
+            const auto origin = reaction->mapToGlobal(QPoint());
+            QCOMPARE(save->mapToGlobal(QPoint()).x() < origin.x(), order.first() == "save");
+            QCoreApplication::sendEvent(reaction, &enterReaction);
+            QTRY_VERIFY(slot->width() > 0);
+            QTest::qWait(140);
+            QCOMPARE(reaction->mapToGlobal(QPoint()), origin);
+            QCOMPARE(slot->mapToGlobal(QPoint(slot->width(), 0)).x(), origin.x());
+            prefs->setValue(QVariantMap{{"hover/reaction/hidden", true}});
+            QVERIFY(!reaction->isVisible());
+            QCOMPARE(slot->maximumWidth(), 0);
+        }
+        prefs->setValue(QVariantMap{{"hover/save/hidden", true}, {"hover/more/hidden", true}});
         QVERIFY(save->isHidden());
+        QVERIFY(reaction->isVisible());
         prefs->setValue(initial);
         QVERIFY(save->isVisible());
-        QVERIFY(buttons->indexOf(reaction) < buttons->indexOf(save));
+        QVERIFY(reaction->mapToGlobal(QPoint()).x() < save->mapToGlobal(QPoint()).x());
         const auto image = [save] { return save->grab().toImage(); };
         const auto outline = image();
         QCOMPARE(save->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bookmark"));
@@ -706,9 +723,12 @@ private slots:
         QCOMPARE(save->toolTip(), QStringLiteral("Save message"));
         emit backend.onFlaggedPostChanged(first.id, true);
 
+        QCoreApplication::sendEvent(reaction, &enterReaction);
+        QTRY_VERIFY(slot->width() > 0);
         // Simulate a lost Leave on the previous row: physically there is
         // still just one toolbar, and its actions now belong to the new post.
         two->setHovered(true, true);
+        QCOMPARE(slot->maximumWidth(), 0);
         QCOMPARE(image(), outline);
         QCOMPARE(save->toolTip(), QStringLiteral("Save message"));
         emit backend.onFlaggedPostChanged(first.id, false);
