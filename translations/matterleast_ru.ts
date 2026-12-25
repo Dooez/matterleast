@@ -12855,6 +12855,26 @@ Failed to change plugin state.</source>
 <context>
     <name>VimOptions</name>
     <message>
+        <source>Top of sidebar</source>
+        <translation>В начало боковой панели</translation>
+    </message>
+    <message>
+        <source>Open Personal</source>
+        <translation>Открыть личный чат</translation>
+    </message>
+    <message>
+        <source>Open Drafts</source>
+        <translation>Открыть черновики</translation>
+    </message>
+    <message>
+        <source>Open Saved</source>
+        <translation>Открыть сохранённые сообщения</translation>
+    </message>
+    <message>
+        <source>Open Recent Mentions</source>
+        <translation>Открыть недавние упоминания</translation>
+    </message>
+    <message>
         <source>Previous message or conversation</source>
         <translation>Предыдущее сообщение или беседа</translation>
     </message>
@@ -12887,8 +12907,8 @@ Failed to change plugin state.</source>
         <translation>Вперёд по истории</translation>
     </message>
     <message>
-        <source>Newest message</source>
-        <translation>Последнее сообщение</translation>
+        <source>Newest message or end of sidebar</source>
+        <translation>Последнее сообщение или конец боковой панели</translation>
     </message>
     <message>
         <source>Next tab</source>

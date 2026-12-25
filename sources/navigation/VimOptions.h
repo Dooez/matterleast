@@ -10,7 +10,8 @@
 namespace Mattermost::VimOptions {
 enum Command {
     Down, Up, HalfDown, HalfUp, PreviousRow, NextRow, Back, Forward, Newest, NextTab, PreviousTab,
-    Channels, Activity, Sidebar, Main, Left, Right, Composer, EditPrevious, Insert, AlternateInsert,
+    Channels, Activity, Sidebar, SidebarTop, Personal, Drafts, Saved, Mentions,
+    Main, Left, Right, Composer, EditPrevious, Insert, AlternateInsert,
     Find, Follow, FollowTab, Cancel, HintBackspace, Count
 };
 
@@ -29,12 +30,17 @@ inline constexpr Binding commands[] = {
     {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down"},
     {"back", QT_TRANSLATE_NOOP("VimOptions", "Back in history"), "Ctrl+O"},
     {"forward", QT_TRANSLATE_NOOP("VimOptions", "Forward in history"), "Ctrl+I"},
-    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message"), "Shift+G"},
+    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of sidebar"), "Shift+G"},
     {"nextTab", QT_TRANSLATE_NOOP("VimOptions", "Next tab"), "G, T"},
     {"previousTab", QT_TRANSLATE_NOOP("VimOptions", "Previous tab"), "G, Shift+T"},
     {"channels", QT_TRANSLATE_NOOP("VimOptions", "Focus Channels"), "G, C"},
     {"activity", QT_TRANSLATE_NOOP("VimOptions", "Focus Activity"), "G, A"},
     {"sidebar", QT_TRANSLATE_NOOP("VimOptions", "Focus sidebar"), "G, S"},
+    {"sidebarTop", QT_TRANSLATE_NOOP("VimOptions", "Top of sidebar"), "G, G"},
+    {"personal", QT_TRANSLATE_NOOP("VimOptions", "Open Personal"), "G, Shift+P"},
+    {"drafts", QT_TRANSLATE_NOOP("VimOptions", "Open Drafts"), "G, Shift+D"},
+    {"saved", QT_TRANSLATE_NOOP("VimOptions", "Open Saved"), "G, Shift+S"},
+    {"mentions", QT_TRANSLATE_NOOP("VimOptions", "Open Recent Mentions"), "G, Shift+M"},
     {"main", QT_TRANSLATE_NOOP("VimOptions", "Focus main pane"), "G, M"},
     {"left", QT_TRANSLATE_NOOP("VimOptions", "Move focus left"), "G, H"},
     {"right", QT_TRANSLATE_NOOP("VimOptions", "Move focus right"), "G, L"},

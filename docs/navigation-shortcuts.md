@@ -158,9 +158,11 @@ sidebar views own destination resolution for both mouse and hint activation.
 The keys below are defaults.
 
 A highlight outlines the active sidebar, central timeline, right-hand thread
-or composer. The composer outline encloses the full panel, including its
+or composer. The sidebar outline includes the user block, filter and tabs
+and ends at the bottom of the active list. The composer outline encloses the full panel, including its
 action buttons, staged attachments and pinned formatting tools. Keyboard
-focus stays in the editor. A thread in a central tab occupies the main zone. Type sequences
+focus stays in the editor. The caret is hidden in normal mode and reappears
+when typing starts. A thread in a central tab occupies the main zone. Type sequences
 one key at a time. Escape cancels an unfinished sequence.
 
 | Keys | Action |
@@ -169,9 +171,11 @@ one key at a time. Escape cancels an unfinished sequence.
 | Up / Down | Align the nearest message bottom above / below the viewport bottom, or browse sidebar conversations |
 | Ctrl+D / Ctrl+U | Scroll down / up half a viewport |
 | Ctrl+O / Ctrl+I | Go back / forward in the window’s navigation history |
-| G (Shift+G) | Jump to the newest message in the focused channel or thread |
+| G (Shift+G) | Jump to the newest message in the focused channel or thread, or the bottom of the focused sidebar list |
 | gt / gT | Cycle tabs forward / backward and focus main |
 | gc / ga / gs | Focus Channels / Activity / current sidebar tab |
+| gg | Focus the current sidebar list and scroll to the top |
+| gP / gD / gS / gM | Open Personal / Drafts / Saved / Recent Mentions using the sidebar footer account and focus the main pane |
 | gm / gh / gl | Focus main / move left / move right |
 | gi | Focus the composer in normal mode |
 | Up | From an empty normal-mode composer, edit your latest loaded message in that conversation and start typing |

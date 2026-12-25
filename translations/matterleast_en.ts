@@ -12559,6 +12559,26 @@ Failed to change plugin state.</source>
 <context>
     <name>VimOptions</name>
     <message>
+        <source>Top of sidebar</source>
+        <translation>Top of sidebar</translation>
+    </message>
+    <message>
+        <source>Open Personal</source>
+        <translation>Open Personal</translation>
+    </message>
+    <message>
+        <source>Open Drafts</source>
+        <translation>Open Drafts</translation>
+    </message>
+    <message>
+        <source>Open Saved</source>
+        <translation>Open Saved</translation>
+    </message>
+    <message>
+        <source>Open Recent Mentions</source>
+        <translation>Open Recent Mentions</translation>
+    </message>
+    <message>
         <source>Previous message or conversation</source>
         <translation>Previous message or conversation</translation>
     </message>
@@ -12591,8 +12611,8 @@ Failed to change plugin state.</source>
         <translation>Forward in history</translation>
     </message>
     <message>
-        <source>Newest message</source>
-        <translation>Newest message</translation>
+        <source>Newest message or end of sidebar</source>
+        <translation>Newest message or end of sidebar</translation>
     </message>
     <message>
         <source>Next tab</source>

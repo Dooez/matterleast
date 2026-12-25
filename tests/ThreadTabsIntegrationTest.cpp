@@ -3719,10 +3719,14 @@ private slots:
         window.resize(1140, 740);
         checkComposer(channelArea, channelComposer);
         channelComposer->clear();
+        const int caretWidth = channelComposer->cursorWidth();
+        QVERIFY(caretWidth > 0);
         press(Qt::Key_Escape);
         checkComposer(channelArea, channelComposer);
+        QCOMPARE(channelComposer->cursorWidth(), 0);
         press(Qt::Key_Escape);
         QVERIFY(log->hasFocus());
+        QCOMPARE(channelComposer->cursorWidth(), caretWidth);
         SettingsWindow settings;
         auto* rightEdit = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimKey_right"));
         auto* cancelEdit = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimKey_cancel"));
@@ -3767,11 +3771,13 @@ private slots:
         press(Qt::Key_G);
         press(Qt::Key_I);
         QVERIFY(composer->hasFocus());
+        QCOMPARE(composer->cursorWidth(), 0);
         checkComposer(thread, composer);
         press(Qt::Key_X);
         press(Qt::Key_J);
         QCOMPARE(composer->toPlainText(), QString());
         press(Qt::Key_I);
+        QVERIFY(composer->cursorWidth() > 0);
         checkComposer(thread, composer);
         press(Qt::Key_X);
         QCOMPARE(composer->toPlainText(), QStringLiteral("x"));
@@ -3795,6 +3801,18 @@ private slots:
         } probe;
         auto* filter = window.findChild<QLineEdit*>(QStringLiteral("sidebarChannelFilter"));
         QVERIFY(filter);
+        const auto checkSidebarOutline = [&](QWidget* list) {
+            auto* header = window.findChild<QWidget*>("lefttop_frame");
+            auto* border = window.findChild<QWidget*>("vimZone");
+            QVERIFY(header && border && border->isVisible());
+            auto* parent = border->parentWidget();
+            for (auto* widget : {header, static_cast<QWidget*>(filter), list}) {
+                QVERIFY(parent->isAncestorOf(widget));
+                QVERIFY(border->geometry().contains(QRect(widget->mapTo(parent, QPoint()), widget->size())));
+            }
+            QCOMPARE(border->geometry().bottom(), list->mapTo(parent, list->rect().bottomLeft()).y());
+        };
+        checkSidebarOutline(tree);
         const auto checkSearchBindings = [&] {
             press(Qt::Key_Period);
             QVERIFY(tree->hasFocus());
@@ -3915,6 +3933,7 @@ private slots:
         press(Qt::Key_A);
         auto* activity = window.findChild<ChannelQuickList*>(QStringLiteral("unreadSidebarList"));
         QVERIFY(activity && activity->hasFocus());
+        checkSidebarOutline(activity);
         filter->setText(QStringLiteral("query"));
         press(Qt::Key_Slash);
         QVERIFY(filter->hasFocus());
@@ -3980,6 +3999,18 @@ private slots:
         press(Qt::Key_X);
         QVERIFY(!emptyArea->composer()->editingPost());
         QVERIFY(emptyArea->composer()->toPlainText().isEmpty());
+        const int previousHeightLimit = tree->maximumHeight();
+        tree->setMaximumHeight(40);
+        QTRY_VERIFY(tree->verticalScrollBar()->maximum() > 0);
+        tree->scrollToBottom();
+        press(Qt::Key_G);
+        press(Qt::Key_G);
+        QVERIFY(tree->hasFocus());
+        QCOMPARE(tree->verticalScrollBar()->value(), tree->verticalScrollBar()->minimum());
+        QTest::keyClick(tree, Qt::Key_G, Qt::ShiftModifier);
+        QCOMPARE(tree->verticalScrollBar()->value(), tree->verticalScrollBar()->maximum());
+        QVERIFY(tree->hasFocus());
+        tree->setMaximumHeight(previousHeightLimit);
         option->setValue(false);
         QVERIFY(!window.findChild<QWidget*>(QStringLiteral("vimZone")));
         tree->setFocus();
@@ -4000,6 +4031,28 @@ private slots:
         press(Qt::Key_Return);
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel"));
         QVERIFY(filter->text().isEmpty());
+
+        option->setValue(true);
+        tree->setFocus();
+        auto* stack = window.findChild<QStackedWidget*>("chatAreaStackedWidget");
+        QVERIFY(stack);
+        for (auto key : {Qt::Key_D, Qt::Key_S, Qt::Key_M}) {
+            press(Qt::Key_G);
+            QTest::keyClick(QApplication::focusWidget(), key, Qt::ShiftModifier);
+            auto* collection = qobject_cast<PostCollectionView*>(stack->currentWidget());
+            QVERIFY(collection);
+            QCOMPARE(collection->viewMode(), key == Qt::Key_D ? PostCollectionView::Mode::Drafts
+                : key == Qt::Key_S ? PostCollectionView::Mode::Saved : PostCollectionView::Mode::RecentMentions);
+            QCOMPARE(collection->account(), &account);
+            QTRY_VERIFY(stack->hasFocus());
+        }
+        auto* personal = backend.getStorage().addDirectChannel(
+            {{"id", "personal"}, {"name", "user__user"}, {"type", "D"}});
+        QVERIFY(personal);
+        press(Qt::Key_G);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_P, Qt::ShiftModifier);
+        QTRY_VERIFY(tree->getCurrentPage() && &tree->getCurrentPage()->getChannel() == personal);
+        QTRY_VERIFY(tree->getCurrentPage()->chatLog()->hasFocus());
     }
 
     void escapeClosesVisibleThreadWithoutDiscardingDrafts()

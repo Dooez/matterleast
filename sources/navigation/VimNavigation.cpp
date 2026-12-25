@@ -1,6 +1,7 @@
 #include "NavigationUiController.h"
 #include "VimOptions.h"
 #include "ui/ShortcutBindings.h"
+#include "ui/ThemeIconWidgets.h"
 #include "LinkHints.h"
 #include "backend/PostProps.h"
 #include "mainwindow.h"
@@ -33,9 +34,11 @@ public:
         }
         return target;
     }
-    explicit ZoneFrame(QWidget* target) : QWidget(outlineParent(target)), zone(target)
+    ZoneFrame(QWidget* target, QWidget* container)
+        : QWidget(container ? container : outlineParent(target)), zone(target)
     {
-        if (qobject_cast<OutgoingPostCreator*>(target)) {
+        if (auto* editor = qobject_cast<OutgoingPostCreator*>(target)) {
+            caretWidth = editor->cursorWidth();
             boundsTimer.setSingleShot(true);
             connect(&boundsTimer, &QTimer::timeout, this, &ZoneFrame::updateBounds);
             panel = parentWidget()->findChild<QLayout*>(QStringLiteral("composerPanelLayout"));
@@ -56,7 +59,21 @@ public:
         updateBounds();
         show();
     }
-    ~ZoneFrame() override { delete composerBadge.data(); }
+    ~ZoneFrame() override
+    {
+        setTyping(true);
+        delete composerBadge.data();
+    }
+
+    int caretWidth = 0;
+    void setTyping(bool enabled)
+    {
+        typing = enabled;
+        if (auto* editor = qobject_cast<OutgoingPostCreator*>(zone.data())) {
+            editor->setCursorWidth(enabled ? caretWidth : 0);
+            editor->viewport()->update();
+        }
+    }
 
     // Keep keyboard focus on the actual editor or timeline.
     QPointer<QWidget> zone;
@@ -224,9 +241,11 @@ class VimNavigation final : public QObject {
         if (!frame || frame->zone != zone) {
             clearSidebarHighlight();
             delete frame.data();
-            frame = new ZoneFrame(zone);
+            // The account header and filter are siblings of the sidebar tabs.
+            auto* container = contains(win.channelTabs, zone) ? win.channelTabs->parentWidget() : nullptr;
+            frame = new ZoneFrame(zone, container);
         }
-        frame->typing = typing;
+        frame->setTyping(typing);
         frame->raise();
         frame->refresh();
         if (move) zone->setFocus(Qt::ShortcutFocusReason);
@@ -308,6 +327,7 @@ class VimNavigation final : public QObject {
         };
         if (frame->typing && (!cancelKey || !idleComposer())) return false;
 
+        auto* tree = qobject_cast<SidebarTreeView*>(zone);
         const bool pending = !frame->pending.isEmpty();
         const auto sequence = append(frame->pending, stroke);
         int command = -1;
@@ -318,7 +338,8 @@ class VimNavigation final : public QObject {
                 if (i == EditPrevious && !editor) continue;
                 if (editor && (i <= NextRow || i == Newest || i == Find || i == Follow || i == FollowTab))
                     continue;
-                if (!area && (i == Newest || i == Insert || i == AlternateInsert)) continue;
+                if (!area && (i == Insert || i == AlternateInsert)) continue;
+                if (i == Newest && !area && !tree) continue;
                 if (i == Find && !area && !contains(win.channelTabs, zone)) continue;
                 if (detached && ((i >= NextTab && i <= Right) || i == Back || i == Forward)) continue;
                 const auto match = sequence.matches(bindings[i]);
@@ -328,7 +349,6 @@ class VimNavigation final : public QObject {
         }
         const bool rowStep = command == PreviousRow || command == NextRow;
         const bool movement = command >= Down && command <= NextRow;
-        auto* tree = qobject_cast<SidebarTreeView*>(zone);
         if (tree && !pending && !sidebarHints && plain) {
             const bool search = win.sidebarFilterEdit && !win.sidebarFilterEdit->text().isEmpty();
             if (rowStep && search && (code == Qt::Key_Up || code == Qt::Key_Down)
@@ -394,7 +414,10 @@ class VimNavigation final : public QObject {
         } else if (command == Insert || command == AlternateInsert) {
             if (input) { insertKey = code; focus(input, true); }
         } else if (command == Newest) {
-            area->goToNewest();
+            if (tree) {
+                tree->clearHighlight();
+                tree->scrollToBottom();
+            } else if (area) area->goToNewest();
         } else if (command == Find) {
             if (area) area->openFind();
             else win.focusSidebarSearch(false);
@@ -427,11 +450,32 @@ class VimNavigation final : public QObject {
                 break;
             case Channels:
             case Activity:
+            case SidebarTop:
             case Sidebar:
                 if (command == Channels) win.showChannelsSidebar();
                 if (command == Activity) win.channelTabs->setCurrentWidget(win._unreadPage);
-                if (sidebar()) focus(sidebar()); else focus(win.channelTabs);
+                if (auto* view = sidebar()) {
+                    focus(view);
+                    if (command == SidebarTop) {
+                        view->clearHighlight();
+                        view->scrollToTop();
+                    }
+                } else focus(win.channelTabs);
                 break;
+            case Personal:
+            case Drafts:
+            case Saved:
+            case Mentions: {
+                const auto destination = command == Personal ? SidebarItem::PersonalDestination
+                    : command == Drafts ? SidebarItem::DraftsDestination
+                    : command == Saved ? SidebarItem::SavedDestination : SidebarItem::RecentMentionsDestination;
+                auto* button = win.destinationButtons.value(destination);
+                if (button && button->isEnabled()) {
+                    button->click();
+                    timeline(nav.centralTabArea());
+                }
+                break;
+            }
             case Main: timeline(main); break;
             case Right:
                 if (contains(win.channelTabs, zone)) timeline(main);
