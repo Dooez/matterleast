@@ -446,7 +446,8 @@ void SettingsWindow::accept()
         for (auto* edit : vimKeys_) bindings.append(VimOptions::normalize(edit->keySequence()));
         const auto problem = VimOptions::conflict(bindings,
             vimModifiers_[VimOptions::ReverseTab]->currentData().toInt(),
-            vimModifiers_[VimOptions::Menu]->currentData().toInt());
+            vimModifiers_[VimOptions::Menu]->currentData().toInt(),
+            shortcutEditors_.at(Shortcuts::Switch)->keySequence());
         if (!problem.isEmpty() || vimModifiers_[0]->currentData() == vimModifiers_[1]->currentData()) {
             QMessageBox::warning(this, tr("Vim mode"), problem.isEmpty()
                 ? tr("Choose different modifiers for follow actions.") : problem);

@@ -122,12 +122,17 @@ inline QKeySequence normalize(const QKeySequence& seq)
 }
 
 inline QString conflict(const QVector<QKeySequence>& keys, int reverse = Qt::ShiftModifier,
-                        int menu = Qt::ControlModifier)
+                        int menu = Qt::ControlModifier, const QKeySequence& switchKey = {})
 {
     if (keys[Cancel].count() != 1 || keys[HintBackspace].count() > 1)
         return QCoreApplication::translate("VimOptions", "Cancel requires one key combination. Hint deletion accepts at most one.");
     for (int i = 0; i < Count; ++i) {
         if (keys[i].isEmpty()) continue;
+        if (switchKey.count() == 1)
+            for (int k = 0; k < keys[i].count(); ++k)
+                if (chord(keys[i], k) == chord(switchKey, 0))
+                    return QCoreApplication::translate("VimOptions", "%1 conflicts with %2.")
+                        .arg(title(i), switchKey.toString(QKeySequence::NativeText));
         if (i == Cancel || i == HintBackspace) {
             const int key = chord(keys[i], 0);
             const int mods = key & int(Qt::KeyboardModifierMask);
