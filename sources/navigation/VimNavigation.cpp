@@ -43,6 +43,7 @@ public:
             connect(&boundsTimer, &QTimer::timeout, this, &ZoneFrame::updateBounds);
             panel = parentWidget()->findChild<QLayout*>(QStringLiteral("composerPanelLayout"));
             if (panel) {
+                composerRow = panel->findChild<QLayout*>(QStringLiteral("composerLayout"));
                 // Keep the mode label above the panel, clear of the editor and buttons.
                 composerBadge = new QLabel(parentWidget());
                 composerBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -78,6 +79,7 @@ public:
     // Keep keyboard focus on the actual editor or timeline.
     QPointer<QWidget> zone;
     QPointer<QLayout> panel;
+    QPointer<QLayout> composerRow;
     QPointer<QLabel> composerBadge;
     QString modeText() const
     {
@@ -99,10 +101,18 @@ public:
         if (!zone) return;
         auto bounds = parentWidget()->rect();
         if (panel) {
-            // Native layout margins and minimum editor sizes can extend the
-            // editor beyond its allocated layout rectangle.
-            const QRect editor(zone->mapTo(parentWidget(), QPoint()), zone->size());
-            bounds = panel->geometry().united(editor);
+            // Native margins and minimum sizes can extend the editor or
+            // action buttons beyond the layout's allocated rectangle.
+            bounds = panel->geometry();
+            const auto include = [&](QWidget* child) {
+                if (child && !child->isHidden())
+                    bounds |= QRect(child->mapTo(parentWidget(), QPoint()), child->size());
+            };
+            include(zone);
+            if (composerRow) {
+                for (int i = 0; i < composerRow->count(); ++i)
+                    include(composerRow->itemAt(i)->widget());
+            }
         } else if (zone != parentWidget())
             bounds.setBottom(zone->mapTo(parentWidget(), zone->rect().bottomLeft()).y());
         setGeometry(bounds);
@@ -511,6 +521,7 @@ class VimNavigation final : public QObject {
                       || ((type == QEvent::Move || type == QEvent::Resize) && frame->zone
                           && (object == frame->zone || object == frame->zone->parentWidget())))) {
             frame->updateBounds();
+            if (frame->panel) frame->boundsTimer.start();
             if (sidebarHints && type == QEvent::Resize) sidebarHints->invalidate();
         }
         if (type != QEvent::KeyPress && type != QEvent::ShortcutOverride && type != QEvent::KeyRelease

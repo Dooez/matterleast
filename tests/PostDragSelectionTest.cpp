@@ -522,13 +522,12 @@ private slots:
                         matched = combined && normal && tab && combined->isVisible() == combo
                             && normal->isVisible() != combo && tab->isVisible() != combo
                             && (!combo || combined->text() == (tabOnly ? tab : normal)->text() + suffix);
-                        if (key == Qt::Key_unknown && combined) {
-                            auto* popup = qobject_cast<QMenu*>(menu);
-                            if (popup) QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier,
-                                                         popup->actionGeometry(combined).center());
-                        } else {
-                            QTest::keyClick(menu, key);
+                        // Exercise the row's default action independently of its configured shortcut.
+                        if (key == Qt::Key_Return && combined) {
+                            if (auto* popup = qobject_cast<QMenu*>(menu))
+                                popup->setActiveAction(combined);
                         }
+                        QTest::keyClick(menu, key);
                         menu->close();
                     });
                     inspectMenu.start(0);
@@ -567,12 +566,12 @@ private slots:
                 bindings.insert("message/openThread", QString());
                 prefs->setValue(bindings);
                 QVERIFY(invoke(Qt::Key_Y, QStringLiteral("\ty"), true));
-                QVERIFY(invoke(Qt::Key_unknown, QStringLiteral("\ty"), true));
+                QVERIFY(invoke(Qt::Key_Return, QStringLiteral("\ty"), true));
                 QCOMPARE(tabs.count(), 3);
                 QCOMPARE(toggled.count(), 2);
                 bindings.insert("message/openTab", QString());
                 prefs->setValue(bindings);
-                QVERIFY(invoke(Qt::Key_unknown, QStringLiteral("")));
+                QVERIFY(invoke(Qt::Key_Return, QStringLiteral("")));
                 QCOMPARE(toggled.count(), 3);
                 bindings.insert("message/openThread", "X");
                 prefs->setValue(bindings);

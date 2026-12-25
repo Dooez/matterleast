@@ -125,7 +125,7 @@ private slots:
             view.doItemsLayout();
             for (bool dark : {false, true}) {
                 auto palette = view.palette();
-                palette.setColor(QPalette::Window, dark ? Qt::black : Qt::white);
+                palette.setColor(QPalette::Base, dark ? Qt::black : Qt::white);
                 palette.setColor(QPalette::Highlight, dark ? Qt::white : Qt::black);
                 view.setPalette(palette);
                 QTest::mouseMove(viewport, point(1));

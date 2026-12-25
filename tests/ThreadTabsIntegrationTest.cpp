@@ -3629,13 +3629,16 @@ private slots:
             QVERIFY(border && panel && border->isVisible());
             QCOMPARE(border->parentWidget(), area);
             QVERIFY(input->hasFocus());
-            QTRY_COMPARE(border->geometry(), panel->geometry().united(
-                QRect(input->mapTo(area, QPoint()), input->size())));
+            const auto bounds = [area](QWidget* child) {
+                return QRect(child->mapTo(area, QPoint()), child->size());
+            };
+            QTRY_VERIFY(border->geometry().contains(panel->geometry()));
+            QTRY_VERIFY(border->geometry().contains(bounds(input)));
             for (auto name : {"attachButton", "addEmojiButton", "sendButton"}) {
                 auto* button = area->findChild<QWidget*>(QString::fromLatin1(name));
                 QVERIFY(button);
                 if (button->isVisible())
-                    QVERIFY(border->geometry().contains(QRect(button->mapTo(area, QPoint()), button->size())));
+                    QTRY_VERIFY2(border->geometry().contains(bounds(button)), name);
             }
         };
         if (editPrevious) {
