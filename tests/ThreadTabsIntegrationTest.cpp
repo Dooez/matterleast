@@ -6235,6 +6235,11 @@ private slots:
         auto* activity = window.findChild<ChannelQuickList*>("unreadSidebarList");
         auto* bar = window.findChild<QWidget*>("sidebarDestinationBar");
         QVERIFY(tree && activity && bar);
+        auto* tabs = window.findChild<QTabWidget*>("sidebarTabs");
+        auto* activityPage = window.findChild<QWidget*>("unreadSidebarPage");
+        QVERIFY(tabs && activityPage);
+        window.resize(900, 600);
+        window.show();
         for (const QString& scheme : {QStringLiteral("light"), QStringLiteral("lavender"),
                                       QStringLiteral("sandstone"), QStringLiteral("lagoon"),
                                       QStringLiteral("nordic"), QStringLiteral("default")}) {
@@ -6242,17 +6247,32 @@ private slots:
             const auto colors = AppearancePalette::forScheme(scheme);
             auto palette = colors.widgetPalette();
             if (scheme == QStringLiteral("default")) {
+                // Simulate a style that left both viewports transparent during polish.
+                tree->viewport()->setAutoFillBackground(false);
+                activity->viewport()->setAutoFillBackground(false);
                 palette.setColor(QPalette::Window, QColor(233, 234, 235));
                 palette.setColor(QPalette::Base, QColor(255, 255, 255));
             }
             // Scope the simulated palette to this window. ApplicationAppearance
             // owns the process palette and can restore it on the next event.
             window.setPalette(palette);
-            const QColor expected = scheme == QStringLiteral("nordic") ? colors.window
-                : (scheme == QStringLiteral("light") || scheme == QStringLiteral("default"))
-                    ? palette.color(QPalette::Base) : colors.chat.background;
-            QTRY_COMPARE(tree->viewport()->palette().color(QPalette::Window), expected);
-            QTRY_COMPARE(activity->viewport()->palette().color(QPalette::Window), expected);
+            const auto expected = scheme == QStringLiteral("light") || scheme == QStringLiteral("default")
+                    || scheme == QStringLiteral("nordic") ? palette.color(QPalette::Base) : colors.chat.background;
+            for (auto* viewport : {tree->viewport(), activity->viewport()}) {
+                QCOMPARE(viewport->backgroundRole(), QPalette::Base);
+                QTRY_VERIFY(viewport->autoFillBackground());
+                QTRY_COMPARE(viewport->palette().color(QPalette::Base), expected);
+                QCOMPARE(viewport->palette().color(QPalette::Window),
+                         viewport->parentWidget()->palette().color(QPalette::Window));
+                if (viewport == tree->viewport())
+                    window.showChannelsSidebar();
+                else
+                    tabs->setCurrentWidget(activityPage);
+                QTRY_VERIFY(viewport->isVisible());
+                const auto image = window.grab().toImage();
+                const auto point = viewport->mapTo(&window, viewport->rect().center());
+                QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
+            }
             QCOMPARE(bar->palette().color(QPalette::Window),
                      bar->parentWidget()->palette().color(QPalette::Window));
         }

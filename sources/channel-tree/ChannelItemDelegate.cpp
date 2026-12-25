@@ -89,7 +89,7 @@ void drawSymbol(QPainter& painter, const QRect& glyph, const QIcon& icon, const 
 void drawChannelBadge(QPainter& painter, const QRect& rect, const QRect& glyph, const QIcon& icon,
                       const QPalette& palette, bool selected, bool muted, bool unread)
 {
-    const QColor background = palette.color(selected ? QPalette::Highlight : QPalette::Window);
+    const QColor background = palette.color(selected ? QPalette::Highlight : QPalette::Base);
     const QColor foreground = palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
     // On a selection, deepen the accent behind light ink (and vice versa).
     const QColor tint = selected ? (foreground.lightness() > 127 ? QColor(Qt::black) : QColor(Qt::white))
@@ -286,7 +286,9 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey
 {
     if (!view_)
         return;
-    auto* mode = MLOptions::instance()->optionObject<bool>(compactKey ? compactKey : SIDEBAR_COMPACT, true);
+    const auto key = QString::fromLatin1(compactKey ? compactKey : SIDEBAR_COMPACT);
+    auto* mode = MLOptions::instance()->optionObject<bool>(
+        key, key == QLatin1String(ACTIVITY_COMPACT) ? ACTIVITY_COMPACT_DEFAULT : true);
     compact = mode->value().toBool();
     connect(mode, &MLOptionObject::changed, this, [this, mode] {
         compact = mode->value().toBool();
@@ -509,8 +511,12 @@ void ChannelItemDelegate::paint(QPainter* painter,
     // Indentation and edge padding belong to the foreground only.
     QRect rowBackground = option.rect.adjusted(0, geometry.before, 0, -geometry.after);
     if (view_) {
+        // The view supplies the style option, but the viewport owns the list brush.
+        const auto* viewport = view_->viewport();
+        content.palette.setBrush(QPalette::Base, viewport->palette().brush(
+            content.palette.currentColorGroup(), viewport->backgroundRole()));
         rowBackground.setLeft(0);
-        rowBackground.setRight(view_->viewport()->width() - 1);
+        rowBackground.setRight(viewport->width() - 1);
     }
     const int rowInset = (isCategoryRow(index) || server) ? 0 : SidebarEdgeInset;
     content.rect.adjust(rowInset, geometry.before, -rowInset, -geometry.after);
@@ -520,7 +526,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
     // separate light/dark desktop palettes.
     if (content.state.testFlag(QStyle::State_Selected)
         && isConversationRow(index)) {
-        const bool dark = content.palette.color(QPalette::Window).lightness() < 128;
+        const bool dark = content.palette.color(QPalette::Base).lightness() < 128;
         const QColor selectedBackground = dark ? QColor(58, 79, 105)
                                                : QColor(211, 227, 245);
         const QColor selectedText = dark ? QColor(250, 250, 252)
@@ -542,7 +548,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
     // Keep native item styles from adding a second hover background.
     content.state &= ~QStyle::State_MouseOver;
     if (server && !compact && !selected) {
-        painter->fillRect(rowBackground, content.palette.brush(QPalette::Window));
+        painter->fillRect(rowBackground, content.palette.brush(QPalette::Base));
         auto tint = content.palette.color(QPalette::Highlight);
         tint.setAlphaF(0.18f);
         painter->fillRect(rowBackground, tint);
@@ -762,7 +768,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
                                    statusSize);
             const QColor badgeBackground = selected
                 ? content.palette.color(QPalette::Highlight)
-                : content.palette.color(QPalette::Window);
+                : content.palette.color(QPalette::Base);
             AvatarUtils::drawStatusBadge(painter, statusRect, status, badgeBackground);
         }
 

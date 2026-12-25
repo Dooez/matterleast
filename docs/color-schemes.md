@@ -45,6 +45,11 @@ and menus, including when Auto selects a mapped scheme. Returning to the
 unmodified system palette restores the startup style. Explicit alternative
 widget styles are left alone.
 
+Document-mode tab bars refresh their entire strip on window activation and
+deactivation. The macOS style changes the background even when the active
+and inactive palette colors match. Partial overlay repaints must not leave
+the previous window state visible between updated regions.
+
 An invalid or missing forced mapping falls back to the matching
 built-in, including when a built-in override has been reclassified.
 A one-time migration from the old global palette preserves manual selection
@@ -106,9 +111,10 @@ media controls retain a translucent surface beneath the interaction tint.
 ## Desktop backgrounds
 
 The sidebar header, shortcut footer and composer use the inherited
-`QPalette::Window` brush. In light themes the Channels and Activity lists
-use the same background color as the chat, without its wallpaper. Dark
-themes keep the inherited Window brush.
+`QPalette::Window` brush. Only the scrolling viewports of Channels and
+Activity use `QPalette::Base`. In light themes with a custom chat background,
+override Base on those viewports to match the chat without its wallpaper.
+The frame and scroll bars retain their original palette.
 Desktop post lists, including the channel and thread, use `QPalette::Base`
 in Native and unedited Light and Dark schemes. Named presets and saved
 overrides keep their own chat background. The scheme editor previews the
