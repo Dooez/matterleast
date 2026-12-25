@@ -283,6 +283,8 @@ signals:
     void viewportLockReleased();
 
 protected:
+    int adjacentBottomIndex(int direction) const;
+    void scrollToUserBottom(int index, int direction);
     // A viewport child centered before row zero until the next prepend.
     void setLeadingSpacer(QWidget* indicator);
 

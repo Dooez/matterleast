@@ -8386,6 +8386,10 @@ Channel: %3</source>
         <translation>Режим Vim</translation>
     </message>
     <message>
+        <source>Scroll distance (pixels)</source>
+        <translation>Расстояние прокрутки (в пикселях)</translation>
+    </message>
+    <message>
         <source>Enable Vim mode</source>
         <translation>Включить режим Vim</translation>
     </message>
@@ -12851,6 +12855,14 @@ Failed to change plugin state.</source>
 <context>
     <name>VimOptions</name>
     <message>
+        <source>Previous message or conversation</source>
+        <translation>Предыдущее сообщение или беседа</translation>
+    </message>
+    <message>
+        <source>Next message or conversation</source>
+        <translation>Следующее сообщение или беседа</translation>
+    </message>
+    <message>
         <source>Scroll down</source>
         <translation>Прокрутить вниз</translation>
     </message>
@@ -12909,6 +12921,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Move focus right</source>
         <translation>Переместить фокус вправо</translation>
+    </message>
+    <message>
+        <source>Edit previous message</source>
+        <translation>Редактировать предыдущее сообщение</translation>
     </message>
     <message>
         <source>Focus composer</source>

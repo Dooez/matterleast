@@ -9,8 +9,8 @@
 
 namespace Mattermost::VimOptions {
 enum Command {
-    Down, Up, HalfDown, HalfUp, Back, Forward, Newest, NextTab, PreviousTab,
-    Channels, Activity, Sidebar, Main, Left, Right, Composer, Insert, AlternateInsert,
+    Down, Up, HalfDown, HalfUp, PreviousRow, NextRow, Back, Forward, Newest, NextTab, PreviousTab,
+    Channels, Activity, Sidebar, Main, Left, Right, Composer, EditPrevious, Insert, AlternateInsert,
     Find, Follow, FollowTab, Cancel, HintBackspace, Count
 };
 
@@ -25,6 +25,8 @@ inline constexpr Binding commands[] = {
     {"up", QT_TRANSLATE_NOOP("VimOptions", "Scroll up"), "K"},
     {"halfDown", QT_TRANSLATE_NOOP("VimOptions", "Half page down"), "Ctrl+D"},
     {"halfUp", QT_TRANSLATE_NOOP("VimOptions", "Half page up"), "Ctrl+U"},
+    {"previousRow", QT_TRANSLATE_NOOP("VimOptions", "Previous message or conversation"), "Up"},
+    {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down"},
     {"back", QT_TRANSLATE_NOOP("VimOptions", "Back in history"), "Ctrl+O"},
     {"forward", QT_TRANSLATE_NOOP("VimOptions", "Forward in history"), "Ctrl+I"},
     {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message"), "Shift+G"},
@@ -37,6 +39,7 @@ inline constexpr Binding commands[] = {
     {"left", QT_TRANSLATE_NOOP("VimOptions", "Move focus left"), "G, H"},
     {"right", QT_TRANSLATE_NOOP("VimOptions", "Move focus right"), "G, L"},
     {"composer", QT_TRANSLATE_NOOP("VimOptions", "Focus composer"), "G, I"},
+    {"editPrevious", QT_TRANSLATE_NOOP("VimOptions", "Edit previous message"), "Up"},
     {"insert", QT_TRANSLATE_NOOP("VimOptions", "Start typing"), "I"},
     {"alternateInsert", QT_TRANSLATE_NOOP("VimOptions", "Start typing (alternate)"), "Shift+I"},
     {"find", QT_TRANSLATE_NOOP("VimOptions", "Find"), "/"},
@@ -50,6 +53,11 @@ static_assert(sizeof(commands) / sizeof(Binding) == Count);
 inline QString title(int i)
 {
     return QCoreApplication::translate("VimOptions", commands[i].title);
+}
+inline constexpr int defaultDistance = 60;
+inline MLOptionObject* scrollDistance()
+{
+    return MLOptions::instance()->optionObject<int>(QStringLiteral("navigation/vim/scrollDistance"), defaultDistance);
 }
 inline MLOptionObject* enabled()
 {
@@ -142,6 +150,8 @@ inline QString conflict(const QVector<QKeySequence>& keys, int reverse = Qt::Shi
         }
         for (int j = 0; j < i; ++j) {
             if (keys[j].isEmpty() || (i == HintBackspace && j != Cancel)) continue;
+            // Composer-only commands and pane-only movements never compete.
+            if (i == EditPrevious && j <= NextRow) continue;
             bool clash = keys[i].matches(keys[j]) != QKeySequence::NoMatch
                 || keys[j].matches(keys[i]) != QKeySequence::NoMatch;
             if (i == Cancel)

@@ -8186,6 +8186,10 @@ Channel: %3</source>
         <translation>Vim mode</translation>
     </message>
     <message>
+        <source>Scroll distance (pixels)</source>
+        <translation>Scroll distance (pixels)</translation>
+    </message>
+    <message>
         <source>Enable Vim mode</source>
         <translation>Enable Vim mode</translation>
     </message>
@@ -12555,6 +12559,14 @@ Failed to change plugin state.</source>
 <context>
     <name>VimOptions</name>
     <message>
+        <source>Previous message or conversation</source>
+        <translation>Previous message or conversation</translation>
+    </message>
+    <message>
+        <source>Next message or conversation</source>
+        <translation>Next message or conversation</translation>
+    </message>
+    <message>
         <source>Scroll down</source>
         <translation>Scroll down</translation>
     </message>
@@ -12613,6 +12625,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Move focus right</source>
         <translation>Move focus right</translation>
+    </message>
+    <message>
+        <source>Edit previous message</source>
+        <translation>Edit previous message</translation>
     </message>
     <message>
         <source>Focus composer</source>

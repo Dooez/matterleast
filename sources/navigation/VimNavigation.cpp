@@ -192,6 +192,7 @@ class VimNavigation final : public QObject {
     QPointer<SidebarHints> sidebarHints;
     unsigned focusRevision = 0;
     int insertKey = 0;
+    MLOptionObject* distance = VimOptions::scrollDistance();
     QKeySequence bindings[VimOptions::Count];
     QKeySequence switchKey = Shortcuts::sequence(Shortcuts::Switch);
 
@@ -210,12 +211,18 @@ class VimNavigation final : public QObject {
         delete sidebarHints.data();
         if (frame) { frame->pending = QKeySequence(); frame->refresh(); }
     }
+    void clearSidebarHighlight()
+    {
+        if (!frame) return;
+        if (auto* tree = qobject_cast<SidebarTreeView*>(frame->zone.data())) tree->clearHighlight();
+    }
     void focus(QWidget* zone, bool typing = false, bool move = true)
     {
         if (!zone || !zone->isVisible()) return;
         ++focusRevision;
         cancel();
         if (!frame || frame->zone != zone) {
+            clearSidebarHighlight();
             delete frame.data();
             frame = new ZoneFrame(zone);
         }
@@ -248,7 +255,10 @@ class VimNavigation final : public QObject {
         const bool opened = tree == win.recentChannels
             ? (tab ? win.recentChannels->openItemInTab(item) : win.recentChannels->activateItem(item))
             : (tab ? nav.channelTree->openItemInTab(item) : nav.channelTree->activateChannelItem(item));
-        if (opened) win.clearSidebarSearch();
+        if (opened) {
+            tree->clearHighlight();
+            win.clearSidebarSearch();
+        }
     }
 
     static bool contains(QWidget* parent, QWidget* child)
@@ -291,9 +301,12 @@ class VimNavigation final : public QObject {
         if (code == Qt::Key_Control || code == Qt::Key_Shift || code == Qt::Key_Alt || code == Qt::Key_Meta)
             return false;
         const bool cancelKey = bindings[Cancel] == QKeySequence(stroke);
-        if (frame->typing && (!cancelKey || !input || !input->canReplyInline() || input->isScheduledEditing()
-            || input->isRecordingVoiceMessage()
-            || !input->property(PostProps::ReplyToPostId).toString().isEmpty())) return false;
+        const auto idleComposer = [input] {
+            return input && input->canReplyInline() && !input->isScheduledEditing()
+                && !input->isRecordingVoiceMessage()
+                && input->property(PostProps::ReplyToPostId).toString().isEmpty();
+        };
+        if (frame->typing && (!cancelKey || !idleComposer())) return false;
 
         const bool pending = !frame->pending.isEmpty();
         const auto sequence = append(frame->pending, stroke);
@@ -302,7 +315,8 @@ class VimNavigation final : public QObject {
         if (!sidebarHints && !cancelKey) {
             for (int i = 0; i < Cancel; ++i) {
                 if (bindings[i].isEmpty()) continue;
-                if (editor && (i <= HalfUp || i == Newest || i == Find || i == Follow || i == FollowTab))
+                if (i == EditPrevious && !editor) continue;
+                if (editor && (i <= NextRow || i == Newest || i == Find || i == Follow || i == FollowTab))
                     continue;
                 if (!area && (i == Newest || i == Insert || i == AlternateInsert)) continue;
                 if (i == Find && !area && !contains(win.channelTabs, zone)) continue;
@@ -312,7 +326,22 @@ class VimNavigation final : public QObject {
                 if (match == QKeySequence::ExactMatch) { command = i; break; }
             }
         }
-        const bool movement = command >= Down && command <= HalfUp;
+        const bool rowStep = command == PreviousRow || command == NextRow;
+        const bool movement = command >= Down && command <= NextRow;
+        auto* tree = qobject_cast<SidebarTreeView*>(zone);
+        if (tree && !pending && !sidebarHints && plain) {
+            const bool search = win.sidebarFilterEdit && !win.sidebarFilterEdit->text().isEmpty();
+            if (rowStep && search && (code == Qt::Key_Up || code == Qt::Key_Down)
+                && (command == PreviousRow) == (code == Qt::Key_Up)) return false;
+            if (command < 0 && !prefix && !search && tree->highlightedIndex().isValid()) {
+                if (code == Qt::Key_Enter || code == Qt::Key_Return) return false;
+                if (code == Qt::Key_Escape) {
+                    key->accept();
+                    if (type == QEvent::KeyPress) tree->clearHighlight();
+                    return true;
+                }
+            }
+        }
         const bool editing = editor && (key->matches(QKeySequence::Paste) || key->matches(QKeySequence::Cut)
             || key->matches(QKeySequence::Undo) || key->matches(QKeySequence::Redo)
             || code == Qt::Key_Backspace || code == Qt::Key_Delete || code == Qt::Key_Return
@@ -357,6 +386,11 @@ class VimNavigation final : public QObject {
         if (pending) cancel();
         if (command == Composer) {
             if (input) focus(input);
+        } else if (command == EditPrevious) {
+            if (idleComposer() && area->chatLog()->editLastOwnPost() && input->editingPost()) {
+                insertKey = code;
+                focus(input, true);
+            }
         } else if (command == Insert || command == AlternateInsert) {
             if (input) { insertKey = code; focus(input, true); }
         } else if (command == Newest) {
@@ -367,15 +401,20 @@ class VimNavigation final : public QObject {
         } else if (command == Follow || command == FollowTab) {
             if (area) area->openLinkHints(command == FollowTab ? ChatArea::HintMode::FollowTab : ChatArea::HintMode::Follow);
             else if (sidebar()) sidebarHints = new SidebarHints(sidebar(), command == FollowTab);
+        } else if (rowStep) {
+            const int direction = command == PreviousRow ? -1 : 1;
+            if (area) area->chatLog()->stepMessage(direction);
+            else if (tree) tree->moveHighlight(direction);
         } else if (movement) {
-            const int delta = (command == Up || command == HalfUp ? -1 : 1)
-                * (command == Down || command == Up ? 60 : zone->height()/2);
-            if (area) area->chatLog()->scrollByUserStep(delta);
-            else if (auto* tree = sidebar()) {
+            const int direction = command == Up || command == HalfUp ? -1 : 1;
+            const int pixels = command == Down || command == Up
+                ? qBound(1, distance->value().toInt(), 1000) : zone->height()/2;
+            if (area) area->chatLog()->scrollByUserStep(direction * pixels);
+            else if (tree) {
                 auto* bar = tree->verticalScrollBar();
                 const int unit = tree->verticalScrollMode() == QAbstractItemView::ScrollPerPixel
                     ? 1 : qMax(1, tree->sizeHintForRow(0));
-                bar->setValue(bar->value() + qRound(double(delta)/unit));
+                bar->setValue(bar->value() + direction * qMax(1, qRound(double(pixels)/unit)));
             }
         } else if (!detached) {
             switch (command) {
@@ -507,6 +546,7 @@ public:
     ~VimNavigation() override
     {
         qApp->removeEventFilter(this);
+        clearSidebarHighlight();
         delete sidebarHints.data();
         delete frame.data();
     }

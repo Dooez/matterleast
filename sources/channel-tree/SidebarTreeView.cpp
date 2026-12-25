@@ -41,6 +41,7 @@ SidebarTreeView::SidebarTreeView(QWidget* parent)
     setBackgroundRole(QPalette::Window);
     viewport()->setBackgroundRole(QPalette::Base);
     QTreeView::setModel(_model);
+    connect(this, &QTreeView::pressed, this, &SidebarTreeView::clearHighlight);
     connect(this, &QTreeView::expanded, this, [this](const QModelIndex& index) {
         emit itemExpanded(itemFromIndex(index));
     });
@@ -165,25 +166,40 @@ static bool conversationResult(const QModelIndex& index)
     return kind == SidebarItem::Channel || kind == SidebarItem::Thread;
 }
 
-bool SidebarTreeView::hasSearchResult() const
+QModelIndex SidebarTreeView::highlightedIndex() const
 {
-    return conversationResult(currentIndex()) && !visualRect(currentIndex()).isEmpty();
+    return conversationResult(highlight_) && !visualRect(highlight_).isEmpty()
+        ? QModelIndex(highlight_) : QModelIndex();
 }
 
-void SidebarTreeView::highlightSearchResult(int direction)
+void SidebarTreeView::clearHighlight()
 {
-    // Use visual tree order, including expanded categories, without triggering
-    // the currentItemChanged navigation that normally follows a cursor move.
-    const QSignalBlocker guard(this);
-    const bool first = !direction || !hasSearchResult();
-    const auto next = [this, direction, first](const QModelIndex& index) {
-        return !first && direction < 0 ? indexAbove(index) : indexBelow(index);
+    if (!highlight_.isValid()) return;
+    const auto rect = visualRect(highlight_);
+    highlight_ = QModelIndex();
+    viewport()->update(0, rect.y(), viewport()->width(), rect.height());
+}
+
+void SidebarTreeView::moveHighlight(int direction)
+{
+    auto index = highlightedIndex();
+    if (!index.isValid()) index = currentIndex();
+    const bool first = !direction || !conversationResult(index) || visualRect(index).isEmpty();
+    const auto next = [this, direction, first](const QModelIndex& row) {
+        return !first && direction < 0 ? indexAbove(row) : indexBelow(row);
     };
-    auto index = first ? moveCursor(MoveHome, Qt::NoModifier) : next(currentIndex());
+    index = first ? moveCursor(MoveHome, Qt::NoModifier) : next(index);
     while (index.isValid() && !conversationResult(index)) index = next(index);
-    if (!index.isValid() && !first) return;
-    selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-    if (index.isValid()) scrollTo(index);
+    if (!index.isValid() && !first) {
+        if (highlight_.isValid()) scrollTo(highlight_);
+        return;
+    }
+    clearHighlight();
+    if (!index.isValid()) return;
+    highlight_ = index;
+    scrollTo(index);
+    const auto rect = visualRect(index);
+    viewport()->update(0, rect.y(), viewport()->width(), rect.height());
 }
 
 void SidebarTreeView::focusInEvent(QFocusEvent* event)

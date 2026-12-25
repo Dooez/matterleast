@@ -165,7 +165,8 @@ one key at a time. Escape cancels an unfinished sequence.
 
 | Keys | Action |
 | --- | --- |
-| j / k | Scroll down / up by 60 logical pixels (rounded to rows in item-based trees) |
+| j / k | Scroll down / up by the configured distance (1–1000 logical pixels, default 60, rounded to at least one row in item-based trees) |
+| Up / Down | Align the nearest message bottom above / below the viewport bottom, or browse sidebar conversations |
 | Ctrl+D / Ctrl+U | Scroll down / up half a viewport |
 | Ctrl+O / Ctrl+I | Go back / forward in the window’s navigation history |
 | G (Shift+G) | Jump to the newest message in the focused channel or thread |
@@ -173,12 +174,23 @@ one key at a time. Escape cancels an unfinished sequence.
 | gc / ga / gs | Focus Channels / Activity / current sidebar tab |
 | gm / gh / gl | Focus main / move left / move right |
 | gi | Focus the composer in normal mode |
+| Up | From an empty normal-mode composer, edit your latest loaded message in that conversation and start typing |
 | i / I | Start typing in the composer |
 | / | Find in the focused conversation or select the filter text in the current sidebar tab |
 | f / F | Follow a visible target / prefer a new tab |
 
 On the standard Russian layout, both the physical US slash key (period)
 and the slash typed with Shift+Backslash match a Vim `/` binding.
+
+Message steps use the focused timeline, skip presentation rows and stop at
+the ends. Half-page and message steps are independent of the pixel setting.
+The composer can reuse movement keys because its edit command has a separate scope.
+
+In Channels and Activity, arrow navigation starts at the active row or falls
+back to the first visible conversation. The hover-style keyboard highlight
+is independent of the active selection and is shared by search in both modes.
+Enter opens the highlighted destination. Escape clears the highlight outside
+search. Moving to another pane or sidebar tab also clears it.
 
 In Channels and Activity, unused keys no longer select rows by name or
 activate them. The sidebar filter still accepts text, and window shortcuts,

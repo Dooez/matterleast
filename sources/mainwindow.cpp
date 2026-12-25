@@ -1018,7 +1018,8 @@ bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
     if (!escape && !up && !enter && key->key() != Qt::Key_Down) return false;
     if (!editing && target != tree) return false;
-    if (sidebarFilterEdit->text().isEmpty() && !(editing && escape)) return false;
+    const bool openHighlight = !editing && enter && tree->highlightedIndex().isValid();
+    if (sidebarFilterEdit->text().isEmpty() && !openHighlight && !(editing && escape)) return false;
     if (escape && key->isAutoRepeat()) return true;
     if (!editing && escape) {
         clearSidebarSearch();
@@ -1032,24 +1033,28 @@ bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
         tree->setFocus(Qt::ShortcutFocusReason);
     } else if (enter) {
         if (key->isAutoRepeat()) return true;
-        if (!tree->hasSearchResult()) {
+        auto* item = tree->itemFromIndex(tree->highlightedIndex());
+        if (!item) {
             if (editing && tree == ui->channelList && !sidebarFilterEdit->text().trimmed().isEmpty()
                 && ui->channelList->stepConversation(1, false, true))
                 clearSidebarSearch();
             return true;
         }
         if (tree == recentChannels) {
-            if (!recentChannels->activateItem(tree->currentItem())) return true;
-        } else if (!ui->channelList->activateChannelItem(tree->currentItem())) return true;
+            if (!recentChannels->activateItem(item)) return true;
+        } else if (!ui->channelList->activateChannelItem(item)) return true;
+        tree->clearHighlight();
         clearSidebarSearch();
     } else {
-        tree->highlightSearchResult(up ? -1 : 1);
+        tree->moveHighlight(up ? -1 : 1);
     }
     return true;
 }
 
 void MainWindow::applySidebarSearch()
 {
+    ui->channelList->clearHighlight();
+    if (recentChannels) recentChannels->clearHighlight();
     // A text filter never changes the Activity catalog. Only the visible
     // Channels tab needs to search the complete cached conversation directory.
     applySidebarTextFilter(recentChannels);
@@ -1059,9 +1064,9 @@ void MainWindow::applySidebarSearch()
     }
     if (!sidebarFilterEdit->text().trimmed().isEmpty()) {
         if (channelTabs->currentWidget() == channelsPage)
-            ui->channelList->highlightSearchResult();
+            ui->channelList->moveHighlight();
         else if (channelTabs->currentWidget() == _unreadPage)
-            recentChannels->highlightSearchResult();
+            recentChannels->moveHighlight();
     }
 }
 

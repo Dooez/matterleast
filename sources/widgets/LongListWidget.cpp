@@ -1283,6 +1283,27 @@ void LongListWidget::animateScrollStep(int delta)
     }
 }
 
+int LongListWidget::adjacentBottomIndex(int direction) const
+{
+    const int last = visibleRange().last;
+    if (last < 0) return -1;
+    if (direction < 0) return last - 1;
+    return alignedContentOffset(last, Alignment::Bottom) > contentOffset() ? last : last + 1;
+}
+
+void LongListWidget::scrollToUserBottom(int index, int direction)
+{
+    noteUserScrollStarted();
+    noteScrollDirection(direction);
+    if (itemCount()) {
+        userScrollApplying = true;
+        if (index < 0) scrollToIndex(0, Alignment::Top);
+        else scrollToIndex(qMin(index, itemCount() - 1), Alignment::Bottom);
+        userScrollApplying = false;
+    }
+    emit userScrollStep(direction);
+}
+
 void LongListWidget::scrollByUserStep(int delta)
 {
     clearSeek();

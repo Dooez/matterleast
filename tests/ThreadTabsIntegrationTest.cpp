@@ -5,6 +5,7 @@
 #include <QAction>
 #include <QComboBox>
 #include <QKeySequenceEdit>
+#include <QSpinBox>
 #include <QCheckBox>
 #include "navigation/VimOptions.h"
 #include <QKeyEvent>
@@ -206,10 +207,12 @@ public:
     bool crtMentionFixture = false;
     bool unreadReplyFixture = false;
     QString unreadRootTarget;
+    bool latestFromPeer = false;
     bool tallChannelPosts = false;
     QJsonObject channelFixturePost(int index) const
     {
         auto object = channelPost(index);
+        if (latestFromPeer && index == channelRootCount) object.insert("user_id", "peer");
         if (tallChannelPosts && (index == 2 || index == 3))
             object.insert("message", QStringLiteral("Line A\n\n").repeated(80));
         if (!unreadRootTarget.isEmpty()) {
@@ -3493,19 +3496,41 @@ private slots:
         SettingsWindow settings;
         auto* enabled = settings.findChild<QCheckBox*>(QStringLiteral("vimEnabled"));
         auto* down = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimMotion0"));
-        QVERIFY(enabled && down);
+        auto* distance = settings.findChild<QSpinBox*>(QStringLiteral("vimScrollDistance"));
+        QVERIFY(enabled && down && distance);
+        auto* pixels = VimOptions::scrollDistance();
+        const auto initial = pixels->value();
+        const auto restoreDistance = qScopeGuard([&] { pixels->setValue(initial); });
+        QVERIFY(!distance->isVisibleTo(enabled->parentWidget()));
         QVERIFY(!down->isVisibleTo(enabled->parentWidget()));
         enabled->click();
         QVERIFY(down->isVisibleTo(enabled->parentWidget()));
+        QVERIFY(distance->isVisibleTo(enabled->parentWidget()));
+        distance->setValue(37);
+        QCOMPARE(pixels->value(), initial);
         QVERIFY(!option->value().toBool());
         settings.applyNewSettings();
+        QCOMPARE(pixels->value().toInt(), 37);
         QVERIFY(option->value().toBool());
+        auto* reset = settings.findChild<QPushButton*>(QStringLiteral("vimReset"));
+        QVERIFY(reset);
+        reset->click();
+        QCOMPARE(distance->value(), 60);
+    }
+
+    void vimZonesAndInput_data()
+    {
+        QTest::addColumn<bool>("editPrevious");
+        QTest::newRow("navigation") << false;
+        QTest::newRow("edit-previous") << true;
     }
 
     void vimZonesAndInput()
     {
+        QFETCH(bool, editPrevious);
         Server server;
         server.secondChannel = true;
+        server.latestFromPeer = editPrevious;
         server.sidebarMutationSnapshot = QJsonDocument::fromJson(R"({
             "categories":[
                 {"id":"fav","team_id":"team","type":"favorites","display_name":"Favorites","channel_ids":["channel_other"]},
@@ -3582,6 +3607,22 @@ private slots:
         QTRY_VERIFY(log->isAtEnd());
         QVERIFY(log->hasFocus());
         const auto press = [](Qt::Key key) { QTest::keyClick(QApplication::focusWidget(), key); };
+        if (!editPrevious) {
+            log->setSmoothScrollingEnabled(false);
+            auto* pixels = VimOptions::scrollDistance();
+            const auto oldDistance = pixels->value();
+            const auto restoreDistance = qScopeGuard([&] { pixels->setValue(oldDistance); });
+            pixels->setValue(37);
+            auto* bar = log->verticalScrollBar();
+            press(Qt::Key_K);
+            QCOMPARE(bar->value(), bar->maximum() - 37);
+            press(Qt::Key_J);
+            QCOMPARE(bar->value(), bar->maximum());
+            press(Qt::Key_Up);
+            QVERIFY(bar->value() < bar->maximum());
+            press(Qt::Key_Down);
+            QCOMPARE(bar->value(), bar->maximum());
+        }
         const auto checkComposer = [](ChatArea* area, OutgoingPostCreator* input) {
             auto* border = area->findChild<QWidget*>(QStringLiteral("vimZone"));
             auto* panel = area->findChild<QLayout*>(QStringLiteral("composerPanelLayout"));
@@ -3597,6 +3638,78 @@ private slots:
                     QVERIFY(border->geometry().contains(QRect(button->mapTo(area, QPoint()), button->size())));
             }
         };
+        if (editPrevious) {
+            const auto checkEditPrevious = [&](OutgoingPostCreator* editor, const QString& expected) {
+                press(Qt::Key_G);
+                press(Qt::Key_I);
+                QVERIFY(editor->hasFocus());
+                editor->setPlainText(QStringLiteral("draft"));
+                press(Qt::Key_Up);
+                QVERIFY(!editor->editingPost());
+                press(Qt::Key_X);
+                QCOMPARE(editor->toPlainText(), QStringLiteral("draft"));
+                editor->clear();
+                press(Qt::Key_Up);
+                QVERIFY(editor->editingPost());
+                QCOMPARE(editor->editingPost()->id, expected);
+                const auto original = editor->toPlainText();
+                QVERIFY(editor->textCursor().atEnd());
+                press(Qt::Key_X);
+                QCOMPARE(editor->toPlainText(), original + QStringLiteral("x"));
+                press(Qt::Key_Escape);
+                QVERIFY(!editor->editingPost());
+                QVERIFY(editor->hasFocus());
+                press(Qt::Key_Escape);
+                press(Qt::Key_Escape);
+            };
+            QTRY_VERIFY(log->findPost(channelPostId(48)));
+            checkEditPrevious(channelComposer, channelPostId(47));
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(log->hasFocus());
+            QTRY_VERIFY(replies->findPost(replyId(101, 3)));
+            replies->setFocus();
+            checkEditPrevious(composer, replyId(101, 3));
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(replies->hasFocus());
+
+            auto* binding = VimOptions::option(VimOptions::EditPrevious);
+            const auto original = binding->value();
+            const auto reset = qScopeGuard([&] { binding->setValue(original); });
+            binding->setValue(QStringLiteral("Z, E"));
+            press(Qt::Key_G);
+            press(Qt::Key_I);
+            press(Qt::Key_Up);
+            QVERIFY(!composer->editingPost());
+            press(Qt::Key_Z);
+            press(Qt::Key_E);
+            QVERIFY(composer->editingPost());
+            press(Qt::Key_Escape);
+            option->setValue(false);
+            QTest::keyClick(composer, Qt::Key_Up);
+            QVERIFY(composer->editingPost());
+            composer->cancelPostEdit();
+
+            option->setValue(true);
+            binding->setValue(original);
+            QTemporaryDir files;
+            QFile attachment(files.filePath(QStringLiteral("draft.txt")));
+            QVERIFY(attachment.open(QIODevice::WriteOnly));
+            QCOMPARE(attachment.write("data"), qint64(4));
+            attachment.close();
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(attachment.fileName())});
+            QDropEvent drop(QPointF(4, 4), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            channelComposer->onDropEvent(&drop);
+            QVERIFY(drop.isAccepted());
+            log->setFocus();
+            press(Qt::Key_G);
+            press(Qt::Key_I);
+            QVERIFY(channelComposer->hasFocus());
+            press(Qt::Key_Up);
+            QVERIFY(!channelComposer->editingPost());
+            QCOMPARE(channelComposer->previewAttachments().size(), 1);
+            return;
+        }
         press(Qt::Key_I);
         checkComposer(channelArea, channelComposer);
         const int singleLine = channelComposer->height();
@@ -3632,7 +3745,19 @@ private slots:
         checkOutline(thread, replies);
         window.resize(1160, 760);
         checkOutline(thread, replies);
+        auto* previous = VimOptions::option(VimOptions::PreviousRow);
+        const auto oldPrevious = previous->value();
+        const auto restorePrevious = qScopeGuard([&] { previous->setValue(oldPrevious); });
+        previous->setValue(QStringLiteral("Z, P"));
         QSignalSpy steps(replies, &LongListWidget::userScrollStep);
+        press(Qt::Key_Z);
+        press(Qt::Key_P);
+        press(Qt::Key_Down);
+        QCOMPARE(steps.size(), 2);
+        QCOMPARE(steps.first().first().toInt(), -1);
+        QCOMPARE(steps.last().first().toInt(), 1);
+        steps.clear();
+        previous->setValue(oldPrevious);
         replies->setSmoothScrollingEnabled(false);
         press(Qt::Key_J);
         QTest::keyClick(replies, Qt::Key_U, Qt::ControlModifier);
@@ -3725,31 +3850,31 @@ private slots:
         QTest::keyClick(tree, Qt::Key_K, Qt::ControlModifier);
         QVERIFY(filter->hasFocus());
         QTest::keyClicks(filter, "cha");
-        QTRY_COMPARE(tree->currentIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel_other"));
-        QVERIFY(tree->hasSearchResult());
+        QTRY_COMPARE(tree->highlightedIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel_other"));
+        QVERIFY(tree->highlightedIndex().isValid());
         QVERIFY(filter->hasFocus());
-        const auto top = tree->currentIndex();
-        QVERIFY(tree->selectionModel()->isSelected(top));
+        const auto top = tree->highlightedIndex();
+        QVERIFY(!tree->selectionModel()->isSelected(top));
         QCOMPARE(top.parent().data(SidebarItem::IdRole).toString(), QStringLiteral("fav"));
         QCOMPARE(top.data(SidebarItem::KindRole).toInt(), int(SidebarItem::Channel));
         press(Qt::Key_Down);
-        QVERIFY(tree->currentIndex() != top);
+        QVERIFY(tree->highlightedIndex() != top);
         QCOMPARE(tree->getCurrentPage(), channelArea);
         press(Qt::Key_Up);
-        QCOMPARE(tree->currentIndex(), top);
+        QCOMPARE(tree->highlightedIndex(), top);
         QVERIFY(filter->hasFocus());
         QTest::keyClicks(filter, "t");
         QCOMPARE(filter->text(), QStringLiteral("chat"));
         press(Qt::Key_Escape);
         QVERIFY(tree->hasFocus());
         QCOMPARE(filter->text(), QStringLiteral("chat"));
-        QVERIFY(tree->currentIndex().isValid());
-        const auto first = tree->currentIndex();
+        QVERIFY(tree->highlightedIndex().isValid());
+        const auto first = tree->highlightedIndex();
         press(Qt::Key_Down);
-        QVERIFY(tree->currentIndex() != first);
+        QVERIFY(tree->highlightedIndex() != first);
         QCOMPARE(tree->getCurrentPage(), channelArea);
         press(Qt::Key_Up);
-        QCOMPARE(tree->currentIndex(), first);
+        QCOMPARE(tree->highlightedIndex(), first);
         press(Qt::Key_F);
         auto* overlay = tree->findChild<QWidget*>(QStringLiteral("vimSidebarHints"));
         QVERIFY(overlay);
@@ -3780,6 +3905,12 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(probe.presses, 0);
         QCOMPARE(tree->currentIndex(), selected);
+        if (!tree->highlightedIndex().isValid()) press(Qt::Key_Up);
+        QVERIFY(tree->highlightedIndex().isValid());
+        QCOMPARE(tree->getCurrentPage(), channelArea);
+        press(Qt::Key_Escape);
+        QVERIFY(!tree->highlightedIndex().isValid());
+        QVERIFY(thread->isVisible());
         press(Qt::Key_G);
         press(Qt::Key_A);
         auto* activity = window.findChild<ChannelQuickList*>(QStringLiteral("unreadSidebarList"));
@@ -3829,6 +3960,26 @@ private slots:
         press(Qt::Key_A);
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         QVERIFY(filter->text().isEmpty());
+        tree->setFocus();
+        press(Qt::Key_Down);
+        if (!tree->highlightedIndex().isValid()) press(Qt::Key_Up);
+        QVERIFY(tree->highlightedIndex().isValid());
+        const auto chosen = tree->highlightedIndex().data(SidebarItem::IdRole).toString();
+        QCOMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, chosen);
+        QVERIFY(!tree->highlightedIndex().isValid());
+        routes.openChannel(QStringLiteral("channel_other"));
+        QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
+        auto* emptyArea = tree->getCurrentPage();
+        emptyArea->chatLog()->setFocus();
+        press(Qt::Key_G);
+        press(Qt::Key_I);
+        QVERIFY(emptyArea->composer()->hasFocus());
+        press(Qt::Key_Up);
+        press(Qt::Key_X);
+        QVERIFY(!emptyArea->composer()->editingPost());
+        QVERIFY(emptyArea->composer()->toPlainText().isEmpty());
         option->setValue(false);
         QVERIFY(!window.findChild<QWidget*>(QStringLiteral("vimZone")));
         tree->setFocus();
@@ -3840,10 +3991,10 @@ private slots:
         press(Qt::Key_Down);
         QVERIFY(filter->hasFocus());
         // The recently opened group also appears in Direct Messages.
-        QCOMPARE(tree->currentIndex().parent().data(SidebarItem::IdRole).toString(), QStringLiteral("dm"));
-        if (tree->currentIndex().data(SidebarItem::IdRole).toString() == QStringLiteral("channel_other"))
+        QCOMPARE(tree->highlightedIndex().parent().data(SidebarItem::IdRole).toString(), QStringLiteral("dm"));
+        if (tree->highlightedIndex().data(SidebarItem::IdRole).toString() == QStringLiteral("channel_other"))
             press(Qt::Key_Down);
-        QCOMPARE(tree->currentIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel"));
+        QCOMPARE(tree->highlightedIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel"));
         QCOMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         QVERIFY(filter->hasFocus());
         press(Qt::Key_Return);

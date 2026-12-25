@@ -32,6 +32,7 @@
 
 #include <QApplication>
 #include <QKeySequenceEdit>
+#include <QSpinBox>
 #include <QFrame>
 #include <QDialogButtonBox>
 #include <QFileInfo>
@@ -310,6 +311,11 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             auto* help = new QLabel(tr("Press keys in order to record a sequence of up to four steps. Cancel and hint deletion use one step."), controls);
             help->setWordWrap(true);
             form->addRow(help);
+            vimDistance_ = new QSpinBox(controls);
+            vimDistance_->setObjectName(QStringLiteral("vimScrollDistance"));
+            vimDistance_->setRange(1, 1000);
+            vimDistance_->setValue(VimOptions::scrollDistance()->value().toInt());
+            form->addRow(tr("Scroll distance (pixels)"), vimDistance_);
             for (int i = 0; i < VimOptions::Count; ++i) {
                 auto* edit = new QKeySequenceEdit(VimOptions::binding(i), controls);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -338,11 +344,13 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
                 form->addRow(VimOptions::modifierTitle(which), combo);
             }
             auto* reset = new QPushButton(tr("Reset to defaults"), controls);
+            reset->setObjectName(QStringLiteral("vimReset"));
             reset->setAutoDefault(false);
             connect(reset, &QPushButton::clicked, this, [this] {
                 for (int i = 0; i < VimOptions::Count; ++i)
                     vimKeys_[i]->setKeySequence(QKeySequence::fromString(
                         QString::fromLatin1(VimOptions::commands[i].initial), QKeySequence::PortableText));
+                vimDistance_->setValue(VimOptions::defaultDistance);
                 vimModifiers_[VimOptions::ReverseTab]->setCurrentIndex(0);
                 vimModifiers_[VimOptions::Menu]->setCurrentIndex(1);
             });
@@ -483,6 +491,7 @@ void SettingsWindow::applyNewSettings ()
         VimOptions::option(i)->setValue(VimOptions::normalize(vimKeys_[i]->keySequence()).toString(QKeySequence::PortableText));
     for (int i = 0; i < vimModifiers_.size(); ++i)
         VimOptions::modifierOption(i)->setValue(vimModifiers_[i]->currentData());
+    if (vimDistance_) VimOptions::scrollDistance()->setValue(vimDistance_->value());
     if (vimEnabled_) VimOptions::enabled()->setValue(vimEnabled_->isChecked());
     if (exceptions_) exceptions_->apply();
     if (!applicationSettings_->apply())

@@ -25,6 +25,7 @@
 #include <QVector>
 class QKeySequenceEdit;
 class QCheckBox;
+class QSpinBox;
 class QComboBox;
 
 class QShowEvent;
@@ -58,6 +59,7 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    QSpinBox* vimDistance_ = nullptr;
     QCheckBox* vimEnabled_ = nullptr;
     QVector<QKeySequenceEdit*> vimKeys_;
     QVector<QComboBox*> vimModifiers_;
