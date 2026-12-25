@@ -51,6 +51,9 @@ behavior. With both, it shows **Open thread** and the two shortcuts separated
 by a vertical divider. With neither, it shows **Open thread** without a shortcut.
 Clicking opens the thread normally unless only the new-tab shortcut is set.
 Both bindings participate in conflict checks while the combo is visible.
+The settings catalog and action builders share stable message and hover IDs.
+The combo derives its click target and the entry omitted from expansion
+from the same pair of bindings.
 
 **Open in current tab** is hidden by default and has no default shortcut.
 Enable it under Message to open a thread in the active tab regardless of the

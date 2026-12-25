@@ -38,36 +38,36 @@ struct Entry {
 };
 
 constexpr Entry entries[] = {
-    {Hover, "reaction", QT_TRANSLATE_NOOP("ContextMenus", "Add reaction")},
-    {Hover, "openThread", QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
-    {Hover, "reply", QT_TRANSLATE_NOOP("ContextMenus", "Reply")},
-    {Hover, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread")},
-    {Hover, "save", QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message")},
-    {Hover, "more", QT_TRANSLATE_NOOP("ContextMenus", "More actions")},
-    {Message, "copyLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy link to clipboard")},
-    {Message, "selection", QT_TRANSLATE_NOOP("ContextMenus", "Copy selected text")},
-    {Message, "quote", QT_TRANSLATE_NOOP("ContextMenus", "Quote selection")},
-    {Message, "image", QT_TRANSLATE_NOOP("ContextMenus", "Copy image")},
-    {Message, "saveImage", QT_TRANSLATE_NOOP("ContextMenus", "Save image as…")},
-    {Message, "attachment", QT_TRANSLATE_NOOP("ContextMenus", "Save attachment as…")},
-    {Message, "all", QT_TRANSLATE_NOOP("ContextMenus", "Save all attachments…")},
-    {Message, "reply", QT_TRANSLATE_NOOP("ContextMenus", "Reply"), "R"},
-    {Message, "openThread", QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "T", true},
-    {Message, "openCurrentTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in current tab"), "", true},
-    {Message, "openTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab"), "Shift+T", true},
-    {Message, "openCombo", QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
-    {Message, "edit", QT_TRANSLATE_NOOP("ContextMenus", "Edit"), "E"},
-    {Message, "delete", QT_TRANSLATE_NOOP("ContextMenus", "Delete")},
-    {Message, "forward", QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F", true},
-    {Message, "messageLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy message link"), "L"},
-    {Message, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread"), "Shift+F"},
-    {Message, "save", QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message"), "S"},
-    {Message, "pin", QT_TRANSLATE_NOOP("ContextMenus", "Pin / unpin message")},
-    {Message, "unread", QT_TRANSLATE_NOOP("ContextMenus", "Mark as unread"), "U", true},
-    {Message, "reminder", QT_TRANSLATE_NOOP("ContextMenus", "Remind me"), "", true},
-    {Message, "copy", QT_TRANSLATE_NOOP("ContextMenus", "Copy message text"), "", true},
-    {Message, "cancel", QT_TRANSLATE_NOOP("ContextMenus", "Cancel unsent message")},
-    {Message, "profile", QT_TRANSLATE_NOOP("ContextMenus", "View profile")},
+    {Hover, Id::Reaction, QT_TRANSLATE_NOOP("ContextMenus", "Add reaction")},
+    {Hover, Id::OpenThread, QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
+    {Hover, Id::Reply, QT_TRANSLATE_NOOP("ContextMenus", "Reply")},
+    {Hover, Id::Follow, QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread")},
+    {Hover, Id::Save, QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message")},
+    {Hover, Id::More, QT_TRANSLATE_NOOP("ContextMenus", "More actions")},
+    {Message, Id::CopyLink, QT_TRANSLATE_NOOP("ContextMenus", "Copy link to clipboard")},
+    {Message, Id::Selection, QT_TRANSLATE_NOOP("ContextMenus", "Copy selected text")},
+    {Message, Id::Quote, QT_TRANSLATE_NOOP("ContextMenus", "Quote selection")},
+    {Message, Id::Image, QT_TRANSLATE_NOOP("ContextMenus", "Copy image")},
+    {Message, Id::SaveImage, QT_TRANSLATE_NOOP("ContextMenus", "Save image as…")},
+    {Message, Id::Attachment, QT_TRANSLATE_NOOP("ContextMenus", "Save attachment as…")},
+    {Message, Id::All, QT_TRANSLATE_NOOP("ContextMenus", "Save all attachments…")},
+    {Message, Id::Reply, QT_TRANSLATE_NOOP("ContextMenus", "Reply"), "R"},
+    {Message, Id::OpenThread, QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "T", true},
+    {Message, Id::OpenCurrentTab, QT_TRANSLATE_NOOP("ContextMenus", "Open in current tab"), "", true},
+    {Message, Id::OpenTab, QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab"), "Shift+T", true},
+    {Message, Id::OpenCombo, QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
+    {Message, Id::Edit, QT_TRANSLATE_NOOP("ContextMenus", "Edit"), "E"},
+    {Message, Id::Delete, QT_TRANSLATE_NOOP("ContextMenus", "Delete")},
+    {Message, Id::Forward, QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F", true},
+    {Message, Id::MessageLink, QT_TRANSLATE_NOOP("ContextMenus", "Copy message link"), "L"},
+    {Message, Id::Follow, QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread"), "Shift+F"},
+    {Message, Id::Save, QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message"), "S"},
+    {Message, Id::Pin, QT_TRANSLATE_NOOP("ContextMenus", "Pin / unpin message")},
+    {Message, Id::Unread, QT_TRANSLATE_NOOP("ContextMenus", "Mark as unread"), "U", true},
+    {Message, Id::Reminder, QT_TRANSLATE_NOOP("ContextMenus", "Remind me"), "", true},
+    {Message, Id::Copy, QT_TRANSLATE_NOOP("ContextMenus", "Copy message text"), "", true},
+    {Message, Id::Cancel, QT_TRANSLATE_NOOP("ContextMenus", "Cancel unsent message")},
+    {Message, Id::Profile, QT_TRANSLATE_NOOP("ContextMenus", "View profile")},
     {Channel | Direct, "threadMode", QT_TRANSLATE_NOOP("ContextMenus", "Thread display mode")},
     {Channel | Direct, "openConversationInTabAction", QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab")},
     {Channel | Direct, "tabPinAction", QT_TRANSLATE_NOOP("ContextMenus", "Pin / unpin tab")},
@@ -178,6 +178,19 @@ const Choices& cache()
 const QHash<QString, Choice>& choices(Group group)
 {
     return cache().groups.constFind(group).value();
+}
+
+struct ThreadCombo {
+    QKeySequence normal, tab;
+    bool tabOnly() const { return normal.isEmpty() && !tab.isEmpty(); }
+    const char* covered() const { return tabOnly() ? Id::OpenTab : Id::OpenThread; }
+    static bool uses(const QString& id) { return id == Id::OpenThread || id == Id::OpenTab; }
+};
+
+ThreadCombo threadCombo()
+{
+    const auto& actions = choices(Message);
+    return {actions.value(Id::OpenThread).shortcut, actions.value(Id::OpenTab).shortcut};
 }
 
 class ExpandArrow final : public QWidget {
@@ -293,7 +306,7 @@ class MenuKeys final : public QObject {
             positions.append(i);
             // Promote visible contextual commands together, retaining their relative order.
             const bool contextual = group == Message && !it->hidden
-                && (it.key() == "copyLink" || it.key() == "selection" || it.key() == "quote");
+                && (it.key() == Id::CopyLink || it.key() == Id::Selection || it.key() == Id::Quote);
             ordered.append(qMakePair(it->position - (contextual ? int(actions.size()) : 0), action));
         }
         if (std::is_sorted(ordered.cbegin(), ordered.cend(),
@@ -320,10 +333,10 @@ class MenuKeys final : public QObject {
         reorder(actions);
         const auto original = menu.actions();
         QString covered;
-        if (group == Message && !actions.value("openCombo").hidden) {
+        if (group == Message && !actions.value(Id::OpenCombo).hidden) {
             for (auto* action : original)
-                if (action->isVisible() && actionId(action) == "openCombo")
-                    covered = threadComboUsesNewTab() ? "openTab" : "openThread";
+                if (action->isVisible() && actionId(action) == Id::OpenCombo)
+                    covered = threadCombo().covered();
         }
         for (int index = 0; index < original.size(); ++index) {
             auto* action = original.at(index);
@@ -331,16 +344,15 @@ class MenuKeys final : public QObject {
             const auto it = actions.constFind(actionId(action));
             if (it == actions.cend()) continue;
             if (it->hidden) {
-                if (it.key() != "openCombo" && it.key() != covered)
+                if (it.key() != Id::OpenCombo && it.key() != covered)
                     extra.append(Move{action, original.value(index + 1)});
                 hidden.append(action);
                 action->setVisible(false);
                 continue;
             }
             QString suffix;
-            if (group == Message && actionId(action) == "openCombo") {
-                const auto normal = actions.value("openThread").shortcut;
-                const auto tab = actions.value("openTab").shortcut;
+            if (group == Message && actionId(action) == Id::OpenCombo) {
+                const auto [normal, tab] = threadCombo();
                 if (!normal.isEmpty()) keys.insert(VimOptions::chord(normal, 0), {action, action});
                 if (!tab.isEmpty()) keys.insert(VimOptions::chord(tab, 0),
                     {action, menu.findChild<QAction*>("openThreadInTabAction")});
@@ -433,8 +445,7 @@ MLOptionObject* preferences()
 
 bool threadComboUsesNewTab()
 {
-    const auto& actions = choices(Message);
-    return actions.value("openThread").shortcut.isEmpty() && !actions.value("openTab").shortcut.isEmpty();
+    return threadCombo().tabOnly();
 }
 
 int hoverPosition(const char* id)
@@ -539,7 +550,7 @@ Page::Page(QWidget* parent) : QWidget(parent)
             title->setWordWrap(true);
             title->setBuddy(row);
             row->label = title;
-            const bool combo = row->objectName() == "message/openCombo";
+            const bool combo = row->group == Message && QLatin1String(entry.id) == Id::OpenCombo;
             if (combo) {
                 row->label = new QWidget(body);
                 auto* line = new QHBoxLayout(row->label);
@@ -625,14 +636,14 @@ Page::Page(QWidget* parent) : QWidget(parent)
 bool Page::validate()
 {
     QSet<QString> used;
-    const bool combo = findChild<QCheckBox*>("message/openCombo")->isChecked();
+    const bool combo = findChild<QCheckBox*>(path(Message, Id::OpenCombo))->isChecked();
     for (auto* row : rows) {
         if (!row->edit) continue;
         const auto sequence = VimOptions::normalize(row->edit->keySequence());
         if (sequence.isEmpty()) continue;
         const auto key = VimOptions::chord(sequence, 0);
-        const bool active = row->isChecked() || (combo && (row->objectName() == "message/openThread"
-                                                        || row->objectName() == "message/openTab"));
+        const bool active = row->isChecked() || (combo && row->group == Message
+            && ThreadCombo::uses(QString::fromLatin1(row->entry.id)));
         const auto identity = QString::number(row->group) + '/' + QString::number(key);
         if (sequence.count() != 1 || key == Qt::Key_Escape || key == Qt::Key_Return
             || key == Qt::Key_Enter || key == Qt::Key_Tab || key == Qt::Key_Backtab
