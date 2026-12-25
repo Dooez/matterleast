@@ -1,4 +1,6 @@
 #include "ContextMenus.h"
+#include "ThemeIconWidgets.h"
+#include <QToolTip>
 #include "navigation/VimOptions.h"
 #include <QAction>
 #include <QCheckBox>
@@ -7,6 +9,11 @@
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScreen>
+#include <QStyleOptionMenuItem>
+#include <QWidgetAction>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -17,6 +24,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <algorithm>
+#include <utility>
 
 namespace Mattermost::ContextMenus {
 namespace {
@@ -35,21 +43,22 @@ constexpr Entry entries[] = {
     {Hover, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread")},
     {Hover, "save", QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message")},
     {Hover, "more", QT_TRANSLATE_NOOP("ContextMenus", "More actions")},
+    {Message, "selection", QT_TRANSLATE_NOOP("ContextMenus", "Copy selected text")},
+    {Message, "quote", QT_TRANSLATE_NOOP("ContextMenus", "Quote selection")},
     {Message, "image", QT_TRANSLATE_NOOP("ContextMenus", "Copy image")},
     {Message, "saveImage", QT_TRANSLATE_NOOP("ContextMenus", "Save image as…")},
     {Message, "attachment", QT_TRANSLATE_NOOP("ContextMenus", "Save attachment as…")},
     {Message, "all", QT_TRANSLATE_NOOP("ContextMenus", "Save all attachments…")},
-    {Message, "quote", QT_TRANSLATE_NOOP("ContextMenus", "Quote selection")},
     {Message, "reply", QT_TRANSLATE_NOOP("ContextMenus", "Reply"), "R"},
     {Message, "openThread", QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "T"},
     {Message, "openCurrentTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in current tab"), "", true},
     {Message, "openTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab")},
+    {Message, "openCombo", QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "", true},
     {Message, "edit", QT_TRANSLATE_NOOP("ContextMenus", "Edit"), "E"},
     {Message, "delete", QT_TRANSLATE_NOOP("ContextMenus", "Delete")},
     {Message, "copyLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy link to clipboard")},
     {Message, "forward", QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F"},
     {Message, "messageLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy message link"), "L"},
-    {Message, "selection", QT_TRANSLATE_NOOP("ContextMenus", "Copy selected text")},
     {Message, "copy", QT_TRANSLATE_NOOP("ContextMenus", "Copy message text")},
     {Message, "unread", QT_TRANSLATE_NOOP("ContextMenus", "Mark as unread"), "U"},
     {Message, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread"), "Shift+T"},
@@ -170,21 +179,101 @@ const QHash<QString, Choice>& choices(Group group)
     return cache().groups.constFind(group).value();
 }
 
+class ExpandArrow final : public QWidget {
+    QMenu& menu;
+public:
+    explicit ExpandArrow(QMenu& parent) : QWidget(&parent), menu(parent)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAccessibleName(text("Show hidden actions"));
+    }
+
+    QSize sizeHint() const override
+    {
+        QStyleOptionMenuItem item;
+        item.initFrom(&menu);
+        item.menuItemType = QStyleOptionMenuItem::Normal;
+        item.text = accessibleName();
+        const int height = fontMetrics().height();
+        const auto normal = style()->sizeFromContents(QStyle::CT_MenuItem, &item,
+                                                      QSize(height, height), &menu);
+        return QSize(height * 4, (normal.height() + 1) / 2);
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QStyleOption option;
+        option.initFrom(this);
+        if (menu.activeAction() == menu.actionAt(geometry().center())) {
+            painter.fillRect(rect(), palette().highlight());
+            // Native arrow primitives use different foreground roles across styles.
+            for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
+                option.palette.setBrush(role, palette().highlightedText());
+        }
+        const int side = qMin(height(), fontMetrics().height());
+        option.rect = QStyle::alignedRect(layoutDirection(), Qt::AlignCenter, QSize(side, side), rect());
+        style()->drawPrimitive(QStyle::PE_IndicatorArrowDown, &option, &painter, this);
+    }
+};
+
 class MenuKeys final : public QObject {
     QMenu& menu;
     Group group;
     std::function<Group()> resolveGroup;
-    QHash<int, QPointer<QAction>> keys;
+    struct Shortcut {
+        QPointer<QAction> row;
+        QPointer<QAction> target;
+    };
+    QHash<int, Shortcut> keys;
     QVector<QPointer<QAction>> hidden;
-    QVector<QMetaObject::Connection> labels;
+    struct Move {
+        QPointer<QAction> action;
+        QPointer<QAction> before;
+    };
+    QVector<Move> extra;
+    QWidgetAction* arrow = nullptr;
+    bool expanded = false;
+
+    void expand(bool keyboard)
+    {
+        if (expanded || extra.isEmpty()) return;
+        auto* screen = QGuiApplication::screenAt(menu.geometry().center());
+        expanded = true;
+        menu.removeAction(arrow);
+        QAction* first = nullptr;
+        for (const auto& move : std::as_const(extra)) {
+            if (!move.action) continue;
+            menu.addAction(move.action);
+            move.action->setVisible(true);
+            if (!first && move.action->isEnabled()) first = move.action;
+        }
+        menu.adjustSize();
+        if (screen) {
+            const auto area = screen->availableGeometry();
+            menu.move(qBound(area.left(), menu.x(), qMax(area.left(), area.right() + 1 - menu.width())),
+                      qBound(area.top(), menu.y(), qMax(area.top(), area.bottom() + 1 - menu.height())));
+        }
+        if (keyboard) menu.setActiveAction(first);
+    }
+
+    QVector<QPair<QPointer<QAction>, QMetaObject::Connection>> labels;
 
     void restore()
     {
-        for (auto connection : labels) disconnect(connection);
+        for (const auto& label : std::as_const(labels)) {
+            disconnect(label.second);
+            if (auto action = label.first) action->setText(action->text().section('\t', 0, 0));
+        }
         labels.clear();
-        for (auto action : keys)
-            if (action) action->setText(action->text().section('\t', 0, 0));
         keys.clear();
+        if (arrow) menu.removeAction(arrow);
+        if (expanded) {
+            for (auto it = extra.crbegin(); it != extra.crend(); ++it)
+                if (it->action) menu.insertAction(it->before, it->action);
+        }
+        expanded = false;
+        extra.clear();
         for (auto action : hidden)
             if (action) action->setVisible(true);
         hidden.clear();
@@ -201,7 +290,10 @@ class MenuKeys final : public QObject {
             const auto it = actions.constFind(actionId(action));
             if (it == actions.cend()) continue;
             positions.append(i);
-            ordered.append(qMakePair(it->position, action));
+            // Promote visible selection commands together, retaining their relative order.
+            const bool selectedText = group == Message && !it->hidden
+                && (it.key() == "selection" || it.key() == "quote");
+            ordered.append(qMakePair(it->position - (selectedText ? int(actions.size()) : 0), action));
         }
         if (std::is_sorted(ordered.cbegin(), ordered.cend(),
                            [](const auto& a, const auto& b) { return a.first < b.first; })) return;
@@ -225,23 +317,59 @@ class MenuKeys final : public QObject {
         if (resolveGroup) group = resolveGroup();
         const auto& actions = choices(group);
         reorder(actions);
-        for (auto* action : menu.actions()) {
+        const auto original = menu.actions();
+        QString covered;
+        if (group == Message && !actions.value("openCombo").hidden) {
+            for (auto* action : original)
+                if (action->isVisible() && actionId(action) == "openCombo")
+                    covered = threadComboUsesNewTab() ? "openTab" : "openThread";
+        }
+        for (int index = 0; index < original.size(); ++index) {
+            auto* action = original.at(index);
             if (!action->isVisible() || action->isSeparator()) continue;
             const auto it = actions.constFind(actionId(action));
             if (it == actions.cend()) continue;
             if (it->hidden) {
+                if (it.key() != "openCombo" && it.key() != covered)
+                    extra.append(Move{action, original.value(index + 1)});
                 hidden.append(action);
                 action->setVisible(false);
                 continue;
             }
-            if (it->shortcut.isEmpty()) continue;
-            keys.insert(VimOptions::chord(it->shortcut, 0), action);
-            const auto decorate = [action, suffix = display(it->shortcut)] {
+            QString suffix;
+            if (group == Message && actionId(action) == "openCombo") {
+                const auto normal = actions.value("openThread").shortcut;
+                const auto tab = actions.value("openTab").shortcut;
+                if (!normal.isEmpty()) keys.insert(VimOptions::chord(normal, 0), {action, action});
+                if (!tab.isEmpty()) keys.insert(VimOptions::chord(tab, 0),
+                    {action, menu.findChild<QAction*>("openThreadInTabAction")});
+                QStringList bindings;
+                if (!normal.isEmpty()) bindings.append(display(normal));
+                if (!tab.isEmpty()) bindings.append(display(tab));
+                if (bindings.isEmpty()) continue;
+                suffix = bindings.join(QStringLiteral(" │ "));
+            } else {
+                if (it->shortcut.isEmpty()) continue;
+                keys.insert(VimOptions::chord(it->shortcut, 0), {action, action});
+                suffix = display(it->shortcut);
+            }
+            const auto decorate = [action, suffix] {
                 if (!action->text().contains('\t'))
                     action->setText(action->text() + '\t' + suffix);
             };
             decorate();
-            labels.append(connect(action, &QAction::changed, this, decorate));
+            labels.append({action, connect(action, &QAction::changed, this, decorate)});
+        }
+        if (!extra.isEmpty()) {
+            if (!arrow) {
+                arrow = new QWidgetAction(&menu);
+                arrow->setObjectName(QStringLiteral("showHiddenActions"));
+                auto* widget = new ExpandArrow(menu);
+                arrow->setText(widget->accessibleName());
+                arrow->setDefaultWidget(widget);
+                connect(&menu, &QMenu::hovered, widget, [widget] { widget->update(); });
+            }
+            menu.addAction(arrow);
         }
         // Qt skips both Show and aboutToHide when no actions remain.
         if (menu.isEmpty()) QTimer::singleShot(0, this, [this] {
@@ -251,10 +379,28 @@ class MenuKeys final : public QObject {
 
     bool eventFilter(QObject*, QEvent* event) override
     {
+        if (arrow && !expanded && (event->type() == QEvent::MouseMove
+            || event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease
+            || event->type() == QEvent::MouseButtonDblClick)) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (menu.actionAt(mouse->pos()) == arrow
+                && (event->type() == QEvent::MouseMove || mouse->button() == Qt::LeftButton)) {
+                if (event->type() == QEvent::MouseButtonRelease) expand(false);
+                else if (menu.activeAction() != arrow) menu.setActiveAction(arrow);
+                return true;
+            }
+        }
         if (event->type() != QEvent::KeyPress && event->type() != QEvent::ShortcutOverride) return false;
         auto* key = static_cast<QKeyEvent*>(event);
-        auto action = keys.value(VimOptions::eventStroke(*key));
-        if (!action || !action->isVisible() || !action->isEnabled()) return false;
+        if (arrow && menu.activeAction() == arrow && (key->key() == Qt::Key_Return
+            || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Space || key->key() == Qt::Key_Right)) {
+            key->accept();
+            if (event->type() == QEvent::KeyPress && !key->isAutoRepeat()) expand(true);
+            return true;
+        }
+        const auto shortcut = keys.value(VimOptions::eventStroke(*key));
+        auto action = shortcut.target;
+        if (!shortcut.row || !shortcut.row->isVisible() || !shortcut.row->isEnabled() || !action) return false;
         key->accept();
         if (event->type() == QEvent::ShortcutOverride || key->isAutoRepeat()) return true;
         if (action->menu()) {
@@ -284,6 +430,12 @@ MLOptionObject* preferences()
     return cache().option;
 }
 
+bool threadComboUsesNewTab()
+{
+    const auto& actions = choices(Message);
+    return actions.value("openThread").shortcut.isEmpty() && !actions.value("openTab").shortcut.isEmpty();
+}
+
 int hoverPosition(const char* id)
 {
     const auto item = choices(Hover).value(QString::fromLatin1(id));
@@ -292,6 +444,7 @@ int hoverPosition(const char* id)
 
 void install(QMenu& menu, Group group, std::function<Group()> resolve)
 {
+    if (group == Message) menu.setProperty("_matterleast_alignShortcuts", true);
     new MenuKeys(menu, group, std::move(resolve));
 }
 
@@ -299,7 +452,8 @@ struct Page::Row : QCheckBox {
     const Entry& entry;
     Group group;
     QKeySequenceEdit* edit = nullptr;
-    QLabel* label = nullptr;
+    QWidget* label = nullptr;
+    ThemeIconButton* info = nullptr;
     QPushButton* clear = nullptr;
     QToolButton* up = nullptr;
     QToolButton* down = nullptr;
@@ -323,13 +477,19 @@ void Page::arrange(Group group)
         row->down->setEnabled(true);
         grid->addWidget(row, ++index, 0);
         grid->addWidget(row->label, index, 1);
+        QWidget* lastControl = row;
         if (row->edit) {
+            lastControl = row->clear;
             QWidget::setTabOrder(row, row->edit);
             QWidget::setTabOrder(row->edit, row->clear);
             grid->addWidget(row->edit, index, 2);
             grid->addWidget(row->clear, index, 3);
+        } else if (row->info) {
+            lastControl = row->info;
+            grid->addWidget(row->info, index, 2, Qt::AlignLeft);
+            QWidget::setTabOrder(row, row->info);
         }
-        QWidget::setTabOrder(row->clear ? static_cast<QWidget*>(row->clear) : row, row->up);
+        QWidget::setTabOrder(lastControl, row->up);
         QWidget::setTabOrder(row->up, row->down);
         grid->addWidget(row->up, index, 4);
         grid->addWidget(row->down, index, 5);
@@ -374,16 +534,30 @@ Page::Page(QWidget* parent) : QWidget(parent)
             auto* row = new Row(entry, section.group, body);
             rows.append(row);
             row->setChecked(!actions.value(QString::fromLatin1(entry.id)).hidden);
-            row->label = new QLabel(text(entry.title), body);
-            row->label->setWordWrap(true);
-            row->label->setBuddy(row);
+            auto* title = new QLabel(text(entry.title), body);
+            title->setWordWrap(true);
+            title->setBuddy(row);
+            row->label = title;
+            const bool combo = row->objectName() == "message/openCombo";
+            if (combo) {
+                row->label = new QWidget(body);
+                auto* line = new QHBoxLayout(row->label);
+                line->setContentsMargins(0, 0, 0, 0);
+                auto* suffix = new QLabel(text("(combo)"), row->label);
+                suffix->setForegroundRole(QPalette::PlaceholderText);
+                suffix->setBuddy(row);
+                line->addWidget(title);
+                line->addWidget(suffix);
+                line->addStretch();
+                row->setAccessibleName(title->text() + ' ' + suffix->text());
+            }
             const auto moveButton = [this, row, body, scroll](int delta) {
                 auto* button = new QToolButton(body);
                 button->setArrowType(delta < 0 ? Qt::UpArrow : Qt::DownArrow);
                 button->setObjectName(row->objectName() + (delta < 0 ? "/up" : "/down"));
                 button->setToolTip(delta < 0 ? QCoreApplication::translate("ContextMenus", "Move up")
                                              : QCoreApplication::translate("ContextMenus", "Move down"));
-                button->setAccessibleName(button->toolTip() + ' ' + row->label->text());
+                button->setAccessibleName(button->toolTip() + ' ' + row->accessibleName());
                 connect(button, &QToolButton::clicked, this, [this, row, scroll, delta] {
                     const int from = int(rows.indexOf(row));
                     const int to = from + delta;
@@ -398,6 +572,20 @@ Page::Page(QWidget* parent) : QWidget(parent)
             row->up = moveButton(-1);
             row->down = moveButton(1);
             if (section.group == Hover) continue;
+            if (combo) {
+                auto* info = row->info = new ThemeIconButton(body);
+                info->setObjectName(row->objectName() + "/info");
+                info->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/menu-info"));
+                info->setIconSize(QSize(16, 16));
+                info->setFixedSize(24, 24);
+                info->setAutoDefault(false);
+                info->setToolTip(text("Set shortcuts on the Open thread and Open in new tab rows, even when unchecked. With one shortcut, the menu shows and runs that action. Otherwise, clicking opens the thread normally."));
+                info->setAccessibleName(info->toolTip());
+                connect(info, &QPushButton::clicked, info, [info] {
+                    QToolTip::showText(info->mapToGlobal(info->rect().bottomLeft()), info->toolTip(), info);
+                });
+                continue;
+            }
             auto* edit = new QKeySequenceEdit(binding(values, row->objectName(), entry), body);
             row->edit = edit;
             edit->setAccessibleName(ContextMenus::text(entry.title));
@@ -410,10 +598,6 @@ Page::Page(QWidget* parent) : QWidget(parent)
             clear->setAutoDefault(false);
             clear->setAccessibleName(text("Clear") + ' ' + text(entry.title));
             connect(clear, &QPushButton::clicked, edit, &QKeySequenceEdit::clear);
-            for (QWidget* control : {static_cast<QWidget*>(edit), static_cast<QWidget*>(clear)}) {
-                control->setEnabled(row->isChecked());
-                connect(row, &QCheckBox::toggled, control, &QWidget::setEnabled);
-            }
         }
         arrange(section.group);
         grid->setRowStretch(int(ordered.size()) + 1, 1);
@@ -440,21 +624,24 @@ Page::Page(QWidget* parent) : QWidget(parent)
 bool Page::validate()
 {
     QSet<QString> used;
+    const bool combo = findChild<QCheckBox*>("message/openCombo")->isChecked();
     for (auto* row : rows) {
         if (!row->edit) continue;
         const auto sequence = VimOptions::normalize(row->edit->keySequence());
         if (sequence.isEmpty()) continue;
         const auto key = VimOptions::chord(sequence, 0);
+        const bool active = row->isChecked() || (combo && (row->objectName() == "message/openThread"
+                                                        || row->objectName() == "message/openTab"));
         const auto identity = QString::number(row->group) + '/' + QString::number(key);
         if (sequence.count() != 1 || key == Qt::Key_Escape || key == Qt::Key_Return
             || key == Qt::Key_Enter || key == Qt::Key_Tab || key == Qt::Key_Backtab
             || (key >= Qt::Key_Home && key <= Qt::Key_PageDown)
-            || (row->isChecked() && used.contains(identity))) {
+            || (active && used.contains(identity))) {
             QMessageBox::warning(this, text("Context menus"), text(row->entry.title) + "\n"
                 + text("Use one shortcut per visible action. Menu navigation keys are reserved."));
             return false;
         }
-        if (row->isChecked()) used.insert(identity);
+        if (active) used.insert(identity);
     }
     return true;
 }
@@ -470,8 +657,8 @@ void Page::apply()
     }
     for (auto* row : rows) {
         const auto name = row->objectName();
-        if (row->isChecked() == row->entry.hiddenByDefault)
-            values.insert(name + "/hidden", !row->isChecked());
+        const bool hidden = !row->isChecked();
+        if (hidden != row->entry.hiddenByDefault) values.insert(name + "/hidden", hidden);
         if (!row->edit) continue;
         const auto key = VimOptions::normalize(row->edit->keySequence());
         if (key != binding({}, {}, row->entry)) values.insert(name, key.toString(QKeySequence::PortableText));

@@ -12978,6 +12978,18 @@ Failed to change plugin state.</source>
 <context>
     <name>ContextMenus</name>
     <message>
+        <source>Show hidden actions</source>
+        <translation>Показать скрытые действия</translation>
+    </message>
+    <message>
+        <source>Set shortcuts on the Open thread and Open in new tab rows, even when unchecked. With one shortcut, the menu shows and runs that action. Otherwise, clicking opens the thread normally.</source>
+        <translation>Задайте сочетания клавиш в строках «Открыть ветку» и «Открыть в новой вкладке», даже если флажки сняты. Если задано одно сочетание, пункт меню показывает и выполняет соответствующее действие. В остальных случаях щелчок открывает ветку обычным способом.</translation>
+    </message>
+    <message>
+        <source>(combo)</source>
+        <translation>(комбо)</translation>
+    </message>
+    <message>
         <source>Open in current tab</source>
         <translation>Открыть в текущей вкладке</translation>
     </message>

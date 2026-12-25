@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "navigation/VimOptions.h"
+#include "ui/ContextMenus.h"
 
 #include <QAction>
 #include <QBuffer>
@@ -486,6 +487,10 @@ private slots:
                 auto* follow = menu->findChild<QAction*>("postThreadFollowAction");
                 found = menu->parentWidget() == chat.secondPost && follow
                     && follow->text().endsWith(QStringLiteral("\tT"));
+                auto* current = menu->findChild<QAction*>("openThreadInCurrentTabAction");
+                if (current) QCOMPARE(current->property("matterleastMenuIconPath").toString(),
+                                      QStringLiteral(":/icons/message-balloon"));
+                found = found && (channelMode ? current && !current->isVisible() : !current);
                 auto* open = menu->findChild<QAction*>("openThreadAction");
                 found = found && (channelMode ? open && open->text().endsWith(QStringLiteral("\tt"))
                                               : !open);
@@ -502,16 +507,77 @@ private slots:
             QVERIFY(found);
             QCOMPARE(toggled.size(), 0);
             if (channelMode) {
-                chat.area->openLinkHints(ChatArea::HintMode::FollowTab);
-                QTimer::singleShot(0, chat.area.get(), [] {
-                    if (auto* menu = QApplication::activePopupWidget()) {
-                        QTest::keyClick(menu, Qt::Key_T);
+                const auto invoke = [&](Qt::Key key, QString suffix = {}, bool tabOnly = false) {
+                    const bool combo = !suffix.isNull();
+                    chat.area->openLinkHints(ChatArea::HintMode::FollowTab);
+                    bool matched = false;
+                    QTimer inspectMenu;
+                    inspectMenu.setSingleShot(true);
+                    connect(&inspectMenu, &QTimer::timeout, chat.area.get(), [&] {
+                        auto* menu = QApplication::activePopupWidget();
+                        if (!menu) return;
+                        auto* combined = menu->findChild<QAction*>("openThreadComboAction");
+                        auto* normal = menu->findChild<QAction*>("openThreadAction");
+                        auto* tab = menu->findChild<QAction*>("openThreadInTabAction");
+                        matched = combined && normal && tab && combined->isVisible() == combo
+                            && normal->isVisible() != combo && tab->isVisible() != combo
+                            && (!combo || combined->text() == (tabOnly ? tab : normal)->text() + suffix);
+                        if (key == Qt::Key_unknown && combined) {
+                            auto* popup = qobject_cast<QMenu*>(menu);
+                            if (popup) QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier,
+                                                         popup->actionGeometry(combined).center());
+                        } else {
+                            QTest::keyClick(menu, key);
+                        }
                         menu->close();
-                    }
-                });
-                QTest::keyClick(chat.area.get(), Qt::Key_A);
+                    });
+                    inspectMenu.start(0);
+                    QTest::keyClick(chat.area.get(), Qt::Key_A);
+                    return matched;
+                };
+                QVERIFY(invoke(Qt::Key_T));
                 QCOMPARE(toggled.count(), 1);
                 QCOMPARE(toggled.first().first().toString(), RootId);
+
+                auto* prefs = ContextMenus::preferences();
+                const auto old = prefs->value();
+                const auto restore = qScopeGuard([&] { prefs->setValue(old); });
+                prefs->setValue(QVariantMap{{"message/openCurrentTab/hidden", false},
+                                            {"message/openCurrentTab", "C"}});
+                QSignalSpy current(chat.area.get(), &ChatArea::threadInCurrentTabRequested);
+                QVERIFY(invoke(Qt::Key_C));
+                QCOMPARE(current.count(), 1);
+                QCOMPARE(current.first().first().toString(), RootId);
+                QCOMPARE(toggled.count(), 1);
+
+                prefs->setValue(QVariantMap{{"message/openCombo/hidden", false},
+                                            {"message/openThread/hidden", true},
+                                            {"message/openTab/hidden", true},
+                                            {"message/openThread", "X"}, {"message/openTab", "Y"}});
+                QSignalSpy tabs(&chat.account->navigation(), &AppNavigationService::tabRequested);
+                QVERIFY(invoke(Qt::Key_X, QStringLiteral("\tx │ y")));
+                QCOMPARE(toggled.count(), 2);
+                QCOMPARE(tabs.count(), 0);
+                QVERIFY(invoke(Qt::Key_Y, QStringLiteral("\tx │ y")));
+                QCOMPARE(toggled.count(), 2);
+                QCOMPARE(tabs.count(), 1);
+                QCOMPARE(tabs.first().at(1).toString(), RootId);
+
+                auto bindings = prefs->value().toMap();
+                bindings.insert("message/openThread", QString());
+                prefs->setValue(bindings);
+                QVERIFY(invoke(Qt::Key_Y, QStringLiteral("\ty"), true));
+                QVERIFY(invoke(Qt::Key_unknown, QStringLiteral("\ty"), true));
+                QCOMPARE(tabs.count(), 3);
+                QCOMPARE(toggled.count(), 2);
+                bindings.insert("message/openTab", QString());
+                prefs->setValue(bindings);
+                QVERIFY(invoke(Qt::Key_unknown, QStringLiteral("")));
+                QCOMPARE(toggled.count(), 3);
+                bindings.insert("message/openThread", "X");
+                prefs->setValue(bindings);
+                QVERIFY(invoke(Qt::Key_X, QStringLiteral("\tx")));
+                QCOMPARE(toggled.count(), 4);
             }
         }
     }

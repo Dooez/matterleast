@@ -4701,9 +4701,11 @@ private slots:
     {
         QTest::addColumn<bool>("currentTab");
         QTest::addColumn<bool>("contextual");
-        QTest::newRow("dock") << false << true;
-        QTest::newRow("replace-close-parent") << true << true;
-        QTest::newRow("replace-close-previous") << true << false;
+        QTest::addColumn<bool>("explicitAction");
+        QTest::newRow("explicit-current-tab") << false << true << true;
+        QTest::newRow("dock") << false << true << false;
+        QTest::newRow("replace-close-parent") << true << true << false;
+        QTest::newRow("replace-close-previous") << true << false << false;
     }
 
     void unpinnedContextualThreadReusesCurrentTab()
@@ -4776,6 +4778,22 @@ private slots:
         auto* pin = window.findChild<QAction*>(QStringLiteral("tabPinAction"));
         QVERIFY(pin);
         QCOMPARE(pin->text(), QStringLiteral("Pin tab"));
+
+        QFETCH(bool, explicitAction);
+        if (explicitAction) {
+            emit channels->getCurrentPage()->threadInCurrentTabRequested(rootId(722));
+            auto* thread = ui.findThread(QStringLiteral("channel"), rootId(722));
+            QVERIFY(thread && thread->property("threadTabbed").toBool());
+            QTRY_VERIFY(thread->isVisible());
+            QCOMPARE(tabs->count(), 1);
+            QVERIFY(dock->isHidden());
+            QVERIFY(!ThreadNavigation::currentTab());
+            auto* back = window.findChild<QAbstractButton*>(QStringLiteral("navigationBackButton"));
+            QTRY_VERIFY(back && back->isEnabled());
+            back->click();
+            QTRY_VERIFY(channels->getCurrentPage() && channels->getCurrentPage()->isVisible());
+            return;
+        }
 
         if (currentTab) {
             auto* back = window.findChild<QAbstractButton*>(QStringLiteral("navigationBackButton"));

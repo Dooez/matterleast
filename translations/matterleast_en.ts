@@ -12682,6 +12682,18 @@ Failed to change plugin state.</source>
 <context>
     <name>ContextMenus</name>
     <message>
+        <source>Show hidden actions</source>
+        <translation>Show hidden actions</translation>
+    </message>
+    <message>
+        <source>Set shortcuts on the Open thread and Open in new tab rows, even when unchecked. With one shortcut, the menu shows and runs that action. Otherwise, clicking opens the thread normally.</source>
+        <translation>Set shortcuts on the Open thread and Open in new tab rows, even when unchecked. With one shortcut, the menu shows and runs that action. Otherwise, clicking opens the thread normally.</translation>
+    </message>
+    <message>
+        <source>(combo)</source>
+        <translation>(combo)</translation>
+    </message>
+    <message>
         <source>Open in current tab</source>
         <translation>Open in current tab</translation>
     </message>

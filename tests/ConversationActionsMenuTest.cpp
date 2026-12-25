@@ -29,6 +29,8 @@
 #include "chat-area/ChatArea.h"
 #include "ui/ApplicationAppearance.h"
 #include <QToolButton>
+#include <QLabel>
+#include <QScreen>
 #include "chat-area/QuotedReplyController.h"
 #include "chat-area/QuotedPostPreview.h"
 #include "chat-area/outgoing-post/OutgoingPostCreator.h"
@@ -546,17 +548,45 @@ private slots:
         auto* reply = settings.findChild<QCheckBox*>("message/reply");
         auto* key = settings.findChild<QKeySequenceEdit*>("message/reply/key");
         auto* reset = settings.findChild<QPushButton*>("contextMenuReset");
+        auto* current = settings.findChild<QCheckBox*>("message/openCurrentTab");
+        QVERIFY(current && !current->isChecked());
+        current->setChecked(true);
         QVERIFY(reply && key && reset);
         page->setCurrentIndex(1);
         key->setKeySequence(QKeySequence("Ctrl+Y"));
         reply->setChecked(false);
-        QVERIFY(!key->isEnabled());
+        QVERIFY(key->isEnabled());
+        auto* info = settings.findChild<QPushButton*>("message/openCombo/info");
+        QVERIFY(info && !info->toolTip().isEmpty());
+        auto* comboRow = settings.findChild<QCheckBox*>("message/openCombo");
+        QVERIFY(comboRow);
+        bool hasSuffix = false;
+        for (auto* label : info->parentWidget()->findChildren<QLabel*>()) {
+            if (label->buddy() == comboRow && label->text() == "(combo)")
+                hasSuffix = label->foregroundRole() == QPalette::PlaceholderText;
+        }
+        QVERIFY(hasSuffix);
+        QVERIFY(!settings.findChild<QKeySequenceEdit*>("message/openCombo/key"));
+        {
+            const auto original = QApplication::palette();
+            const auto restorePalette = qScopeGuard([&] { QApplication::setPalette(original); });
+            auto palette = original;
+            palette.setColor(QPalette::ButtonText, Qt::black);
+            QApplication::setPalette(palette);
+            const auto darkIcon = info->grab().toImage();
+            QVERIFY(!darkIcon.isNull());
+            palette.setColor(QPalette::ButtonText, Qt::white);
+            QApplication::setPalette(palette);
+            QVERIFY(info->grab().toImage() != darkIcon);
+        }
         QVERIFY(option->value().toMap().isEmpty());
         settings.applyNewSettings();
+        QCOMPARE(option->value().toMap().value("message/openCurrentTab/hidden"), QVariant(false));
         QCOMPARE(option->value().toMap().value("message/reply").toString(), QStringLiteral("Ctrl+Y"));
         QVERIFY(option->value().toMap().value("message/reply/hidden").toBool());
         QVERIFY(ContextMenus::hoverPosition("reply") >= 0);
         reset->click();
+        QVERIFY(!current->isChecked());
         QVERIFY(reply->isChecked());
         QCOMPARE(key->keySequence(), QKeySequence("R"));
         settings.applyNewSettings();
@@ -607,6 +637,32 @@ private slots:
         menu.close();
     }
 
+    void selectionCommandsLeadMessageMenu()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{});
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Message);
+        const auto add = [&](const char* id) {
+            auto* action = menu.addAction(QString::fromLatin1(id));
+            action->setProperty("contextEntry", id);
+            return action;
+        };
+        auto* image = add("image");
+        auto* quote = add("quote");
+        auto* reply = add("reply");
+        auto* copy = add("selection");
+        menu.popup(QPoint(20, 20));
+        QCOMPARE(menu.actions(), QList<QAction*>({copy, quote, image, reply}));
+        menu.close();
+        option->setValue(QVariantMap{{"message/order", QStringList{"reply", "quote", "image", "selection"}}});
+        menu.popup(QPoint(20, 20));
+        QCOMPARE(menu.actions(), QList<QAction*>({quote, copy, reply, image}));
+        menu.close();
+    }
+
     void menuConflictsOnlyWithinVisibleGroup()
     {
         auto* option = ContextMenus::preferences();
@@ -620,7 +676,13 @@ private slots:
         QVERIFY(channel && reply && visible);
         channel->setKeySequence(QKeySequence("T"));
         QVERIFY(page.validate());
+        auto* combo = page.findChild<QCheckBox*>("message/openCombo");
+        auto* normal = page.findChild<QCheckBox*>("message/openThread");
+        QVERIFY(combo && normal && !combo->isChecked());
+        normal->setChecked(false);
         reply->setKeySequence(QKeySequence("T"));
+        QVERIFY(page.validate());
+        combo->setChecked(true);
         QTimer::singleShot(0, &page, [] {
             if (auto* warning = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
                 warning->accept();
@@ -634,6 +696,23 @@ private slots:
         page.apply();
         QVERIFY(option->value().toMap().contains("message/reply"));
         QVERIFY(option->value().toMap().value("message/reply").toString().isEmpty());
+
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Message);
+        auto* action = menu.addAction("Combo");
+        action->setProperty("contextEntry", "openCombo");
+        auto* tab = menu.addAction("New tab");
+        tab->setProperty("contextEntry", "openTab");
+        menu.popup(QPoint(20, 20));
+        QCOMPARE(menu.actions(), QList<QAction*>({tab, action}));
+        QCOMPARE(action->text(), QStringLiteral("Combo\tt"));
+        menu.close();
+        QCOMPARE(action->text(), QStringLiteral("Combo"));
+        normal->setChecked(true);
+        page.apply();
+        menu.popup(QPoint(20, 20));
+        QCOMPARE(action->text(), QStringLiteral("Combo\tt"));
+        menu.close();
     }
 
     void menuSubmenuAndEmptyState()
@@ -654,10 +733,109 @@ private slots:
         menu.close();
         option->setValue(QVariantMap{{"channel/threadMode/hidden", true}});
         menu.popup(QPoint(20, 20));
-        QTRY_VERIFY(!menu.isVisible());
+        QVERIFY(menu.isVisible());
+        QTest::keyClick(&menu, Qt::Key_Down);
+        QVERIFY(menu.activeAction());
+        QCOMPARE(menu.activeAction()->objectName(), QStringLiteral("showHiddenActions"));
+        QTest::keyClick(&menu, Qt::Key_Right);
+        QVERIFY(child->menuAction()->isVisible());
+        QCOMPARE(menu.activeAction(), child->menuAction());
+        child->close();
+        menu.close();
         option->setValue(QVariantMap{});
         menu.popup(QPoint(20, 20));
         QVERIFY(child->menuAction()->isVisible());
+        menu.close();
+    }
+
+    void revealHiddenMessageActions()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Message);
+        const auto add = [&](const char* id) {
+            auto* action = menu.addAction(QString::fromLatin1(id));
+            action->setProperty("contextEntry", id);
+            return action;
+        };
+        auto* normal = add("openThread");
+        auto* current = add("openCurrentTab");
+        auto* tab = add("openTab");
+        tab->setObjectName("openThreadInTabAction");
+        auto* combo = add("openCombo");
+        auto* edit = add("edit");
+        auto* unavailable = add("delete");
+        unavailable->setVisible(false);
+        const auto original = menu.actions();
+        const auto area = QGuiApplication::primaryScreen()->availableGeometry();
+        auto colors = menu.palette();
+        colors.setColor(QPalette::Highlight, QColor(50, 50, 50));
+        colors.setColor(QPalette::HighlightedText, QColor(255, 100, 100));
+        menu.setPalette(colors);
+        for (int mask = 0; mask < 4; ++mask) {
+            option->setValue(QVariantMap{{"message/openThread/hidden", true},
+                                         {"message/openTab/hidden", true},
+                                         {"message/openCombo/hidden", false},
+                                         {"message/openThread", mask & 1 ? "X" : ""},
+                                         {"message/openTab", mask & 2 ? "Y" : ""},
+                                         {"message/edit/hidden", true},
+                                         {"message/delete/hidden", true}});
+            menu.popup(area.bottomRight() - QPoint(4, 4));
+            QCoreApplication::processEvents();
+            auto* arrow = menu.actions().last();
+            QCOMPARE(arrow->objectName(), QStringLiteral("showHiddenActions"));
+            const auto rect = menu.actionGeometry(arrow);
+            QVERIFY(rect.height() > 0 && rect.height() < menu.actionGeometry(combo).height());
+            if (mask < 2) {
+                menu.setActiveAction(combo);
+                QTest::mouseMove(&menu, menu.actionGeometry(combo).center());
+                QTest::mouseMove(&menu, rect.center());
+                QTRY_COMPARE_WITH_TIMEOUT(menu.activeAction(), arrow, 500);
+                const auto hovered = menu.grab(rect).toImage();
+                bool tinted = false;
+                for (int y = 0; y < hovered.height(); ++y)
+                    for (int x = hovered.width() / 3; x < 2 * hovered.width() / 3; ++x) {
+                        const auto pixel = hovered.pixelColor(x, y);
+                        if (pixel.red() - pixel.green() > 50) tinted = true;
+                    }
+                QVERIFY(tinted);
+                QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier, rect.center());
+            } else {
+                menu.setActiveAction(combo);
+                const auto idle = menu.grab(rect).toImage();
+                QTest::keyClick(&menu, Qt::Key_Down);
+                QCOMPARE(menu.activeAction(), arrow);
+                QVERIFY(menu.grab(rect).toImage() != idle);
+                QTest::keyClick(&menu, mask == 2 ? Qt::Key_Return : Qt::Key_Space);
+                QCOMPARE(menu.activeAction(), mask == 2 ? normal : current);
+            }
+            QVERIFY(menu.isVisible());
+            QVERIFY(!menu.actions().contains(arrow));
+            QVERIFY(current->isVisible() && edit->isVisible() && !unavailable->isVisible());
+            QCOMPARE(normal->isVisible(), mask == 2);
+            QCOMPARE(tab->isVisible(), mask != 2);
+            QCOMPARE(menu.actions().last(), edit);
+            QCOMPARE(edit->text(), QStringLiteral("edit"));
+            QTest::keyClick(&menu, Qt::Key_E);
+            QVERIFY(menu.isVisible());
+            QVERIFY(area.contains(menu.geometry()));
+            if (mask == 3) {
+                QSignalSpy triggered(edit, &QAction::triggered);
+                menu.setActiveAction(edit);
+                QTest::keyClick(&menu, Qt::Key_Return);
+                QCOMPARE(triggered.size(), 1);
+            } else {
+                QTest::keyClick(&menu, Qt::Key_Escape);
+            }
+            QVERIFY(!menu.isVisible());
+            QCOMPARE(menu.actions(), original);
+        }
+        option->setValue(QVariantMap{{"message/openCurrentTab/hidden", false}});
+        menu.popup(area.center());
+        QCOMPARE(menu.actions(), original);
+        QVERIFY(!combo->isVisible());
         menu.close();
     }
 
@@ -1215,6 +1393,45 @@ private slots:
     }
 #endif
 
+
+    void messageShortcutTrailingEdges()
+    {
+        initializeApplicationAppearance(*qApp);
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Message);
+        auto* single = menu.addAction("Action\tT");
+        auto* pair = menu.addAction(QStringLiteral("Action\tt │ T"));
+        auto palette = menu.palette();
+        palette.setColor(QPalette::PlaceholderText, QColor(220, 20, 180));
+        menu.setPalette(palette);
+        menu.popup(QPoint(20, 20));
+        const auto image = menu.grab().toImage();
+        const auto lastInk = [&](QAction* action) {
+            const auto rect = menu.actionGeometry(action);
+            const auto scale = image.devicePixelRatio();
+            for (int x = int((rect.right() - 4) * scale); x > int(rect.center().x() * scale); --x) {
+                const auto background = image.pixel(x, int((rect.top() + 1) * scale));
+                for (int y = int((rect.top() + 2) * scale); y < int((rect.bottom() - 1) * scale); ++y)
+                    if (image.pixel(x, y) != background) return x;
+            }
+            return -1;
+        };
+        auto hasDivider = [&](QAction* action) {
+            const auto row = menu.grab(menu.actionGeometry(action)).toImage();
+            for (int y = 0; y < row.height(); ++y) {
+                for (int x = row.width() / 2; x < row.width(); ++x) {
+                    const auto pixel = row.pixelColor(x, y);
+                    if (pixel.red() - pixel.green() > 40 && pixel.blue() - pixel.green() > 40) return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(hasDivider(pair));
+        QVERIFY(!hasDivider(single));
+        QVERIFY(lastInk(single) > 0);
+        QVERIFY(qAbs(lastInk(single) - lastInk(pair)) <= 2);
+        menu.close();
+    }
 };
 
 QTEST_MAIN(ConversationActionsMenuTest)

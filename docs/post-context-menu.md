@@ -21,14 +21,36 @@ and conversation header. Activity rows use their parent conversation. Thread
 settings apply to the thread header.
 
 The Widgets catalog in `ui/ContextMenus.cpp` maps stable IDs to each group.
-Eligibility remains with the action builder. A hidden action retains its
-binding and cannot be invoked from the menu. Toggle pairs share one ID.
+Eligibility remains with the action builder. Shortcut fields remain editable
+when their entries are hidden. Only visible entries activate shortcuts. Toggle pairs share one ID.
 Submenu settings apply to the parent entry. Dynamic choices and plugin
 entries keep their existing behavior. Move up and Move down reorder built-in
 entries within each group. Stored order uses stable IDs, so hidden and conditional
 actions keep their places. The hover group controls button order from left to
 right. Reset restores order, visibility and shortcuts for the displayed group.
 Changes take effect on acceptance and persistent menus read them on opening.
+
+Visible selection commands lead the message menu, even with a saved custom
+order. **Copy selected text** precedes **Quote selection** by default. Their
+relative order follows settings. Hidden commands stay in the expansion list.
+
+A half-height arrow at the bottom reveals applicable built-in actions hidden
+in settings. Click it or select it and press Enter, Space or Right. The actions
+replace the arrow in configured order for this opening only. They have no
+shortcut labels or active bindings. If all applicable commands are hidden,
+the menu starts with just the arrow. The hover toolbar has no expansion row.
+
+Expansion never adds the combo itself. When the combo is shown, expansion
+also omits the individual command already available by clicking the combo.
+**Open in current tab** remains independent.
+
+**Open thread (combo)** is hidden by default. It uses the **Open thread**
+and **Open in new tab** shortcuts even when their separate entries are hidden.
+With one binding, the combo uses that action's name, icon, shortcut and click
+behavior. With both, it shows **Open thread** and the two shortcuts separated
+by a vertical divider. With neither, it shows **Open thread** without a shortcut.
+Clicking opens the thread normally unless only the new-tab shortcut is set.
+Both bindings participate in conflict checks while the combo is visible.
 
 **Open in current tab** is hidden by default and has no default shortcut.
 Enable it under Message to open a thread in the active tab regardless of the

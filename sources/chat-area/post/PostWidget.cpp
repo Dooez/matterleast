@@ -2560,6 +2560,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             auto* current = menu.addAction(QCoreApplication::translate("ContextMenus", "Open in current tab"));
             current->setObjectName(QStringLiteral("openThreadInCurrentTabAction"));
             current->setProperty("contextEntry", "openCurrentTab");
+            IconUtils::setMenuActionIcon(*current, QStringLiteral(":/icons/message-balloon"));
             connect(current, &QAction::triggered, this, [this] {
                 if (_account && threadHintAnchor())
                     emit parentChatArea->threadInCurrentTabRequested(post.root_id.isEmpty() ? post.id : post.root_id);
@@ -2569,6 +2570,14 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             openTab->setProperty("contextEntry", "openTab");
             openTab->setObjectName(QStringLiteral("openThreadInTabAction"));
             connect(openTab, &QAction::triggered, this, &PostWidget::openThreadInNewTab);
+            const bool tabOnly = ContextMenus::threadComboUsesNewTab();
+            auto* combo = menu.addAction(tabOnly ? openTab->text() : open->text());
+            combo->setProperty("contextEntry", "openCombo");
+            combo->setObjectName(QStringLiteral("openThreadComboAction"));
+            IconUtils::setMenuActionIcon(*combo, tabOnly ? QStringLiteral(":/icons/open-in-new-tab")
+                                                         : QStringLiteral(":/icons/message-balloon"));
+            connect(combo, &QAction::triggered, this,
+                    tabOnly ? &PostWidget::openThreadInNewTab : &PostWidget::openThreadWindow);
         }
         menu.addSeparator();
     }

@@ -931,7 +931,7 @@ endif()
 if(TARGET matterleast-widgets)
     # Both presentation sites must use identical action definitions, icons
     # and dynamic Favorites state from one shared conversation menu builder.
-    add_executable(conversation-actions-menu-test ConversationActionsMenuTest.cpp)
+    add_executable(conversation-actions-menu-test ConversationActionsMenuTest.cpp "${CMAKE_SOURCE_DIR}/resource.qrc")
     target_link_libraries(conversation-actions-menu-test PRIVATE
         matterleast-widgets Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME conversation-actions-menu-test COMMAND conversation-actions-menu-test)
