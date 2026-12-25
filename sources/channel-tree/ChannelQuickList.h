@@ -50,7 +50,6 @@ public:
     uint32_t unreadCount() const { return lastUnreadCount_; }
 
 signals:
-    void channelSelected(const QString& channelId, Backend* source);
     void unreadCountChanged(uint32_t count);
     void attentionCountChanged(uint32_t count);
     void conversationAttentionReactivated(const QString& channelId, Backend* source);

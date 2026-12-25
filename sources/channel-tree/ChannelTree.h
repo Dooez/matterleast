@@ -149,7 +149,7 @@ public:
     QString teamContextFor(const BackendChannel& channel, const QString& preferred = {}) const;
 
 	void openChannel (QString channelID);
-    void openChannelForAccount(QString channelID, const QString& accountId);
+    bool openChannelForAccount(QString channelID, const QString& accountId);
     ChatArea* activateConversation(Account& account, BackendChannel& channel, const QString& teamId,
                                    const ChannelPostTarget* target = nullptr);
     void projectOpenConversation();
@@ -274,8 +274,8 @@ private:
                                         const QString& accountId = {}) const;
     void refreshPersonalItems(const QString& accountId = {});
     bool hasChannelPage(const QString& accountId, const QString& channelId) const;
-    void activateConversation(const QString& channelId, const QString& teamId = {},
-                              const QString& accountId = {});
+    bool activateConversation(const QString& channelId, const QString& teamId,
+                              const QString& accountId, bool selectRow = false);
     void activateVirtualDestination(SidebarTreeNode* item);
     void toggleUnreadCategory(SidebarTreeNode* item);
 	void setCategoryCollapsed(SidebarTreeNode* item, bool collapsed);

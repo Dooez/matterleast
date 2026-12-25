@@ -943,12 +943,6 @@ void MainWindow::setupChannelTabs()
     connect(ignoreFilteringOption, &MLOptionObject::changed, this,
             [this](const QVariant&) { refreshChannelUnreadFilter(); });
 
-    connect(recentChannels, &ChannelQuickList::channelSelected, this,
-            [this](const QString& channelId, Backend* owner) {
-        if (owner)
-            ui->channelList->openStoredChannelForAccount(
-                channelId, ui->channelList->accountIdForBackend(owner));
-    });
     connect(recentChannels, &ChannelQuickList::channelContextMenuRequested, this,
             [this](const QString& channelId, const QPoint& pos, Backend* owner) {
         if (owner)

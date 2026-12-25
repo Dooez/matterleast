@@ -95,8 +95,7 @@ bool ChannelTree::openItemInTab(SidebarTreeNode* clickedItem)
         }
     }
     if (channelId.isEmpty()) return false;
-    account->navigation().openChannelInTab(channelId);
-    return true;
+    return accountVisible(account->id()) && account->navigation().openChannelInTab(channelId);
 }
 
 void ChannelTree::mousePressEvent(QMouseEvent* event)

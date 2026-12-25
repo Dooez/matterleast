@@ -157,12 +157,12 @@ bool ChannelQuickList::openItemInTab(SidebarTreeNode* clickedItem)
     const auto thread = clickedItem->data(SidebarItem::ThreadIdRole).toString();
     if (!account || channel.isEmpty()) return false;
     auto& navigation = account->navigation();
-    if (thread.isEmpty()) navigation.openChannelInTab(channel);
-    else if (auto* entry = account->following().findEntry(channel, thread)) {
-        if (entry->synthetic) navigation.openPostInTab(thread);
-        else navigation.openThreadInTab(channel, thread);
-    } else return false;
-    return true;
+    if (thread.isEmpty()) return navigation.openChannelInTab(channel);
+    if (auto* entry = account->following().findEntry(channel, thread)) {
+        return entry->synthetic ? navigation.openPostInTab(thread)
+                                : navigation.openThreadInTab(channel, thread);
+    }
+    return false;
 }
 
 void ChannelQuickList::mousePressEvent(QMouseEvent* event)
@@ -254,8 +254,7 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
         retainedEntry_.reset();
         retainedFromFollowing_ = false;
         lastActivatedKey_ = key;
-        account->navigation().openChannel(channelId);
-        return true;
+        return account->navigation().openChannel(channelId);
     }
 
     const FollowingModel::Entry* entry = modelEntry;
@@ -292,17 +291,13 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
         return false;
     }
 
+    BackendChannel* channel = account->storage()->getChannelById(channelId);
+    if (!channel && !(entry->isThread() && entry->synthetic)) return false;
     lastActivatedKey_ = key;
 
     if (entry->isThread()) {
         openFollowingThread(*account, *entry);
         return true;
-    }
-
-    BackendChannel* channel = account->storage()->getChannelById(channelId);
-    if (!channel) {
-        if (owner) emit channelSelected(channelId, owner);
-        return owner != nullptr;
     }
 
     auto* page = pageHost_ ? pageHost_->currentPage() : nullptr;
@@ -315,8 +310,7 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
             repeatedActivation)) {
         if (owner && entry->requiresAttention())
             emit conversationAttentionReactivated(channelId, owner);
-        account->navigation().openChannel(channelId);
-        return true;
+        return account->navigation().openChannel(channelId);
     }
 
     const QPointer<ChannelQuickList> guard(this);

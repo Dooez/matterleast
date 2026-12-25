@@ -3990,6 +3990,34 @@ private slots:
         QTest::keyClicks(filter, "other");
         press(Qt::Key_Escape);
         {
+            const QPersistentModelIndex result = tree->highlightedIndex();
+            auto* stale = tree->itemFromIndex(result);
+            QVERIFY(stale);
+            const auto originalId = result.data(SidebarItem::IdRole);
+            stale->setData(SidebarItem::IdRole, QStringLiteral("missing-channel"));
+            QSignalSpy tabs(&routes, &AppNavigationService::tabRequested);
+            for (auto key : {Qt::Key_Return, Qt::Key_F}) {
+                if (key == Qt::Key_Return) press(key);
+                else {
+                    press(key);
+                    press(Qt::Key_A);
+                }
+                QCOMPARE(filter->text(), QStringLiteral("other"));
+                QCOMPARE(tree->highlightedIndex(), QModelIndex(result));
+                QCOMPARE(tree->getCurrentPage(), channelArea);
+            }
+            QTest::keyClick(tree, Qt::Key_F, Qt::ShiftModifier);
+            press(Qt::Key_A);
+            QCOMPARE(tabs.count(), 0);
+            QCOMPARE(filter->text(), QStringLiteral("other"));
+            option->setValue(false);
+            tree->moveHighlight();
+            QTest::keyClick(tree, Qt::Key_Return);
+            QCOMPARE(filter->text(), QStringLiteral("other"));
+            QCOMPARE(tree->getCurrentPage(), channelArea);
+            stale->setData(SidebarItem::IdRole, originalId);
+            option->setValue(true);
+            tree->setFocus();
             auto* channelSwitch = Shortcuts::option(Shortcuts::Switch);
             auto* menuModifier = VimOptions::modifierOption(VimOptions::Menu);
             const auto restoreHints = qScopeGuard([=, oldSwitch = channelSwitch->value(),

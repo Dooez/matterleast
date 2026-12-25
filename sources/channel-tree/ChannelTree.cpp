@@ -1148,19 +1148,20 @@ void ChannelTree::handleChannelLeaveForAccount(const QString& accountId,
     }
 }
 
-void ChannelTree::activateConversation(const QString& channelId, const QString& teamId,
-                                       const QString& accountId)
+bool ChannelTree::activateConversation(const QString& channelId, const QString& teamId,
+                                       const QString& accountId, bool selectRow)
 {
-    const ScopedId key {accountId.isEmpty() ? boundAccountId() : accountId, channelId};
-    auto* account = accountForId(key.first);
-    if (!account || !accountVisible(key.first)
-        || account->storage()->channelMembershipUnconfirmed(channelId))
-        return;
-    BackendChannel* channel = account->storage()->getChannelById(channelId);
-    if (!channel) {
-        return;
-    }
-    activateConversation(*account, *channel, teamId);
+    if (accountId.isEmpty() && _visibleAccountRootIds.size() > 1) return false;
+    const QString id = accountId.isEmpty() ? boundAccountId() : accountId;
+    auto* account = accountForId(id);
+    auto* channel = account ? account->storage()->getChannelById(channelId) : nullptr;
+    if (!channel || !accountVisible(id) || account->storage()->channelMembershipUnconfirmed(channelId))
+        return false;
+
+    const auto context = selectRow ? selectChannelForAccount(channelId, id) : teamId;
+    // A tree without a page host delegates activation through conversationOpenRequested.
+    const bool delegated = !_channelPages;
+    return activateConversation(*account, *channel, context) || delegated;
 }
 
 ChatArea* ChannelTree::activateConversation(Account& account, BackendChannel& channel,
@@ -1212,8 +1213,7 @@ bool ChannelTree::stepConversation(int direction, bool unreadOnly, bool firstMat
         auto* row = rows[position];
         if (!firstMatch && (current(row) || row == currentItem())) continue;
         if (unreadOnly && !row->data(ItemUnreadRole).toBool()) continue;
-        openChannelForAccount(row->data(ItemIdRole).toString(), row->data(ItemAccountIdRole).toString());
-        return true;
+        return openChannelForAccount(row->data(ItemIdRole).toString(), row->data(ItemAccountIdRole).toString());
     }
     return false;
 }
@@ -1247,9 +1247,8 @@ bool ChannelTree::activateChannelItem(SidebarTreeNode* item)
 
     // Selecting a search result never changes the persistent category.
 
-    activateConversation(item->data(ItemIdRole).toString(),
-                         item->data(ItemTeamIdRole).toString(), accountId);
-    return true;
+    return activateConversation(item->data(ItemIdRole).toString(),
+                                item->data(ItemTeamIdRole).toString(), accountId);
 }
 
 SidebarTreeNode* ChannelTree::destinationRow(const QString& accountId, int destination) const
@@ -1354,15 +1353,9 @@ void ChannelTree::openChannel(QString channelID)
     openChannelForAccount(std::move(channelID), boundAccountId());
 }
 
-void ChannelTree::openChannelForAccount(QString channelID, const QString& accountId)
+bool ChannelTree::openChannelForAccount(QString channelID, const QString& accountId)
 {
-    if (accountId.isEmpty() && _visibleAccountRootIds.size() > 1) return;
-    const QString id = accountId.isEmpty() ? boundAccountId() : accountId;
-    auto* account = accountForId(id);
-    auto* channel = account ? account->storage()->getChannelById(channelID) : nullptr;
-    if (!channel || !accountVisible(id)
-        || account->storage()->channelMembershipUnconfirmed(channelID)) return;
-    activateConversation(*account, *channel, selectChannelForAccount(channelID, id));
+    return activateConversation(channelID, {}, accountId, true);
 }
 
 QString ChannelTree::selectChannelForAccount(const QString& channelID, const QString& accountId)

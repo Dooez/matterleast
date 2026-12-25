@@ -124,8 +124,9 @@ and focuses the list. Up and Down also work while typing, keeping the cursor
 in the filter and highlighting results without opening them. Each new query
 highlights the first matching conversation, skipping group headings.
 When all matching Channels rows are collapsed, Enter in the field opens
-the first match without expanding its group. An unsuccessful activation keeps
-the query. Escape in the list clears
+the first match without expanding its group. Immediate rejection (including a stale channel row) keeps the query
+and any still-valid highlight. Dispatching an asynchronous membership or
+post lookup counts as acceptance. A later failure leaves newer searches alone. Escape in the list clears
 the query before any thread-close action. With no query, Escape in the field
 simply returns focus to the list. Vim hints also work on filtered rows.
 Opening a result with Enter or a hint clears the query. Cancelling hints or
