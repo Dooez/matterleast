@@ -144,18 +144,16 @@ class PostActionMenu final : public QMenu
 public:
     using QMenu::QMenu;
 
+    static QString label(const QString& text, char key)
+    {
+        return text + QLatin1Char('\t') + QLatin1Char(key);
+    }
+
     void bind(QAction* action, char letter)
     {
         const auto key = QLatin1Char(letter);
         actionsByKey.insert(key.unicode(), action);
-        // Qt formats single-letter shortcuts in uppercase. Use the menu's
-        // shortcut column directly, including after membership label updates.
-        const auto showBinding = [action, key] {
-            if (!action->text().contains(QLatin1Char('\t')))
-                action->setText(action->text() + QLatin1Char('\t') + key);
-        };
-        connect(action, &QAction::changed, action, showBinding);
-        showBinding();
+        if (!action->text().contains(QLatin1Char('\t'))) action->setText(label(action->text(), letter));
     }
 
 protected:
@@ -2338,7 +2336,8 @@ QAction* PostWidget::addThreadFollowAction(QMenu& menu)
     QAction* action = menu.addAction(QString());
     action->setObjectName(QStringLiteral("postThreadFollowAction"));
     const auto refresh = [action, model] {
-        action->setText(threadFollowActionText(model->known(), model->following(), model->loading()));
+        const auto text = threadFollowActionText(model->known(), model->following(), model->loading());
+        action->setText(PostActionMenu::label(text, 'T'));
         action->setEnabled(model->canToggle());
         IconUtils::setMenuActionIcon(*action, model->following()
             ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
@@ -3632,6 +3631,13 @@ void PostWidget::activateDefault()
     if (!parentChatArea->isThread && presentationMode_ == PresentationMode::Interactive
         && ThreadNavigation::messageClick())
         openThreadWindow();
+}
+
+QWidget* PostWidget::headerHintAnchor() const
+{
+    for (QLabel* label : {editedIndicator_, ui->time, continuationTime_})
+        if (label && label->isVisible() && !label->visibleRegion().isEmpty()) return label;
+    return menuHintAnchor();
 }
 
 QWidget* PostWidget::menuHintAnchor() const

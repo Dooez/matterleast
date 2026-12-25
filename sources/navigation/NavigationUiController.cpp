@@ -722,7 +722,7 @@ NavigationUiController::captureLocation(ChatArea* area) const
         return location;
     }
 
-    if (auto* log = area->findChild<ChatLogWidget*>(QStringLiteral("listWidget"))) {
+    if (auto* log = area->chatLog()) {
         ChatLogWidget::SemanticViewportBookmark bookmark;
         if (log->captureSemanticViewportBookmark(bookmark)) {
             location.postId = bookmark.postId;
@@ -1004,8 +1004,7 @@ void NavigationUiController::saveActiveTabLocation()
         // not yet produce a concrete post.
         if (location.viewportAnchor) {
             tabModel.setViewportAnchor(activeTabIndex, *location.viewportAnchor);
-        } else if (auto* log = area->findChild<ChatLogWidget*>(
-                       QStringLiteral("listWidget")); log && log->source()) {
+        } else if (auto* log = area->chatLog(); log && log->source()) {
             tabModel.clearViewportAnchor(activeTabIndex);
         }
     }
@@ -1303,7 +1302,7 @@ void NavigationUiController::focusCentralTimeline()
 {
     auto* area = centralTabArea();
     if (!area || !area->isVisible()) return;
-    if (auto* log = area->findChild<ChatLogWidget*>(QStringLiteral("listWidget")))
+    if (auto* log = area->chatLog())
         log->setFocus(Qt::OtherFocusReason);
 }
 
@@ -2841,7 +2840,7 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
                     // the idle transition to the timeline without losing drafts.
                     if (qobject_cast<OutgoingPostCreator*>(parent)) return false;
                     if (auto* area = qobject_cast<ChatArea*>(parent)) {
-                        if (auto* editor = area->findChild<OutgoingPostCreator*>()) {
+                        if (auto* editor = area->composer()) {
                             if (target->objectName() == QStringLiteral("sendButton")
                                 && editor->isRecordingVoiceMessage()) return false;
                         }

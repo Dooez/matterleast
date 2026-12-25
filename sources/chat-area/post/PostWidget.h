@@ -121,6 +121,7 @@ public:
     void activateDefault();
     QWidget* threadHintAnchor() const;
     QWidget* menuHintAnchor() const;
+    QWidget* headerHintAnchor() const;
     void openHintMenu(const QPoint& globalPos);
     bool scheduledActionsEnabled() const { return scheduledActions_; }
     bool containsDefaultClick(const QPoint& position) const;

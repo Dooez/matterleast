@@ -350,7 +350,7 @@ private slots:
         Thread chat;
         openThread(chat, QStringLiteral("Edited message"), false, true, true);
         if (QTest::currentTestFailed()) return;
-        chat.area->openLinkHints(true);
+        chat.area->openLinkHints(ChatArea::HintMode::Follow);
         auto* overlay = chat.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
         QVERIFY(overlay && overlay->isVisible());
         QImage image(overlay->size(), QImage::Format_ARGB32);
@@ -445,15 +445,15 @@ private slots:
 
         // The thread chip retains tab inversion independently of header menus.
         middleClick->setValue(false);
-        channel.area->openLinkHints(true);
+        channel.area->openLinkHints(ChatArea::HintMode::Follow);
         QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
         QCOMPARE(tabs.count(), 1);
         QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
-        channel.area->openLinkHints(true, true);
+        channel.area->openLinkHints(ChatArea::HintMode::FollowTab);
         QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
         QCOMPARE(toggled.count(), 1);
         QCOMPARE(toggled.takeFirst().first().toString(), RootId);
-        channel.area->openLinkHints(true, true);
+        channel.area->openLinkHints(ChatArea::HintMode::FollowTab);
         QTest::keyClick(channel.area.get(), Qt::Key_S);
         QCOMPARE(tabs.count(), 1);
         QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
@@ -462,7 +462,7 @@ private slots:
         const auto original = reverse->value();
         const auto restoreReverse = qScopeGuard([&] { reverse->setValue(original); });
         reverse->setValue(int(Qt::AltModifier));
-        channel.area->openLinkHints(true);
+        channel.area->openLinkHints(ChatArea::HintMode::Follow);
         QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::AltModifier);
         QCOMPARE(tabs.count(), 1);
         QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
@@ -495,14 +495,14 @@ private slots:
             QTest::keyClick(chat.area.get(), Qt::Key_S);
             QVERIFY(found);
             found = false;
-            chat.area->openLinkHints(true);
+            chat.area->openLinkHints(ChatArea::HintMode::Follow);
             inspect.start(0);
             QTest::keyClick(chat.area.get(), channelMode ? Qt::Key_D : Qt::Key_S,
                             channelMode ? Qt::ControlModifier : Qt::NoModifier);
             QVERIFY(found);
             QCOMPARE(toggled.size(), 0);
             if (channelMode) {
-                chat.area->openLinkHints(true, true);
+                chat.area->openLinkHints(ChatArea::HintMode::FollowTab);
                 QTimer::singleShot(0, chat.area.get(), [] {
                     if (auto* menu = QApplication::activePopupWidget()) {
                         QTest::keyClick(menu, Qt::Key_T);

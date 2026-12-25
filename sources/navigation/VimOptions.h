@@ -4,6 +4,7 @@
 #include "LinkHints.h"
 #include <QCoreApplication>
 #include <QKeySequence>
+#include <QKeyEvent>
 #include <QVector>
 
 namespace Mattermost::VimOptions {
@@ -79,6 +80,28 @@ inline int commandKey(int key)
     const auto index = russian.indexOf(QChar(ushort(key)));
     return index < 0 ? key : QStringLiteral("QWERTYUIOPASDFGHJKLZXCVBNM").at(index).unicode();
 }
+// The Russian layout puts a period on the US slash key. Check the
+// physical key so a period on an English layout stays independently bindable.
+inline bool slashPosition(const QKeyEvent& event)
+{
+#if defined(Q_OS_WIN)
+    return event.nativeScanCode() == 0x35;
+#elif defined(Q_OS_MACOS)
+    return event.nativeVirtualKey() == 0x2c;
+#else
+    return event.nativeScanCode() == 61; // XKB AB10
+#endif
+}
+
+inline int eventStroke(const QKeyEvent& event)
+{
+    if (event.key() == Qt::Key_Period && slashPosition(event))
+        return Qt::Key_Slash | int(event.modifiers());
+    if (event.modifiers() == Qt::ShiftModifier && event.text() == QStringLiteral("/"))
+        return Qt::Key_Slash;
+    return commandKey(event.key()) | int(event.modifiers());
+}
+
 inline QKeySequence append(const QKeySequence& prefix, int stroke)
 {
     if (prefix.count() >= 4) return {};

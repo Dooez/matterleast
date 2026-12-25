@@ -59,6 +59,7 @@ class QToolButton;
 
 namespace Mattermost {
 
+class ChatLogWidget;
 class AbstractPostSource;
 class Account;
 class AppNavigationService;
@@ -107,7 +108,10 @@ public:
     bool cancelMessageSelection();
     void openFind();
     void attachFileFromKeyboard();
-    void openLinkHints(bool vim = false, bool inverted = false);
+    ChatLogWidget* chatLog() const;
+    OutgoingPostCreator* composer() const;
+    enum class HintMode { Standard, Follow, FollowTab };
+    void openLinkHints(HintMode mode = HintMode::Standard);
     QString teamContextId() const;
     ChatArea* parentChatArea() const { return parentArea.data(); }
     /** Last semantic centre captured when an inactive channel view was detached. */
