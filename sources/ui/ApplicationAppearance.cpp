@@ -43,7 +43,7 @@ public:
     {
         const auto* item = element == CE_MenuItem ? qstyleoption_cast<const QStyleOptionMenuItem*>(option) : nullptr;
         if (item && widget && widget->property("_matterleast_alignShortcuts").toBool()) {
-            const int tab = item->text.indexOf('\t');
+            const auto tab = item->text.indexOf('\t');
             if (tab >= 0) {
                 // Let the style size the full shortcut column and paint the native row.
                 QStyleOptionMenuItem row(*item);
@@ -52,7 +52,7 @@ public:
 
                 const QString shortcut = item->text.mid(tab + 1);
                 QTextLayout layout(shortcut, item->font, painter->device());
-                const int divider = shortcut.indexOf(QStringLiteral(" │ "));
+                const int divider = int(shortcut.indexOf(QStringLiteral(" │ ")));
                 if (divider >= 0) {
                     QTextCharFormat muted;
                     muted.setForeground(item->palette.brush(QPalette::PlaceholderText));

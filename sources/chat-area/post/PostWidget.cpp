@@ -1,5 +1,5 @@
 #include "ui/ContextMenus.h"
-#include <QVarLengthArray>
+#include <array>
 #include "navigation/ThreadNavigationOptions.h"
 #include <algorithm>
 /**
@@ -1617,31 +1617,32 @@ bool PostWidget::refreshHoverVisibility()
 {
     const bool root = parentChatArea && !parentChatArea->isThread && post.root_id.isEmpty();
     const bool mixed = parentChatArea && !parentChatArea->isThread && parentChatArea->inlineThreads();
-    QVarLengthArray<QPair<int, QPushButton*>, 6> buttons;
-    const auto show = [&buttons](QPushButton* button, const char* id, bool eligible = true) {
-        if (!button) return;
-        const int position = eligible ? ContextMenus::hoverPosition(id) : -1;
-        button->setVisible(position >= 0);
-        if (position >= 0) buttons.append(qMakePair(position, button));
+    const auto show = [](QPushButton* button, const char* id, bool eligible = true) {
+        const int position = button && eligible ? ContextMenus::hoverPosition(id) : -1;
+        if (button) button->setVisible(position >= 0);
+        return qMakePair(position, button);
     };
-    show(reactionAffordance_, "reaction");
-    show(threadAffordance_, "openThread", root || mixed);
-    show(replyAffordance_, "reply", bool(parentChatArea));
-    show(followAffordance_, "follow", root && !postThreadFollowTeam().isEmpty());
-    show(saveAffordance_, "save");
-    show(moreAffordance_, "more");
+    std::array buttons{
+        show(reactionAffordance_, "reaction"),
+        show(threadAffordance_, "openThread", root || mixed),
+        show(replyAffordance_, "reply", bool(parentChatArea)),
+        show(followAffordance_, "follow", root && !postThreadFollowTeam().isEmpty()),
+        show(saveAffordance_, "save"),
+        show(moreAffordance_, "more")
+    };
     if (reactionQuickBarSlot_ && reactionAffordance_)
         reactionQuickBarSlot_->setVisible(!reactionAffordance_->isHidden());
-    if (buttons.isEmpty()) return false;
     std::sort(buttons.begin(), buttons.end(), [](const auto& a, const auto& b) {
         return a.first < b.first;
     });
-    auto* layout = static_cast<QHBoxLayout*>(buttons.first().second->parentWidget()->layout());
-    for (int i = 0; i < buttons.size(); ++i) {
-        auto* button = buttons[i].second;
-        if (layout->indexOf(button) != i) layout->insertWidget(i, button);
+    int index = 0;
+    for (const auto& [position, button] : buttons) {
+        if (position < 0) continue;
+        auto* layout = static_cast<QHBoxLayout*>(button->parentWidget()->layout());
+        if (layout->indexOf(button) != index) layout->insertWidget(index, button);
+        ++index;
     }
-    return true;
+    return index > 0;
 }
 
 void PostWidget::animateHoverActions(bool visible, bool immediate)
