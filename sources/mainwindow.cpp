@@ -1004,6 +1004,20 @@ void MainWindow::clearSidebarSearch()
     applySidebarSearch();
 }
 
+void MainWindow::openSidebarResult(SidebarTreeView* tree, const QModelIndex& index, bool newTab)
+{
+    auto* item = tree->itemFromIndex(index);
+    if (!item) return;
+    const bool opened = tree == recentChannels
+        ? (newTab ? recentChannels->openItemInTab(item) : recentChannels->activateItem(item))
+        : tree == ui->channelList && (newTab ? ui->channelList->openItemInTab(item)
+                                             : ui->channelList->activateChannelItem(item));
+    if (opened) {
+        tree->clearHighlight();
+        clearSidebarSearch();
+    }
+}
+
 bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
 {
     if (!sidebarFilterEdit || !target || key->modifiers() != Qt::NoModifier
@@ -1018,11 +1032,12 @@ bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
     if (!escape && !up && !enter && key->key() != Qt::Key_Down) return false;
     if (!editing && target != tree) return false;
-    const bool openHighlight = !editing && enter && tree->highlightedIndex().isValid();
+    const bool openHighlight = !editing && (enter || escape) && tree->highlightedIndex().isValid();
     if (sidebarFilterEdit->text().isEmpty() && !openHighlight && !(editing && escape)) return false;
-    if (escape && key->isAutoRepeat()) return true;
+    if (key->type() == QEvent::ShortcutOverride || (escape && key->isAutoRepeat())) return true;
     if (!editing && escape) {
-        clearSidebarSearch();
+        if (sidebarFilterEdit->text().isEmpty()) tree->clearHighlight();
+        else clearSidebarSearch();
         return true;
     }
     if (filterDelay->isActive()) {
@@ -1033,18 +1048,11 @@ bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
         tree->setFocus(Qt::ShortcutFocusReason);
     } else if (enter) {
         if (key->isAutoRepeat()) return true;
-        auto* item = tree->itemFromIndex(tree->highlightedIndex());
-        if (!item) {
-            if (editing && tree == ui->channelList && !sidebarFilterEdit->text().trimmed().isEmpty()
-                && ui->channelList->stepConversation(1, false, true))
-                clearSidebarSearch();
-            return true;
-        }
-        if (tree == recentChannels) {
-            if (!recentChannels->activateItem(item)) return true;
-        } else if (!ui->channelList->activateChannelItem(item)) return true;
-        tree->clearHighlight();
-        clearSidebarSearch();
+        const auto index = tree->highlightedIndex();
+        if (index.isValid()) openSidebarResult(tree, index, false);
+        else if (editing && tree == ui->channelList && !sidebarFilterEdit->text().trimmed().isEmpty()
+                 && ui->channelList->stepConversation(1, false, true))
+            clearSidebarSearch();
     } else {
         tree->moveHighlight(up ? -1 : 1);
     }

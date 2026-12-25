@@ -111,6 +111,19 @@ EmojiRegistry& ChatArea::emojiRegistry() const
     return account_.emojiRegistry();
 }
 
+QRect ChatArea::composerFocusBounds() const
+{
+    QRect bounds = ui->composerPanelLayout->geometry();
+    const auto include = [&](QWidget* child) {
+        if (child && !child->isHidden())
+            bounds |= QRect(child->mapTo(this, QPoint()), child->size());
+    };
+    include(ui->outgoingPostCreator);
+    for (int i = 0; i < ui->composerLayout->count(); ++i)
+        include(ui->composerLayout->itemAt(i)->widget());
+    return bounds;
+}
+
 ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContextId, bool initialize)
     : QWidget(nullptr)
     , parentArea(nullptr)

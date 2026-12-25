@@ -320,7 +320,7 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             for (int i = 0; i < VimOptions::Count; ++i) {
                 auto* edit = new QKeySequenceEdit(VimOptions::binding(i), controls);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-                if (i >= VimOptions::Cancel) edit->setMaximumSequenceLength(1);
+                if (i == VimOptions::Cancel || i == VimOptions::HintBackspace) edit->setMaximumSequenceLength(1);
 #endif
                 edit->setAccessibleName(VimOptions::title(i));
                 edit->setObjectName(i <= VimOptions::HalfUp ? QStringLiteral("vimMotion%1").arg(i)

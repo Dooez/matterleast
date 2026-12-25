@@ -188,7 +188,9 @@ and the slash typed with Shift+Backslash match a Vim `/` binding.
 
 Message steps use the focused timeline, skip presentation rows and stop at
 the ends. Half-page and message steps are independent of the pixel setting.
-The composer can reuse movement keys because its edit command has a separate scope.
+Settings and key dispatch use the same command scopes. Edit previous message
+can reuse a pane-only shortcut such as Find or Previous message. Commands
+available in both scopes still conflict with either binding.
 
 In Channels and Activity, arrow navigation starts at the active row or falls
 back to the first visible conversation. The hover-style keyboard highlight
@@ -204,7 +206,14 @@ Clicking the composer starts typing. Escape leaves typing, then returns from
 the composer to its timeline. Idle Escape retains the ordinary thread-close
 behavior. Ctrl+U retains its attachment action while typing.
 
-Follow labels use the same alphabet as Alt+F. Shift on the completing letter
+Vim Follow starts with the Alt+F alphabet. If the channel switch shortcut
+uses a hint letter with either follow modifier, main-window message and
+sidebar labels omit that letter. By default Ctrl+K reserves K, so every
+label can still open its context menu. Detached threads and ordinary Alt+F
+keep the full alphabet. Changing the switch shortcut or follow modifiers
+dismisses active Vim hints.
+
+Shift on the completing letter
 reverses the tab choice. Ctrl opens the owning channel or message menu.
 Message headers always open the message menu, including with Shift or F.
 In a channel, choose Open thread (`t`) from that menu or follow the thread

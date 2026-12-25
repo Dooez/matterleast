@@ -108,6 +108,7 @@ public:
     bool cancelMessageSelection();
     void openFind();
     void attachFileFromKeyboard();
+    QRect composerFocusBounds() const;
     ChatLogWidget* chatLog() const;
     OutgoingPostCreator* composer() const;
     enum class HintMode { Standard, Follow, FollowTab };

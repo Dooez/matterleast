@@ -123,7 +123,12 @@ public:
         : QWidget(chatLog.viewport()), log(&chatLog), composer(editor), hints(0),
           vim(mode != ChatArea::HintMode::Standard), inverted(mode == ChatArea::HintMode::FollowTab)
     {
-        if (vim) connect(VimOptions::enabled(), &MLOptionObject::changed, this, &HintOverlay::dismiss);
+        if (vim) {
+            for (auto* option : {VimOptions::enabled(), Shortcuts::option(Shortcuts::Switch),
+                                 VimOptions::modifierOption(VimOptions::Menu),
+                                 VimOptions::modifierOption(VimOptions::ReverseTab)})
+                connect(option, &MLOptionObject::changed, this, &HintOverlay::dismiss);
+        }
         setObjectName(QStringLiteral("linkHintOverlay"));
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setGeometry(parentWidget()->rect());
@@ -164,7 +169,9 @@ private:
         if (dismissed || !log) return;
         clearTargets();
         targets = visibleTargets(*log, menus, vim);
-        hints = LinkHints(int(targets.size()));
+        const char excluded = vim && !qobject_cast<ChatArea*>(window())
+            ? VimOptions::reservedHintLetter(Shortcuts::sequence(Shortcuts::Switch)) : 0;
+        hints = LinkHints(int(targets.size()), excluded);
         for (const auto& target : targets) {
             if (target.browser) {
                 documentConnections.push_back(connect(target.browser->document(),

@@ -15,44 +15,49 @@ enum Command {
     Find, Follow, FollowTab, Cancel, HintBackspace, Count
 };
 
+enum Scope { Timeline = 1, SidebarList = 2, Editor = 4, OtherPane = 8,
+             Panes = Timeline | SidebarList | OtherPane, Everywhere = Panes | Editor };
 struct Binding {
     const char* name;
     const char* title;
     const char* initial;
+    int scopes;
+    enum Behavior { Window, Local, Movement };
+    Behavior behavior = Window;
 };
 
 inline constexpr Binding commands[] = {
-    {"down", QT_TRANSLATE_NOOP("VimOptions", "Scroll down"), "J"},
-    {"up", QT_TRANSLATE_NOOP("VimOptions", "Scroll up"), "K"},
-    {"halfDown", QT_TRANSLATE_NOOP("VimOptions", "Half page down"), "Ctrl+D"},
-    {"halfUp", QT_TRANSLATE_NOOP("VimOptions", "Half page up"), "Ctrl+U"},
-    {"previousRow", QT_TRANSLATE_NOOP("VimOptions", "Previous message or conversation"), "Up"},
-    {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down"},
-    {"back", QT_TRANSLATE_NOOP("VimOptions", "Back in history"), "Ctrl+O"},
-    {"forward", QT_TRANSLATE_NOOP("VimOptions", "Forward in history"), "Ctrl+I"},
-    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of sidebar"), "Shift+G"},
-    {"nextTab", QT_TRANSLATE_NOOP("VimOptions", "Next tab"), "G, T"},
-    {"previousTab", QT_TRANSLATE_NOOP("VimOptions", "Previous tab"), "G, Shift+T"},
-    {"channels", QT_TRANSLATE_NOOP("VimOptions", "Focus Channels"), "G, C"},
-    {"activity", QT_TRANSLATE_NOOP("VimOptions", "Focus Activity"), "G, A"},
-    {"sidebar", QT_TRANSLATE_NOOP("VimOptions", "Focus sidebar"), "G, S"},
-    {"sidebarTop", QT_TRANSLATE_NOOP("VimOptions", "Top of sidebar"), "G, G"},
-    {"personal", QT_TRANSLATE_NOOP("VimOptions", "Open Personal"), "G, Shift+P"},
-    {"drafts", QT_TRANSLATE_NOOP("VimOptions", "Open Drafts"), "G, Shift+D"},
-    {"saved", QT_TRANSLATE_NOOP("VimOptions", "Open Saved"), "G, Shift+S"},
-    {"mentions", QT_TRANSLATE_NOOP("VimOptions", "Open Recent Mentions"), "G, Shift+M"},
-    {"main", QT_TRANSLATE_NOOP("VimOptions", "Focus main pane"), "G, M"},
-    {"left", QT_TRANSLATE_NOOP("VimOptions", "Move focus left"), "G, H"},
-    {"right", QT_TRANSLATE_NOOP("VimOptions", "Move focus right"), "G, L"},
-    {"composer", QT_TRANSLATE_NOOP("VimOptions", "Focus composer"), "G, I"},
-    {"editPrevious", QT_TRANSLATE_NOOP("VimOptions", "Edit previous message"), "Up"},
-    {"insert", QT_TRANSLATE_NOOP("VimOptions", "Start typing"), "I"},
-    {"alternateInsert", QT_TRANSLATE_NOOP("VimOptions", "Start typing (alternate)"), "Shift+I"},
-    {"find", QT_TRANSLATE_NOOP("VimOptions", "Find"), "/"},
-    {"follow", QT_TRANSLATE_NOOP("VimOptions", "Follow"), "F"},
-    {"followTab", QT_TRANSLATE_NOOP("VimOptions", "Follow in new tab"), "Shift+F"},
-    {"cancel", QT_TRANSLATE_NOOP("VimOptions", "Cancel or leave mode"), "Esc"},
-    {"hintBackspace", QT_TRANSLATE_NOOP("VimOptions", "Erase last hint letter"), "Backspace"}
+    {"down", QT_TRANSLATE_NOOP("VimOptions", "Scroll down"), "J", Timeline | SidebarList, Binding::Movement},
+    {"up", QT_TRANSLATE_NOOP("VimOptions", "Scroll up"), "K", Timeline | SidebarList, Binding::Movement},
+    {"halfDown", QT_TRANSLATE_NOOP("VimOptions", "Half page down"), "Ctrl+D", Timeline | SidebarList, Binding::Movement},
+    {"halfUp", QT_TRANSLATE_NOOP("VimOptions", "Half page up"), "Ctrl+U", Timeline | SidebarList, Binding::Movement},
+    {"previousRow", QT_TRANSLATE_NOOP("VimOptions", "Previous message or conversation"), "Up", Timeline | SidebarList, Binding::Movement},
+    {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down", Timeline | SidebarList, Binding::Movement},
+    {"back", QT_TRANSLATE_NOOP("VimOptions", "Back in history"), "Ctrl+O", Everywhere},
+    {"forward", QT_TRANSLATE_NOOP("VimOptions", "Forward in history"), "Ctrl+I", Everywhere},
+    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of sidebar"), "Shift+G", Timeline | SidebarList, Binding::Local},
+    {"nextTab", QT_TRANSLATE_NOOP("VimOptions", "Next tab"), "G, T", Everywhere},
+    {"previousTab", QT_TRANSLATE_NOOP("VimOptions", "Previous tab"), "G, Shift+T", Everywhere},
+    {"channels", QT_TRANSLATE_NOOP("VimOptions", "Focus Channels"), "G, C", Everywhere},
+    {"activity", QT_TRANSLATE_NOOP("VimOptions", "Focus Activity"), "G, A", Everywhere},
+    {"sidebar", QT_TRANSLATE_NOOP("VimOptions", "Focus sidebar"), "G, S", Everywhere},
+    {"sidebarTop", QT_TRANSLATE_NOOP("VimOptions", "Top of sidebar"), "G, G", Everywhere},
+    {"personal", QT_TRANSLATE_NOOP("VimOptions", "Open Personal"), "G, Shift+P", Everywhere},
+    {"drafts", QT_TRANSLATE_NOOP("VimOptions", "Open Drafts"), "G, Shift+D", Everywhere},
+    {"saved", QT_TRANSLATE_NOOP("VimOptions", "Open Saved"), "G, Shift+S", Everywhere},
+    {"mentions", QT_TRANSLATE_NOOP("VimOptions", "Open Recent Mentions"), "G, Shift+M", Everywhere},
+    {"main", QT_TRANSLATE_NOOP("VimOptions", "Focus main pane"), "G, M", Everywhere},
+    {"left", QT_TRANSLATE_NOOP("VimOptions", "Move focus left"), "G, H", Everywhere},
+    {"right", QT_TRANSLATE_NOOP("VimOptions", "Move focus right"), "G, L", Everywhere},
+    {"composer", QT_TRANSLATE_NOOP("VimOptions", "Focus composer"), "G, I", Timeline | Editor, Binding::Local},
+    {"editPrevious", QT_TRANSLATE_NOOP("VimOptions", "Edit previous message"), "Up", Editor, Binding::Local},
+    {"insert", QT_TRANSLATE_NOOP("VimOptions", "Start typing"), "I", Timeline | Editor, Binding::Local},
+    {"alternateInsert", QT_TRANSLATE_NOOP("VimOptions", "Start typing (alternate)"), "Shift+I", Timeline | Editor, Binding::Local},
+    {"find", QT_TRANSLATE_NOOP("VimOptions", "Find"), "/", Timeline | SidebarList, Binding::Local},
+    {"follow", QT_TRANSLATE_NOOP("VimOptions", "Follow"), "F", Panes, Binding::Local},
+    {"followTab", QT_TRANSLATE_NOOP("VimOptions", "Follow in new tab"), "Shift+F", Panes, Binding::Local},
+    {"cancel", QT_TRANSLATE_NOOP("VimOptions", "Cancel or leave mode"), "Esc", Everywhere, Binding::Local},
+    {"hintBackspace", QT_TRANSLATE_NOOP("VimOptions", "Erase last hint letter"), "Backspace", Everywhere, Binding::Local}
 };
 static_assert(sizeof(commands) / sizeof(Binding) == Count);
 
@@ -157,7 +162,7 @@ inline QString conflict(const QVector<QKeySequence>& keys, int reverse = Qt::Shi
         for (int j = 0; j < i; ++j) {
             if (keys[j].isEmpty() || (i == HintBackspace && j != Cancel)) continue;
             // Composer-only commands and pane-only movements never compete.
-            if (i == EditPrevious && j <= NextRow) continue;
+            if (!(commands[i].scopes & commands[j].scopes)) continue;
             bool clash = keys[i].matches(keys[j]) != QKeySequence::NoMatch
                 || keys[j].matches(keys[i]) != QKeySequence::NoMatch;
             if (i == Cancel)
@@ -187,6 +192,16 @@ inline QString modifierTitle(int which)
     return which == ReverseTab ? QCoreApplication::translate("VimOptions", "Reverse tab choice")
                                : QCoreApplication::translate("VimOptions", "Open context menu");
 }
+inline char reservedHintLetter(const QKeySequence& shortcut)
+{
+    if (shortcut.count() != 1) return 0;
+    const int key = chord(shortcut, 0);
+    const int mods = key & int(Qt::KeyboardModifierMask);
+    if (mods != int(modifier(Menu)) && mods != int(modifier(ReverseTab))) return 0;
+    const int letter = commandKey(key & ~int(Qt::KeyboardModifierMask));
+    return LinkHints::isHintKey(letter) ? char(letter) : 0;
+}
+
 inline QString modifierName(Qt::KeyboardModifier mod)
 {
     return QKeySequence(int(mod) | Qt::Key_A).toString(QKeySequence::NativeText).chopped(1)

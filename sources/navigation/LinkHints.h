@@ -10,7 +10,7 @@ namespace Mattermost {
 // The selector needs no window, Qt event loop, or URL handling.
 class LinkHints {
 public:
-    explicit LinkHints(int count)
+    explicit LinkHints(int count, char excluded = 0)
     {
         if (count <= 0) return;
         // Expand the first shortest leaf. All codes remain prefix-free and
@@ -20,6 +20,7 @@ public:
         do {
             const auto base = leaves[first++];
             for (char key : alphabet()) {
+                if (key == excluded) continue;
                 leaves.push_back(base + key);
                 if (int(leaves.size()) - first == count) break;
             }

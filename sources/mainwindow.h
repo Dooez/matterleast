@@ -147,6 +147,7 @@ private:
     void applySidebarSearch();
     void focusSidebarSearch(bool channels);
     void clearSidebarSearch();
+    void openSidebarResult(SidebarTreeView* tree, const QModelIndex& index, bool newTab);
     bool handleSidebarSearchKey(QWidget* target, QKeyEvent* key);
     QTimer* filterDelay = nullptr;
 	void refreshChannelUnreadFilter ();

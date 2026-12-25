@@ -3471,6 +3471,16 @@ private slots:
         for (const auto& entry : VimOptions::commands)
             keys.append(QKeySequence::fromString(QString::fromLatin1(entry.initial), QKeySequence::PortableText));
         QVERIFY(VimOptions::conflict(keys).isEmpty());
+        for (int pane : {VimOptions::Find, VimOptions::Follow, VimOptions::Newest}) {
+            auto custom = keys;
+            custom[VimOptions::EditPrevious] = keys[pane];
+            QVERIFY(VimOptions::conflict(custom).isEmpty());
+            custom[VimOptions::Insert] = keys[pane];
+            QVERIFY(!VimOptions::conflict(custom).isEmpty());
+        }
+        QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Ctrl+K"))), 'K');
+        QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Shift+A"))), 'A');
+        QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Alt+A"))), char(0));
         const auto switchKey = keys[VimOptions::Back];
         QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, Qt::ControlModifier, switchKey).isEmpty());
         QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, Qt::ControlModifier,
@@ -3979,8 +3989,23 @@ private slots:
         QVERIFY(filter->hasFocus());
         QTest::keyClicks(filter, "other");
         press(Qt::Key_Escape);
-        press(Qt::Key_F);
-        press(Qt::Key_A);
+        {
+            auto* channelSwitch = Shortcuts::option(Shortcuts::Switch);
+            auto* menuModifier = VimOptions::modifierOption(VimOptions::Menu);
+            const auto restoreHints = qScopeGuard([=, oldSwitch = channelSwitch->value(),
+                                                   oldMenu = menuModifier->value()] {
+                channelSwitch->setValue(oldSwitch);
+                menuModifier->setValue(oldMenu);
+            });
+            press(Qt::Key_F);
+            channelSwitch->setValue(QStringLiteral("Alt+A"));
+            QVERIFY(!tree->findChild<QWidget*>(QStringLiteral("vimSidebarHints")));
+            menuModifier->setValue(int(Qt::AltModifier));
+            press(Qt::Key_F);
+            press(Qt::Key_A);
+            QCOMPARE(filter->text(), QStringLiteral("other"));
+            press(Qt::Key_S);
+        }
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         QVERIFY(filter->text().isEmpty());
         tree->setFocus();
