@@ -15,6 +15,9 @@
 #include <QProxyStyle>
 #include <QStyle>
 #include <QStyleHints>
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+#include <QStyleFactory>
+#endif
 #include <QTimer>
 #include <QTreeView>
 
@@ -115,6 +118,34 @@ private:
         });
     }
 
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    void syncNativeStyle(bool useFusion)
+    {
+        const bool usingFallback = !savedNativeStyle_.isEmpty();
+        if (useFusion == usingFallback)
+            return;
+        const auto current = app_.style()->objectName();
+        if (useFusion) {
+#ifdef Q_OS_WIN
+            if (current != QLatin1String("windows11") && current != QLatin1String("windowsvista")
+                && current != QLatin1String("windows"))
+                return;
+#else
+            if (current != QLatin1String("macos") && current != QLatin1String("macintosh"))
+                return;
+#endif
+        }
+        const auto target = useFusion ? QStringLiteral("Fusion") : savedNativeStyle_;
+        if (!QApplication::setStyle(target))
+            return;
+        savedNativeStyle_ = useFusion ? current : QString();
+        if (menuStyle_)
+            menuStyle_->setBaseStyle(QStyleFactory::create(target));
+    }
+
+    QString savedNativeStyle_;
+#endif
+
     void apply()
     {
         if (applying_)
@@ -139,6 +170,13 @@ private:
         // Publish before palette events: bubbles and wallpaper must resolve
         // the same scheme as the chrome, without rewriting persisted options.
         app_.setProperty(EffectiveSchemeProperty, effective);
+#ifdef Q_OS_WIN
+        // Native combo boxes, tabs and menus can mix system brushes with the
+        // app palette even when both schemes have the same light/dark mode.
+        syncNativeStyle(custom);
+#elif defined(Q_OS_MACOS)
+        syncNativeStyle(custom && AppearanceScheme::isDarkScheme(effective) != systemDark_);
+#endif
         QColor unread;
         if (custom) {
             const auto appearance = AppearancePalette::forScheme(effective);

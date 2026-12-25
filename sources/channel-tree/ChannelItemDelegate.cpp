@@ -505,7 +505,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
     const int statusSize = StatusSize + growth / 2;
     const int muteExtent = MuteIconSize + growth;
     QStyleOptionViewItem content(option);
-    const bool server = !compact && index.data(SidebarItem::KindRole).toInt() == SidebarItem::AccountRoot;
+    const bool server = index.data(SidebarItem::KindRole).toInt() == SidebarItem::AccountRoot;
     // Indentation and edge padding belong to the foreground only.
     QRect rowBackground = option.rect.adjusted(0, geometry.before, 0, -geometry.after);
     if (view_) {
@@ -541,7 +541,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
         && content.state.testFlag(QStyle::State_MouseOver);
     // Keep native item styles from adding a second hover background.
     content.state &= ~QStyle::State_MouseOver;
-    if (server && !selected) {
+    if (server && !compact && !selected) {
         painter->fillRect(rowBackground, content.palette.brush(QPalette::Window));
         auto tint = content.palette.color(QPalette::Highlight);
         tint.setAlphaF(0.18f);
@@ -575,13 +575,13 @@ void ChannelItemDelegate::paint(QPainter* painter,
             if (index.data(SidebarItem::MutedRole).toBool())
                 foreground.setAlphaF(foreground.alphaF() * 0.65);
             QRect textRect = labelOption.rect.adjusted(HorizontalMargin, 0, -HorizontalMargin, 0);
-            if (!compact) {
+            {
                 const auto* style = content.widget ? content.widget->style() : QApplication::style();
-                if (!server) {
+                if (!compact && !server) {
                     labelOption.font = secondaryFont(labelOption.font);
                     if (!selected) foreground.setAlphaF(foreground.alphaF() * 0.78f);
                 }
-                labelOption.font.setBold(true);
+                if (!compact) labelOption.font.setBold(true);
                 const bool rtl = content.direction == Qt::RightToLeft;
                 const auto takeSlot = [&](int size) {
                     QRect slot(textRect.left(), textRect.center().y() - size / 2, size, size);
@@ -819,6 +819,32 @@ void ChannelItemDelegate::paint(QPainter* painter,
         drawConversationPreview(*painter, second, preview,
                                 previewEmojiRegistry ? previewEmojiRegistry(index) : nullptr);
         painter->restore();
+    }
+    const auto mentions = index.data(SidebarItem::UnreadMentionCountRole).toULongLong();
+    if (mentions) {
+        const QString label = mentions > 99 ? QStringLiteral("99+") : QString::number(mentions);
+        QFont badgeFont = font;
+        badgeFont.setBold(true);
+        badgeFont.setPixelSize(qMax(9, metrics.height() * 2 / 3));
+        const QFontMetrics badgeMetrics(badgeFont);
+        const int height = qMin(contentRect.height(), badgeMetrics.height() + 2);
+        const int width = qMax(height, badgeMetrics.horizontalAdvance(label) + 10);
+        if (height > 0 && textRect.width() >= width) {
+            QRect badge(0, 0, width, height);
+            badge.moveCenter(textRect.center());
+            badge.moveRight(textRect.right());
+            badge.moveTop(qBound(contentRect.top(), badge.top(), contentRect.bottom() - height + 1));
+            painter->save();
+            painter->setFont(badgeFont);
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(content.palette.brush(selected ? QPalette::HighlightedText : QPalette::Highlight));
+            painter->drawRoundedRect(badge, height / 2., height / 2.);
+            painter->setPen(content.palette.color(selected ? QPalette::Highlight : QPalette::HighlightedText));
+            painter->drawText(badge, Qt::AlignCenter, label);
+            painter->restore();
+            textRect.setWidth(qMax(0, textRect.width() - width - ItemSpacing));
+        }
     }
     const QPixmap statusEmoji = index.data(
         SidebarItem::CustomStatusEmojiRole).value<QPixmap>();
