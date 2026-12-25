@@ -587,7 +587,8 @@ private slots:
         QVERIFY(ContextMenus::hoverPosition("reply") >= 0);
         reset->click();
         QVERIFY(!current->isChecked());
-        for (const auto* name : {"message/unread", "message/reminder", "message/copy", "message/openTab", "message/openThread"}) {
+        for (const auto* name : {"message/forward", "message/unread", "message/reminder",
+                                 "message/copy", "message/openTab", "message/openThread"}) {
             auto* row = settings.findChild<QCheckBox*>(name);
             QVERIFY(row && !row->isChecked());
         }

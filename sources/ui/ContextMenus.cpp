@@ -57,7 +57,7 @@ constexpr Entry entries[] = {
     {Message, "openCombo", QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
     {Message, "edit", QT_TRANSLATE_NOOP("ContextMenus", "Edit"), "E"},
     {Message, "delete", QT_TRANSLATE_NOOP("ContextMenus", "Delete")},
-    {Message, "forward", QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F"},
+    {Message, "forward", QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F", true},
     {Message, "messageLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy message link"), "L"},
     {Message, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread"), "Shift+F"},
     {Message, "save", QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message"), "S"},
