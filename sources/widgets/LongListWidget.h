@@ -454,6 +454,7 @@ private:
     bool smoothScrolling = true;
     qreal wheelRemainder = 0;
     QTimer momentumAnimation;
+    bool steppingRows = false;
     ScrollMomentum::Time momentumStart = 0;
     ScrollMomentum::Time lastMomentumFrame = 0;
     ScrollMomentum momentum;

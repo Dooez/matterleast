@@ -169,6 +169,7 @@ private slots:
         const int start = bar->value();
         QSignalSpy steps(&list, &Mattermost::LongListWidget::userScrollStep);
         bar->setValue(start + 10);
+        list.setSmoothScrollingEnabled(false);
         list.step(-1);
         QCOMPARE(bar->value(), start);
         bar->setValue(start + 10);
@@ -180,6 +181,21 @@ private slots:
         list.step(-1);
         QCOMPARE(bar->value(), start);
         QCOMPARE(steps.count(), 5);
+
+        list.setSmoothScrollingEnabled(true);
+        steps.clear();
+        list.step(1);
+        QCOMPARE(bar->value(), start);
+        list.step(1);
+        QTRY_COMPARE(bar->value(), start + 500);
+        QVERIFY(steps.count() > 1);
+        list.step(-1);
+        list.step(-1);
+        QTRY_COMPARE(bar->value(), start);
+        list.step(1);
+        list.step(-1);
+        QTest::qWait(220);
+        QCOMPARE(bar->value(), start);
         list.scrollToEnd();
         list.step(1);
         QCOMPARE(bar->value(), bar->maximum());
