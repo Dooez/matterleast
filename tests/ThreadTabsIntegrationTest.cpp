@@ -3121,7 +3121,7 @@ private slots:
             more->click();
             return label;
         };
-        QCOMPARE(menuLabel(), bell->toolTip() + QStringLiteral("\tT"));
+        QCOMPARE(menuLabel(), bell->toolTip() + QStringLiteral("\tF"));
         bell->click();
         QVERIFY(!bell->isEnabled());
         QVERIFY(!QApplication::activePopupWidget());
@@ -3129,7 +3129,7 @@ private slots:
         QCOMPARE(server.followMutations, (QList<QByteArray>{"PUT", "DELETE"}));
         QCOMPARE(bell->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bell"));
         QCOMPARE(bell->toolTip(), QStringLiteral("Follow thread"));
-        QCOMPARE(menuLabel(), bell->toolTip() + QStringLiteral("\tT"));
+        QCOMPARE(menuLabel(), bell->toolTip() + QStringLiteral("\tF"));
         QCOMPARE(server.membershipRequests, 1);
 
         // An unknown membership after recovery cannot mutate on lookup failure.
@@ -3229,7 +3229,7 @@ private slots:
         QTimer::singleShot(0, &widget, [&widget] {
             for (auto* menu : widget.findChildren<QMenu*>()) {
                 if (!menu->isVisible()) continue;
-                QTest::keyClick(menu, Qt::Key_T, Qt::ShiftModifier);
+                QTest::keyClick(menu, Qt::Key_F, Qt::ShiftModifier);
                 menu->close();
             }
         });

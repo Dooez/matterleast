@@ -30,8 +30,8 @@ actions keep their places. The hover group controls button order from left to
 right. Reset restores order, visibility and shortcuts for the displayed group.
 Changes take effect on acceptance and persistent menus read them on opening.
 
-Visible selection commands lead the message menu, even with a saved custom
-order. **Copy selected text** precedes **Quote selection** by default. Their
+Visible link and selection commands lead the message menu. The default order
+is **Copy link to clipboard**, **Copy selected text**, then **Quote selection**. Their
 relative order follows settings. Hidden commands stay in the expansion list.
 
 A half-height arrow at the bottom reveals applicable built-in actions hidden
@@ -44,7 +44,7 @@ Expansion never adds the combo itself. When the combo is shown, expansion
 also omits the individual command already available by clicking the combo.
 **Open in current tab** remains independent.
 
-**Open thread (combo)** is hidden by default. It uses the **Open thread**
+**Open thread (combo)** is shown by default in place of the separate entries. It uses the **Open thread**
 and **Open in new tab** shortcuts even when their separate entries are hidden.
 With one binding, the combo uses that action's name, icon, shortcut and click
 behavior. With both, it shows **Open thread** and the two shortcuts separated
@@ -57,10 +57,10 @@ Enable it under Message to open a thread in the active tab regardless of the
 ordinary thread-opening preference. Existing thread tabs are reused and
 pinned tabs are protected.
 
-By default, while the post menu is open, `t` opens the thread from a channel,
+By default, `t` opens the thread from a channel and `T` opens it in a new tab.
 `e` edits, `r` replies, `f` forwards, `l` copies the message link,
-`u` marks unread, `s` toggles saved state, `T` (Shift+T) toggles thread following and `p` toggles
-pinning. Alt+F, M and a message label open this menu without an attachment target.
+`s` toggles saved state and `F` toggles thread following. Pin has no default shortcut.
+Mark as unread (`u`), Remind me and Copy post message start hidden. Alt+F, M and a message label open this menu without an attachment target.
 Only enabled actions offered by this menu participate. Letter shortcuts do not
 belong to the composer.
 

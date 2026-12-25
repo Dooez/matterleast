@@ -43,6 +43,7 @@ constexpr Entry entries[] = {
     {Hover, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread")},
     {Hover, "save", QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message")},
     {Hover, "more", QT_TRANSLATE_NOOP("ContextMenus", "More actions")},
+    {Message, "copyLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy link to clipboard")},
     {Message, "selection", QT_TRANSLATE_NOOP("ContextMenus", "Copy selected text")},
     {Message, "quote", QT_TRANSLATE_NOOP("ContextMenus", "Quote selection")},
     {Message, "image", QT_TRANSLATE_NOOP("ContextMenus", "Copy image")},
@@ -50,21 +51,20 @@ constexpr Entry entries[] = {
     {Message, "attachment", QT_TRANSLATE_NOOP("ContextMenus", "Save attachment as…")},
     {Message, "all", QT_TRANSLATE_NOOP("ContextMenus", "Save all attachments…")},
     {Message, "reply", QT_TRANSLATE_NOOP("ContextMenus", "Reply"), "R"},
-    {Message, "openThread", QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "T"},
+    {Message, "openThread", QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "T", true},
     {Message, "openCurrentTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in current tab"), "", true},
-    {Message, "openTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab")},
-    {Message, "openCombo", QT_TRANSLATE_NOOP("ContextMenus", "Open thread"), "", true},
+    {Message, "openTab", QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab"), "Shift+T", true},
+    {Message, "openCombo", QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
     {Message, "edit", QT_TRANSLATE_NOOP("ContextMenus", "Edit"), "E"},
     {Message, "delete", QT_TRANSLATE_NOOP("ContextMenus", "Delete")},
-    {Message, "copyLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy link to clipboard")},
     {Message, "forward", QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F"},
     {Message, "messageLink", QT_TRANSLATE_NOOP("ContextMenus", "Copy message link"), "L"},
-    {Message, "copy", QT_TRANSLATE_NOOP("ContextMenus", "Copy message text")},
-    {Message, "unread", QT_TRANSLATE_NOOP("ContextMenus", "Mark as unread"), "U"},
-    {Message, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread"), "Shift+T"},
+    {Message, "follow", QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread"), "Shift+F"},
     {Message, "save", QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message"), "S"},
-    {Message, "reminder", QT_TRANSLATE_NOOP("ContextMenus", "Remind me")},
-    {Message, "pin", QT_TRANSLATE_NOOP("ContextMenus", "Pin / unpin message"), "P"},
+    {Message, "pin", QT_TRANSLATE_NOOP("ContextMenus", "Pin / unpin message")},
+    {Message, "unread", QT_TRANSLATE_NOOP("ContextMenus", "Mark as unread"), "U", true},
+    {Message, "reminder", QT_TRANSLATE_NOOP("ContextMenus", "Remind me"), "", true},
+    {Message, "copy", QT_TRANSLATE_NOOP("ContextMenus", "Copy message text"), "", true},
     {Message, "cancel", QT_TRANSLATE_NOOP("ContextMenus", "Cancel unsent message")},
     {Message, "profile", QT_TRANSLATE_NOOP("ContextMenus", "View profile")},
     {Channel | Direct, "threadMode", QT_TRANSLATE_NOOP("ContextMenus", "Thread display mode")},
@@ -290,10 +290,10 @@ class MenuKeys final : public QObject {
             const auto it = actions.constFind(actionId(action));
             if (it == actions.cend()) continue;
             positions.append(i);
-            // Promote visible selection commands together, retaining their relative order.
-            const bool selectedText = group == Message && !it->hidden
-                && (it.key() == "selection" || it.key() == "quote");
-            ordered.append(qMakePair(it->position - (selectedText ? int(actions.size()) : 0), action));
+            // Promote visible contextual commands together, retaining their relative order.
+            const bool contextual = group == Message && !it->hidden
+                && (it.key() == "copyLink" || it.key() == "selection" || it.key() == "quote");
+            ordered.append(qMakePair(it->position - (contextual ? int(actions.size()) : 0), action));
         }
         if (std::is_sorted(ordered.cbegin(), ordered.cend(),
                            [](const auto& a, const auto& b) { return a.first < b.first; })) return;

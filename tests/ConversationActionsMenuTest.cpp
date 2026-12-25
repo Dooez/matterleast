@@ -587,6 +587,14 @@ private slots:
         QVERIFY(ContextMenus::hoverPosition("reply") >= 0);
         reset->click();
         QVERIFY(!current->isChecked());
+        for (const auto* name : {"message/unread", "message/reminder", "message/copy", "message/openTab", "message/openThread"}) {
+            auto* row = settings.findChild<QCheckBox*>(name);
+            QVERIFY(row && !row->isChecked());
+        }
+        auto* pin = settings.findChild<QCheckBox*>("message/pin");
+        auto* pinKey = settings.findChild<QKeySequenceEdit*>("message/pin/key");
+        QVERIFY(pin && pin->isChecked() && pinKey && pinKey->keySequence().isEmpty());
+        QVERIFY(comboRow->isChecked());
         QVERIFY(reply->isChecked());
         QCOMPARE(key->keySequence(), QKeySequence("R"));
         settings.applyNewSettings();
@@ -654,12 +662,13 @@ private slots:
         auto* quote = add("quote");
         auto* reply = add("reply");
         auto* copy = add("selection");
+        auto* link = add("copyLink");
         menu.popup(QPoint(20, 20));
-        QCOMPARE(menu.actions(), QList<QAction*>({copy, quote, image, reply}));
+        QCOMPARE(menu.actions(), QList<QAction*>({link, copy, quote, image, reply}));
         menu.close();
         option->setValue(QVariantMap{{"message/order", QStringList{"reply", "quote", "image", "selection"}}});
         menu.popup(QPoint(20, 20));
-        QCOMPARE(menu.actions(), QList<QAction*>({quote, copy, reply, image}));
+        QCOMPARE(menu.actions(), QList<QAction*>({quote, copy, link, reply, image}));
         menu.close();
     }
 
@@ -678,8 +687,11 @@ private slots:
         QVERIFY(page.validate());
         auto* combo = page.findChild<QCheckBox*>("message/openCombo");
         auto* normal = page.findChild<QCheckBox*>("message/openThread");
-        QVERIFY(combo && normal && !combo->isChecked());
-        normal->setChecked(false);
+        QVERIFY(combo && normal && combo->isChecked() && !normal->isChecked());
+        combo->setChecked(false);
+        auto* tabRow = page.findChild<QCheckBox*>("message/openTab");
+        QVERIFY(tabRow && !tabRow->isChecked());
+        tabRow->setChecked(true);
         reply->setKeySequence(QKeySequence("T"));
         QVERIFY(page.validate());
         combo->setChecked(true);
@@ -705,13 +717,13 @@ private slots:
         tab->setProperty("contextEntry", "openTab");
         menu.popup(QPoint(20, 20));
         QCOMPARE(menu.actions(), QList<QAction*>({tab, action}));
-        QCOMPARE(action->text(), QStringLiteral("Combo\tt"));
+        QCOMPARE(action->text(), QStringLiteral("Combo\tt │ T"));
         menu.close();
         QCOMPARE(action->text(), QStringLiteral("Combo"));
         normal->setChecked(true);
         page.apply();
         menu.popup(QPoint(20, 20));
-        QCOMPARE(action->text(), QStringLiteral("Combo\tt"));
+        QCOMPARE(action->text(), QStringLiteral("Combo\tt │ T"));
         menu.close();
     }
 
@@ -832,7 +844,9 @@ private slots:
             QVERIFY(!menu.isVisible());
             QCOMPARE(menu.actions(), original);
         }
-        option->setValue(QVariantMap{{"message/openCurrentTab/hidden", false}});
+        option->setValue(QVariantMap{{"message/openCurrentTab/hidden", false},
+                                     {"message/openTab/hidden", false}, {"message/openThread/hidden", false},
+                                     {"message/openCombo/hidden", true}});
         menu.popup(area.center());
         QCOMPARE(menu.actions(), original);
         QVERIFY(!combo->isVisible());
@@ -852,7 +866,7 @@ private slots:
         auto* edit = menu.addAction("Edit");
         edit->setProperty("contextEntry", "edit");
         auto* open = menu.addAction("Open");
-        open->setProperty("contextEntry", "openThread");
+        open->setProperty("contextEntry", "openCombo");
         auto* follow = menu.addAction("Follow");
         follow->setProperty("contextEntry", "follow");
         QSignalSpy replied(reply, &QAction::triggered);
@@ -860,12 +874,12 @@ private slots:
         QSignalSpy followed(follow, &QAction::triggered);
         menu.popup(QPoint(20, 20));
         QVERIFY(!edit->isVisible());
-        QVERIFY(open->text().endsWith("\tt"));
+        QVERIFY(open->text().endsWith(QStringLiteral("\tt │ T")));
         follow->setText("Unfollow");
-        QVERIFY(follow->text().endsWith("\tT"));
+        QVERIFY(follow->text().endsWith("\tF"));
         QTest::keyClick(&menu, Qt::Key_E);
         QVERIFY(menu.isVisible());
-        QTest::keyClick(&menu, Qt::Key_T, Qt::ShiftModifier);
+        QTest::keyClick(&menu, Qt::Key_F, Qt::ShiftModifier);
         QCOMPARE(followed.size(), 1);
         QCOMPARE(opened.size(), 0);
         menu.popup(QPoint(20, 20));

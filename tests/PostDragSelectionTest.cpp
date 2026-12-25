@@ -486,13 +486,13 @@ private slots:
                 if (!menu) return;
                 auto* follow = menu->findChild<QAction*>("postThreadFollowAction");
                 found = menu->parentWidget() == chat.secondPost && follow
-                    && follow->text().endsWith(QStringLiteral("\tT"));
+                    && follow->text().endsWith(QStringLiteral("\tF"));
                 auto* current = menu->findChild<QAction*>("openThreadInCurrentTabAction");
                 if (current) QCOMPARE(current->property("matterleastMenuIconPath").toString(),
                                       QStringLiteral(":/icons/message-balloon"));
                 found = found && (channelMode ? current && !current->isVisible() : !current);
-                auto* open = menu->findChild<QAction*>("openThreadAction");
-                found = found && (channelMode ? open && open->text().endsWith(QStringLiteral("\tt"))
+                auto* open = menu->findChild<QAction*>("openThreadComboAction");
+                found = found && (channelMode ? open && open->text().endsWith(QStringLiteral("\tt │ T"))
                                               : !open);
                 menu->close();
             });
@@ -507,7 +507,7 @@ private slots:
             QVERIFY(found);
             QCOMPARE(toggled.size(), 0);
             if (channelMode) {
-                const auto invoke = [&](Qt::Key key, QString suffix = {}, bool tabOnly = false) {
+                const auto invoke = [&](Qt::Key key, QString suffix = QStringLiteral("\tt │ T"), bool tabOnly = false) {
                     const bool combo = !suffix.isNull();
                     chat.area->openLinkHints(ChatArea::HintMode::FollowTab);
                     bool matched = false;
