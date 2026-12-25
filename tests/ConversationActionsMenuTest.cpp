@@ -776,7 +776,6 @@ private slots:
         auto* normal = add("openThread");
         auto* current = add("openCurrentTab");
         auto* tab = add("openTab");
-        tab->setObjectName("openThreadInTabAction");
         auto* combo = add("openCombo");
         auto* edit = add("edit");
         auto* unavailable = add("delete");
@@ -871,7 +870,12 @@ private slots:
         auto* follow = menu.addAction("Follow");
         follow->setProperty("contextEntry", "follow");
         QSignalSpy replied(reply, &QAction::triggered);
-        QSignalSpy opened(open, &QAction::triggered);
+        auto* normal = menu.addAction("Normal");
+        normal->setProperty("contextEntry", "openThread");
+        auto* tab = menu.addAction("Tab");
+        tab->setProperty("contextEntry", "openTab");
+        QSignalSpy opened(normal, &QAction::triggered);
+        QSignalSpy tabbed(tab, &QAction::triggered);
         QSignalSpy followed(follow, &QAction::triggered);
         menu.popup(QPoint(20, 20));
         QVERIFY(!edit->isVisible());
@@ -892,6 +896,22 @@ private slots:
         QKeyEvent russian(QEvent::KeyPress, 0x415, Qt::NoModifier, QStringLiteral("е"));
         QApplication::sendEvent(&menu, &russian);
         QCOMPARE(opened.size(), 1);
+        for (int i = 0; i < 2; ++i) {
+            menu.popup(QPoint(20, 20));
+            QVERIFY(!tab->isVisible());
+            QTest::keyClick(&menu, Qt::Key_T, Qt::ShiftModifier);
+            QCOMPARE(tabbed.size(), i + 1);
+            tab->setObjectName("unrelated");
+        }
+        menu.popup(QPoint(20, 20));
+        delete tab;
+        QTest::keyClick(&menu, Qt::Key_T, Qt::ShiftModifier);
+        QCOMPARE(opened.size(), 1);
+        menu.close();
+        menu.popup(QPoint(20, 20));
+        QTest::keyClick(&menu, Qt::Key_T, Qt::ShiftModifier);
+        QCOMPARE(opened.size(), 1);
+        menu.close();
     }
 
     void headerAndSidebarExposeExactlyTheSameActions()

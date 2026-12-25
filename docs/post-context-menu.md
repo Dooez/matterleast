@@ -53,7 +53,10 @@ Clicking opens the thread normally unless only the new-tab shortcut is set.
 Both bindings participate in conflict checks while the combo is visible.
 The settings catalog and action builders share stable message and hover IDs.
 The combo derives its click target and the entry omitted from expansion
-from the same pair of bindings.
+from the same pair of bindings. Each shortcut targets the corresponding
+action by its stable message ID before preferences hide individual entries.
+Closing the menu restores their visibility before dispatch. A missing or
+destroyed target cannot redirect a shortcut to a different action.
 
 **Open in current tab** is hidden by default and has no default shortcut.
 Enable it under Message to open a thread in the active tab regardless of the

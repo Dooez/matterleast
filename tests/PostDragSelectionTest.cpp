@@ -520,6 +520,8 @@ private slots:
                         auto* normal = menu->findChild<QAction*>("openThreadAction");
                         auto* tab = menu->findChild<QAction*>("openThreadInTabAction");
                         matched = combined && normal && tab && combined->isVisible() == combo
+                            && normal->property("contextEntry").toString() == ContextMenus::Id::OpenThread
+                            && tab->property("contextEntry").toString() == ContextMenus::Id::OpenTab
                             && normal->isVisible() != combo && tab->isVisible() != combo
                             && (!combo || combined->text() == (tabOnly ? tab : normal)->text() + suffix);
                         // Exercise the row's default action independently of its configured shortcut.

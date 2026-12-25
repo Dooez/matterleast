@@ -332,11 +332,16 @@ class MenuKeys final : public QObject {
         const auto& actions = choices(group);
         reorder(actions);
         const auto original = menu.actions();
+        QPointer<QAction> normalTarget, tabTarget;
         QString covered;
         if (group == Message && !actions.value(Id::OpenCombo).hidden) {
-            for (auto* action : original)
-                if (action->isVisible() && actionId(action) == Id::OpenCombo)
-                    covered = threadCombo().covered();
+            for (auto* action : original) {
+                if (!action->isVisible()) continue;
+                const auto id = actionId(action);
+                if (id == Id::OpenThread) normalTarget = action;
+                else if (id == Id::OpenTab) tabTarget = action;
+                else if (id == Id::OpenCombo) covered = threadCombo().covered();
+            }
         }
         for (int index = 0; index < original.size(); ++index) {
             auto* action = original.at(index);
@@ -353,9 +358,8 @@ class MenuKeys final : public QObject {
             QString suffix;
             if (group == Message && actionId(action) == Id::OpenCombo) {
                 const auto [normal, tab] = threadCombo();
-                if (!normal.isEmpty()) keys.insert(VimOptions::chord(normal, 0), {action, action});
-                if (!tab.isEmpty()) keys.insert(VimOptions::chord(tab, 0),
-                    {action, menu.findChild<QAction*>("openThreadInTabAction")});
+                if (!normal.isEmpty()) keys.insert(VimOptions::chord(normal, 0), {action, normalTarget});
+                if (!tab.isEmpty()) keys.insert(VimOptions::chord(tab, 0), {action, tabTarget});
                 QStringList bindings;
                 if (!normal.isEmpty()) bindings.append(display(normal));
                 if (!tab.isEmpty()) bindings.append(display(tab));
