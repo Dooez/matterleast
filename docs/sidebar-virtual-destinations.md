@@ -100,6 +100,14 @@ channelId
 rootId      optional; non-empty means the origin is a thread
 ```
 
+In desktop Saved, Recent Mentions and Drafts, the leading jump icon and channel title
+form one link to the exact message or draft. For replies, a separate neutral balloon opens
+the thread and the inline starter excerpt provides context without a thread accent.
+
+Desktop collection message bodies (including Search and Pinned) invoke the entry’s jump
+action only when open-thread-on-message-click is enabled. Explicit links and buttons
+remain active regardless of this preference.
+
 Opening an entry resolves the real channel/thread and then performs ordinary semantic post-ID
 navigation. The collection itself never invents channel page numbers or thread cursor adjacency.
 

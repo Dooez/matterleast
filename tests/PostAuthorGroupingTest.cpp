@@ -33,6 +33,9 @@
 #include "chat-area/ChatLogWidget.h"
 #include "chat-area/outgoing-post/MessageTextEditWidget.h"
 #include "post-collection/PostCollectionView.h"
+#include "backend/DraftService.h"
+#include "navigation/ThreadNavigationOptions.h"
+#include "ui/ThemeIconWidgets.h"
 #include "chat-area/post/PostAuthorRunPolicy.h"
 #include "chat-area/post/PostTimestampPresentation.h"
 #include "chat-area/post/PostDateBoundaryPresentation.h"
@@ -1352,6 +1355,61 @@ private slots:
         QTest::mouseRelease(reactionButton, Qt::LeftButton);
         QCOMPARE(clicked.count(), 1);
         QTRY_COMPARE(quickSlot->maximumWidth(), 0);
+    }
+
+    void collectionTitleOpensThreadDraft()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("draft-title"));
+        auto& [manager, account, session, backend] = fixture;
+        auto& storage = backend.getStorage();
+        storage.addUser(QJsonObject{{"id", "user"}, {"username", "user_a"}}, true);
+        auto* channel = storage.addGroupChannel(
+            QJsonObject{{"id", "channel"}, {"type", "G"}, {"display_name", "Channel A"}});
+        QVERIFY(channel);
+        account.drafts().updateDraft(channel->id, "root", "Draft A", {});
+        DraftEntry draft;
+        QVERIFY(account.drafts().findDraft(channel->id, "root", draft));
+        const auto key = draft.key();
+        PostCollectionView view(account, PostCollectionView::Mode::Drafts);
+        view.resize(640, 480);
+        view.show();
+        view.activateDrafts();
+        QTRY_VERIFY(view.findChild<QAbstractButton*>("collectionTitle"));
+        auto* title = view.findChild<QAbstractButton*>("collectionTitle");
+        QCOMPARE(title->text(), QStringLiteral("Channel A"));
+        QCOMPARE(title->cursor().shape(), Qt::PointingHandCursor);
+        title->clearFocus();
+        title->setAttribute(Qt::WA_UnderMouse, false);
+        const auto normal = title->grab().toImage();
+        title->setAttribute(Qt::WA_UnderMouse, true);
+        QVERIFY(normal != title->grab().toImage());
+        auto* row = title->parentWidget();
+        auto* balloon = row->findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(balloon);
+        QCOMPARE(balloon->property(ThemeIconResourceProperty).toString(),
+                 QStringLiteral(":/icons/message-balloon"));
+        QVERIFY(balloon->x() > title->geometry().right());
+        QSignalSpy activated(&view, &PostCollectionView::draftActivated);
+        auto* message = row->findChild<PostWidget*>();
+        QVERIFY(message);
+        auto* click = MLOptions::instance()->optionObject<bool>(ThreadNavigation::messageClickKey, true);
+        const auto original = click->value();
+        const auto restore = qScopeGuard([&] { click->setValue(original); });
+        click->setValue(false);
+        message->activateDefault();
+        QCOMPARE(activated.size(), 0);
+        QTest::mouseClick(title, Qt::LeftButton, {}, QPoint(8, title->height() / 2));
+        QTest::mouseClick(title, Qt::LeftButton, {}, QPoint(30, title->height() / 2));
+        QTest::keyClick(title, Qt::Key_Space);
+        QCOMPARE(activated.size(), 3);
+        click->setValue(true);
+        message->activateDefault();
+        QCOMPARE(activated.size(), 4);
+        for (const auto& args : activated) {
+            QCOMPARE(args.at(0).toString(), channel->id);
+            QCOMPARE(args.at(1).toString(), QStringLiteral("root"));
+            QCOMPARE(args.at(2).toString(), key);
+        }
     }
 
     void pinnedCollectionKeepsSnapshotAliveDuringRefresh()
