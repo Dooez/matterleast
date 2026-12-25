@@ -1,3 +1,5 @@
+#include "ui/ContextMenus.h"
+#include <QVarLengthArray>
 #include "navigation/ThreadNavigationOptions.h"
 #include <algorithm>
 /**
@@ -139,47 +141,6 @@ Q_LOGGING_CATEGORY(bubbleGeometryLog, "mattermost.chat.bubble", QtWarningMsg)
 
 
 namespace {
-class PostActionMenu final : public QMenu
-{
-public:
-    using QMenu::QMenu;
-
-    static QString label(const QString& text, char key)
-    {
-        return text + QLatin1Char('\t') + QLatin1Char(key);
-    }
-
-    void bind(QAction* action, char letter)
-    {
-        const auto key = QLatin1Char(letter);
-        actionsByKey.insert(key.unicode(), action);
-        if (!action->text().contains(QLatin1Char('\t'))) action->setText(label(action->text(), letter));
-    }
-
-protected:
-    void keyPressEvent(QKeyEvent* event) override
-    {
-        const int key = event->text().compare(QStringLiteral("е"), Qt::CaseInsensitive) == 0
-            ? Qt::Key_T : event->key();
-        const bool shift = event->modifiers() == Qt::ShiftModifier;
-        const int letter = shift ? key : key + ('a' - 'A');
-        QPointer<QAction> action = actionsByKey.value(letter);
-        if (key < Qt::Key_A || key > Qt::Key_Z || (!shift && event->modifiers() != Qt::NoModifier)
-            || !action || !action->isEnabled() || !action->isVisible()) {
-            QMenu::keyPressEvent(event);
-            return;
-        }
-        event->accept();
-        if (event->isAutoRepeat()) return;
-        close();
-        if (action) action->trigger();
-    }
-
-private:
-    QHash<int, QAction*> actionsByKey;
-};
-
-
 QString savedPostIconPath(bool saved)
 {
     return saved ? QStringLiteral(":/icons/bookmark-filled") : QStringLiteral(":/icons/bookmark");
@@ -383,9 +344,6 @@ PostWidget::PostWidget(Account& account,
             return button;
         };
 
-        // Reaction is deliberately the leftmost action: the ranked
-        // quick-reaction surface opens below this button and should not render
-        // visually underneath another toolbar action.
         reactionAffordance_ = makeActionButton(QStringLiteral(":/icons/emoji"), tr("Add reaction"));
         reactionAffordance_->setProperty(
             "matterleastPostOwner",
@@ -787,7 +745,7 @@ void PostWidget::bindSession(Backend* transport)
     if (followAffordance_) {
         bindFollowAffordance(followAffordance_);
         if (!postListWidget())
-            followAffordance_->setVisible(!postThreadFollowTeam().isEmpty());
+            refreshHoverVisibility();
     }
     if (!postListWidget()) refreshSaveAffordance();
     if (poll) poll->setSession(transport);
@@ -1655,6 +1613,37 @@ void PostWidget::clearTextSelection(const QWidget* receiver)
     }
 }
 
+bool PostWidget::refreshHoverVisibility()
+{
+    const bool root = parentChatArea && !parentChatArea->isThread && post.root_id.isEmpty();
+    const bool mixed = parentChatArea && !parentChatArea->isThread && parentChatArea->inlineThreads();
+    QVarLengthArray<QPair<int, QPushButton*>, 6> buttons;
+    const auto show = [&buttons](QPushButton* button, const char* id, bool eligible = true) {
+        if (!button) return;
+        const int position = eligible ? ContextMenus::hoverPosition(id) : -1;
+        button->setVisible(position >= 0);
+        if (position >= 0) buttons.append(qMakePair(position, button));
+    };
+    show(reactionAffordance_, "reaction");
+    show(threadAffordance_, "openThread", root || mixed);
+    show(replyAffordance_, "reply", bool(parentChatArea));
+    show(followAffordance_, "follow", root && !postThreadFollowTeam().isEmpty());
+    show(saveAffordance_, "save");
+    show(moreAffordance_, "more");
+    if (reactionQuickBarSlot_ && reactionAffordance_)
+        reactionQuickBarSlot_->setVisible(!reactionAffordance_->isHidden());
+    if (buttons.isEmpty()) return false;
+    std::sort(buttons.begin(), buttons.end(), [](const auto& a, const auto& b) {
+        return a.first < b.first;
+    });
+    auto* layout = static_cast<QHBoxLayout*>(buttons.first().second->parentWidget()->layout());
+    for (int i = 0; i < buttons.size(); ++i) {
+        auto* button = buttons[i].second;
+        if (layout->indexOf(button) != i) layout->insertWidget(i, button);
+    }
+    return true;
+}
+
 void PostWidget::animateHoverActions(bool visible, bool immediate)
 {
     visible = visible
@@ -1672,6 +1661,10 @@ void PostWidget::animateHoverActions(bool visible, bool immediate)
         return;
     }
 
+    if (visible && !refreshHoverVisibility()) {
+        hoverActions_->hide();
+        return;
+    }
     hoverActionsAnimation_->stop();
     if (visible) {
         positionHoverActions();
@@ -2337,7 +2330,7 @@ QAction* PostWidget::addThreadFollowAction(QMenu& menu)
     action->setObjectName(QStringLiteral("postThreadFollowAction"));
     const auto refresh = [action, model] {
         const auto text = threadFollowActionText(model->known(), model->following(), model->loading());
-        action->setText(PostActionMenu::label(text, 'T'));
+        action->setText(text);
         action->setEnabled(model->canToggle());
         IconUtils::setMenuActionIcon(*action, model->following()
             ? QStringLiteral(":/icons/bell-filled") : QStringLiteral(":/icons/bell"));
@@ -2391,7 +2384,8 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     setProperty("_mmqt_contextMenuActive", true);
     update();
 
-    PostActionMenu menu(this);
+    QMenu menu(this);
+    ContextMenus::install(menu, ContextMenus::Message);
     const auto icon = [](const QString& path) { return IconUtils::menuIcon(path); };
     // PostContextMenuRouter delivers every descendant's ContextMenu here, so
     // image targets are resolved from the original click point.
@@ -2428,12 +2422,14 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
                     attachmentService(), target->imageFileId(), target->displayedImage());
             }
         });
+        menu.actions().last()->setProperty("contextEntry", "image");
         menu.addAction(tr("Save image as..."),
                        this, [target] {
             if (target) {
                 target->saveImageAs();
             }
         });
+        menu.actions().last()->setProperty("contextEntry", "saveImage");
         menu.addSeparator();
     }
 #if BUILD_MULTIMEDIA
@@ -2442,6 +2438,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
         menu.addAction(tr("Save attachment as…"), this, [target] {
             if (target) target->saveAttachmentAs();
         });
+        menu.actions().last()->setProperty("contextEntry", "attachment");
         menu.addSeparator();
     }
 #endif
@@ -2450,6 +2447,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
         menu.addAction(tr("Save attachment as…"), this, [target] {
             if (target) target->saveAttachmentAs();
         });
+        menu.actions().last()->setProperty("contextEntry", "attachment");
         menu.addSeparator();
     }
     else if (!inlineImage.isNull()) {
@@ -2458,6 +2456,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             AttachedImageFile::copyFileImageToClipboard(
                 attachmentService(), inlineImage.fileId, inlineImage.rendered);
         });
+        menu.actions().last()->setProperty("contextEntry", "image");
         menu.addSeparator();
     }
 
@@ -2471,6 +2470,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
                 AttachmentBatchSave::chooseFolderAndSave(
                     attachmentService(), post.files, this);
             });
+        menu.actions().last()->setProperty("contextEntry", "all");
         menu.addSeparator();
     }
 
@@ -2478,6 +2478,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
         if (!hoveredLink.isEmpty()) {
             QAction* copyLinkAction = menu.addAction(
                 icon(QStringLiteral(":/icons/link")), tr("Copy link to clipboard"));
+            copyLinkAction->setProperty("contextEntry", "copyLink");
             connect(copyLinkAction, &QAction::triggered, this, [this] {
                 QApplication::clipboard()->setText(hoveredLink);
             });
@@ -2487,6 +2488,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
         if (!selectedText.isEmpty()) {
             QAction* copySelectedAction = menu.addAction(
                 icon(QStringLiteral(":/icons/copy")), tr("Copy selected text"));
+            copySelectedAction->setProperty("contextEntry", "selection");
             connect(copySelectedAction, &QAction::triggered, this, [selectedText] {
                 QApplication::clipboard()->setText(selectedText);
             });
@@ -2494,6 +2496,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
 
         QAction* copyMessageAction = menu.addAction(
             icon(QStringLiteral(":/icons/copy")), tr("Copy message text"));
+        copyMessageAction->setProperty("contextEntry", "copy");
         connect(copyMessageAction, &QAction::triggered, this, [this] {
             QApplication::clipboard()->setText(
                 formatForClipboardSelection(messageOnly));
@@ -2504,6 +2507,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             QAction* cancelAction = menu.addAction(
                 icon(QStringLiteral(":/icons/trash")),
                 tr("Cancel unsent message"));
+            cancelAction->setProperty("contextEntry", "cancel");
             connect(cancelAction, &QAction::triggered, this, [this] {
                 if (pendingCancel_) {
                     pendingCancel_();
@@ -2516,6 +2520,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             QAction* profileAction = menu.addAction(
                 icon(QStringLiteral(":/icons/members")),
                 tr("View %1's profile").arg(post.author->getDisplayName()));
+            profileAction->setProperty("contextEntry", "profile");
             connect(profileAction, &QAction::triggered, this, [this] {
                 if (!post.author || !_account) {
                     return;
@@ -2541,18 +2546,27 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
                 if (presentationActive() && parentChatArea && !post.isDeleted)
                     QuotedReplyController::instance(*parentChatArea).insertSelection(post, selection);
             });
+            menu.actions().last()->setProperty("contextEntry", "quote");
         }
         QAction* replyAction = menu.addAction(icon(QStringLiteral(":/icons/reply")), tr("Reply"));
-        menu.bind(replyAction, 'r');
+        replyAction->setProperty("contextEntry", "reply");
         connect(replyAction, &QAction::triggered, this, &PostWidget::beginQuotedReply);
         if (_account && threadHintAnchor()) {
             auto* open = menu.addAction(tr("Open thread"));
+            open->setProperty("contextEntry", "openThread");
             open->setObjectName(QStringLiteral("openThreadAction"));
             IconUtils::setMenuActionIcon(*open, QStringLiteral(":/icons/message-balloon"));
-            menu.bind(open, 't');
             connect(open, &QAction::triggered, this, &PostWidget::openThreadWindow);
+            auto* current = menu.addAction(QCoreApplication::translate("ContextMenus", "Open in current tab"));
+            current->setObjectName(QStringLiteral("openThreadInCurrentTabAction"));
+            current->setProperty("contextEntry", "openCurrentTab");
+            connect(current, &QAction::triggered, this, [this] {
+                if (_account && threadHintAnchor())
+                    emit parentChatArea->threadInCurrentTabRequested(post.root_id.isEmpty() ? post.id : post.root_id);
+            });
             auto* openTab = menu.addAction(icon(QStringLiteral(":/icons/open-in-new-tab")),
                                            QObject::tr("Open in new tab"));
+            openTab->setProperty("contextEntry", "openTab");
             openTab->setObjectName(QStringLiteral("openThreadInTabAction"));
             connect(openTab, &QAction::triggered, this, &PostWidget::openThreadInNewTab);
         }
@@ -2562,12 +2576,13 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     if (post.isOwnPost()) {
         if (parentChatArea) {
             QAction* editAction = menu.addAction(icon(QStringLiteral(":/icons/edit")), tr("Edit"));
-            menu.bind(editAction, 'e');
+            editAction->setProperty("contextEntry", "edit");
             connect(editAction, &QAction::triggered, this, [this] {
                 parentChatArea->editPost(post);
             });
         }
         QAction* deleteAction = menu.addAction(icon(QStringLiteral(":/icons/trash")), tr("Delete"));
+        deleteAction->setProperty("contextEntry", "delete");
         connect(deleteAction, &QAction::triggered, this, [this] {
             if (session()) session()->deletePost(post.id);
         });
@@ -2577,6 +2592,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     if (!hoveredLink.isEmpty()) {
         QAction* copyLinkAction = menu.addAction(icon(QStringLiteral(":/icons/link")),
                                                 tr("Copy link to clipboard"));
+        copyLinkAction->setProperty("contextEntry", "copyLink");
         connect(copyLinkAction, &QAction::triggered, this, [this] {
             QApplication::clipboard()->setText(hoveredLink);
         });
@@ -2590,7 +2606,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
             QIcon::fromTheme(QStringLiteral("mail-forward"),
                              icon(QStringLiteral(":/icons/link"))),
             tr("Forward"));
-        menu.bind(forwardAction, 'f');
+        forwardAction->setProperty("contextEntry", "forward");
         connect(forwardAction, &QAction::triggered, this, [this] {
             if (!session()) return;
             auto* dialog = new ForwardPostDialog(*session(), post, window(),
@@ -2601,7 +2617,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
 
     QAction* copyMessageLinkAction = menu.addAction(icon(QStringLiteral(":/icons/link")),
                                                     tr("Copy message link"));
-    menu.bind(copyMessageLinkAction, 'l');
+    copyMessageLinkAction->setProperty("contextEntry", "messageLink");
     connect(copyMessageLinkAction, &QAction::triggered, this, [this] {
         if (!session()) return;
         const QString link = PostPermalinkService::redirectPermalink(*session(), post.id);
@@ -2614,6 +2630,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     if (!selectedText.isEmpty()) {
         QAction* copySelectedAction = menu.addAction(icon(QStringLiteral(":/icons/copy")),
                                                      tr("Copy selected text"));
+        copySelectedAction->setProperty("contextEntry", "selection");
         connect(copySelectedAction, &QAction::triggered, this, [selectedText] {
             QApplication::clipboard()->setText(selectedText);
         });
@@ -2621,25 +2638,26 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
 
     QAction* copyMessageAction = menu.addAction(icon(QStringLiteral(":/icons/copy")),
                                                 tr("Copy post message"));
+    copyMessageAction->setProperty("contextEntry", "copy");
     connect(copyMessageAction, &QAction::triggered, this, [this] {
         QApplication::clipboard()->setText(formatForClipboardSelection(messageOnly));
     });
 
     QAction* unreadAction = menu.addAction(icon(QStringLiteral(":/icons/unread")),
                                            tr("Mark as unread"));
-    menu.bind(unreadAction, 'u');
+    unreadAction->setProperty("contextEntry", "unread");
     connect(unreadAction, &QAction::triggered, this, [this] {
         emit markUnreadRequested(post.id);
     });
 
     if (auto* follow = addThreadFollowAction(menu))
-        menu.bind(follow, 'T');
+        follow->setProperty("contextEntry", "follow");
 
     const bool saved = session() && session()->isPostFlagged(post.id);
     QAction* saveAction = menu.addAction(
         icon(savedPostIconPath(saved)),
         saved ? tr("Remove from saved") : tr("Save message"));
-    menu.bind(saveAction, 's');
+    saveAction->setProperty("contextEntry", "save");
     connect(saveAction, &QAction::triggered, this, [this, saved] {
         if (session() && !post.isDeleted) {
             session()->setPostSaved(post.id, !saved);
@@ -2649,6 +2667,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     if (!post.isDeleted && !post.id.isEmpty()
         && QVersionNumber::fromString(session()->serverVersion()) >= QVersionNumber(7, 2)) {
         auto* reminder = menu.addMenu(icon(QStringLiteral(":/icons/clock")), tr("Remind me"));
+        reminder->menuAction()->setProperty("contextEntry", "reminder");
         const QPointer<Backend> origin(session());
         const QString postId = post.id;
         PostTimeMenu::populate(*reminder, false, this, [guard = QPointer<PostWidget>(this), origin, postId](QDateTime when) {
@@ -2667,7 +2686,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     QAction* pinAction = menu.addAction(
         icon(QStringLiteral(":/icons/pin")),
         pinned ? tr("Unpin message") : tr("Pin message"));
-    menu.bind(pinAction, 'p');
+    pinAction->setProperty("contextEntry", "pin");
     connect(pinAction, &QAction::triggered, this, [this, pinned] {
         if (session() && !post.isDeleted) {
             session()->setPostPinned(post.id, post.channel_id, !pinned);
@@ -2679,6 +2698,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
         QAction* profileAction = menu.addAction(
             icon(QStringLiteral(":/icons/members")),
             tr("View %1's profile").arg(post.author->getDisplayName()));
+        profileAction->setProperty("contextEntry", "profile");
         connect(profileAction, &QAction::triggered, this, [this] {
             if (!post.author || !_account) {
                 return;

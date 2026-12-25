@@ -38,6 +38,7 @@ class SettingsWindow;
 }
 
 namespace Mattermost {
+namespace ContextMenus { class Page; }
 
 class Account;
 class NotificationExceptions;
@@ -59,6 +60,7 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    ContextMenus::Page* contextMenus_ = nullptr;
     QSpinBox* vimDistance_ = nullptr;
     QCheckBox* vimEnabled_ = nullptr;
     QVector<QKeySequenceEdit*> vimKeys_;

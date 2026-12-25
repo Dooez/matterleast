@@ -257,6 +257,7 @@ private:
     static QPushButton* createHoverButton(QWidget* parent, const QString& resource, const QString& tooltip);
     static QPushButton* createThreadFollowButton(QWidget* parent);
     void inviteEphemeralMentionedUsers();
+    bool refreshHoverVisibility();
     void animateHoverActions(bool visible, bool immediate = false);
     void positionHoverActions();
     void updateHoverActionsPalette();

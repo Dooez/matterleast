@@ -12679,4 +12679,247 @@ Failed to change plugin state.</source>
         <translation>Open context menu</translation>
     </message>
 </context>
+<context>
+    <name>ContextMenus</name>
+    <message>
+        <source>Open in current tab</source>
+        <translation>Open in current tab</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Move up</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Move down</translation>
+    </message>
+    <message>
+        <source>Add reaction</source>
+        <translation>Add reaction</translation>
+    </message>
+    <message>
+        <source>Open thread</source>
+        <translation>Open thread</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Reply</translation>
+    </message>
+    <message>
+        <source>Follow / unfollow thread</source>
+        <translation>Follow / unfollow thread</translation>
+    </message>
+    <message>
+        <source>Save / unsave message</source>
+        <translation>Save / unsave message</translation>
+    </message>
+    <message>
+        <source>More actions</source>
+        <translation>More actions</translation>
+    </message>
+    <message>
+        <source>Quote selection</source>
+        <translation>Quote selection</translation>
+    </message>
+    <message>
+        <source>Open in new tab</source>
+        <translation>Open in new tab</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <source>Copy link to clipboard</source>
+        <translation>Copy link to clipboard</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Forward</translation>
+    </message>
+    <message>
+        <source>Copy message link</source>
+        <translation>Copy message link</translation>
+    </message>
+    <message>
+        <source>Copy selected text</source>
+        <translation>Copy selected text</translation>
+    </message>
+    <message>
+        <source>Copy message text</source>
+        <translation>Copy message text</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>Mark as unread</translation>
+    </message>
+    <message>
+        <source>Remind me</source>
+        <translation>Remind me</translation>
+    </message>
+    <message>
+        <source>Pin / unpin message</source>
+        <translation>Pin / unpin message</translation>
+    </message>
+    <message>
+        <source>View profile</source>
+        <translation>View profile</translation>
+    </message>
+    <message>
+        <source>Copy image</source>
+        <translation>Copy image</translation>
+    </message>
+    <message>
+        <source>Save image as…</source>
+        <translation>Save image as…</translation>
+    </message>
+    <message>
+        <source>Save attachment as…</source>
+        <translation>Save attachment as…</translation>
+    </message>
+    <message>
+        <source>Save all attachments…</source>
+        <translation>Save all attachments…</translation>
+    </message>
+    <message>
+        <source>Cancel unsent message</source>
+        <translation>Cancel unsent message</translation>
+    </message>
+    <message>
+        <source>Thread display mode</source>
+        <translation>Thread display mode</translation>
+    </message>
+    <message>
+        <source>Pin / unpin tab</source>
+        <translation>Pin / unpin tab</translation>
+    </message>
+    <message>
+        <source>Search in conversation</source>
+        <translation>Search in conversation</translation>
+    </message>
+    <message>
+        <source>Find in thread</source>
+        <translation>Find in thread</translation>
+    </message>
+    <message>
+        <source>Copy reference</source>
+        <translation>Copy reference</translation>
+    </message>
+    <message>
+        <source>Copy link to chat</source>
+        <translation>Copy link to chat</translation>
+    </message>
+    <message>
+        <source>Copy link to thread</source>
+        <translation>Copy link to thread</translation>
+    </message>
+    <message>
+        <source>Add to / remove from Favorites</source>
+        <translation>Add to / remove from Favorites</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Notifications</translation>
+    </message>
+    <message>
+        <source>Move to category</source>
+        <translation>Move to category</translation>
+    </message>
+    <message>
+        <source>Remove from category</source>
+        <translation>Remove from category</translation>
+    </message>
+    <message>
+        <source>View channel details</source>
+        <translation>View channel details</translation>
+    </message>
+    <message>
+        <source>View channel members</source>
+        <translation>View channel members</translation>
+    </message>
+    <message>
+        <source>Add user to channel…</source>
+        <translation>Add user to channel…</translation>
+    </message>
+    <message>
+        <source>Edit channel topic…</source>
+        <translation>Edit channel topic…</translation>
+    </message>
+    <message>
+        <source>Edit channel properties…</source>
+        <translation>Edit channel properties…</translation>
+    </message>
+    <message>
+        <source>Leave channel</source>
+        <translation>Leave channel</translation>
+    </message>
+    <message>
+        <source>Open AI chat…</source>
+        <translation>Open AI chat…</translation>
+    </message>
+    <message>
+        <source>View profile (direct messages)</source>
+        <translation>View profile (direct messages)</translation>
+    </message>
+    <message>
+        <source>Convert to private channel (group messages)…</source>
+        <translation>Convert to private channel (group messages)…</translation>
+    </message>
+    <message>
+        <source>Context menus</source>
+        <translation>Context menus</translation>
+    </message>
+    <message>
+        <source>Message hover</source>
+        <translation>Message hover</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Message</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Channel</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Thread</translation>
+    </message>
+    <message>
+        <source>Direct/group message</source>
+        <translation>Direct/group message</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Show</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Action</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Shortcut</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>Reset to defaults</source>
+        <translation>Reset to defaults</translation>
+    </message>
+    <message>
+        <source>Use one shortcut per visible action. Menu navigation keys are reserved.</source>
+        <translation>Use one shortcut per visible action. Menu navigation keys are reserved.</translation>
+    </message>
+</context>
 </TS>

@@ -18,6 +18,7 @@
  */
 
 #include "ChatArea.h"
+#include "ui/ContextMenus.h"
 #include "InlineThreadExcerpt.h"
 #include "ui/ApplicationAppearance.h"
 #include "QuotedReplyController.h"
@@ -600,6 +601,7 @@ void ChatArea::rebuildHeaderActions()
         {QStringLiteral("teamId"), teamContextId()},
         {QStringLiteral("threadRootId"), root_id}
     });
+    if (isThread) ContextMenus::install(*chatActionsMenu, ContextMenus::Thread);
     chatActionsButton->setMenu(chatActionsMenu);
     chatActionsButton->setEnabled(session());
     refreshHeaderActionIcons();

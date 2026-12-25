@@ -1,6 +1,12 @@
 #include <QtTest>
 
 #include <QAction>
+#include <QCheckBox>
+#include <QMessageBox>
+#include <QTimer>
+#include <QKeySequenceEdit>
+#include <QScopeGuard>
+#include "ui/ContextMenus.h"
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -523,6 +529,178 @@ private slots:
         QVERIFY(service.notificationRuleIds(false).isEmpty());
     }
 
+    void menuPreferencesAreScopedAndStaged()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{});
+        SettingsWindow settings;
+        auto* page = settings.findChild<QComboBox*>("contextMenuGroup");
+        QVERIFY(page);
+        QCOMPARE(page->count(), 5);
+        QVERIFY(settings.findChild<QCheckBox*>("hover/reply"));
+        QVERIFY(!settings.findChild<QKeySequenceEdit*>("hover/reply/key"));
+        QVERIFY(settings.findChild<QCheckBox*>("thread/searchConversationAction"));
+        QVERIFY(settings.findChild<QCheckBox*>("direct/convertGroupMessageAction"));
+        auto* reply = settings.findChild<QCheckBox*>("message/reply");
+        auto* key = settings.findChild<QKeySequenceEdit*>("message/reply/key");
+        auto* reset = settings.findChild<QPushButton*>("contextMenuReset");
+        QVERIFY(reply && key && reset);
+        page->setCurrentIndex(1);
+        key->setKeySequence(QKeySequence("Ctrl+Y"));
+        reply->setChecked(false);
+        QVERIFY(!key->isEnabled());
+        QVERIFY(option->value().toMap().isEmpty());
+        settings.applyNewSettings();
+        QCOMPARE(option->value().toMap().value("message/reply").toString(), QStringLiteral("Ctrl+Y"));
+        QVERIFY(option->value().toMap().value("message/reply/hidden").toBool());
+        QVERIFY(ContextMenus::hoverPosition("reply") >= 0);
+        reset->click();
+        QVERIFY(reply->isChecked());
+        QCOMPARE(key->keySequence(), QKeySequence("R"));
+        settings.applyNewSettings();
+        QVERIFY(option->value().toMap().isEmpty());
+    }
+
+    void menuOrderIsStagedAndScoped()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{});
+        ContextMenus::Page page(nullptr);
+        auto* group = page.findChild<QComboBox*>("contextMenuGroup");
+        auto* reset = page.findChild<QPushButton*>("contextMenuReset");
+        auto* down = page.findChild<QToolButton*>("channel/threadMode/down");
+        auto* up = page.findChild<QToolButton*>("channel/threadMode/up");
+        auto* first = page.findChild<QToolButton*>("channel/openConversationInTabAction/up");
+        QVERIFY(group && reset && down && up && first);
+        group->setCurrentIndex(2);
+        QVERIFY(!up->isEnabled());
+        down->click();
+        QVERIFY(up->isEnabled());
+        QVERIFY(!first->isEnabled());
+        QVERIFY(option->value().toMap().isEmpty());
+        page.apply();
+        QVERIFY(!option->value().toMap().contains("direct/order"));
+        ContextMenus::Page reopened(nullptr);
+        auto* restored = reopened.findChild<QToolButton*>("channel/openConversationInTabAction/up");
+        QVERIFY(restored && !restored->isEnabled());
+
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Channel);
+        auto* modes = menu.addMenu("Modes")->menuAction();
+        modes->setObjectName("threadMode");
+        auto* separator = menu.addSeparator();
+        auto* open = menu.addAction("Open");
+        open->setObjectName("openConversationInTabAction");
+        auto* extension = menu.addAction("Extension");
+        menu.popup(QPoint(20, 20));
+        QCOMPARE(menu.actions(), QList<QAction*>({open, separator, modes, extension}));
+        menu.close();
+        reset->click();
+        page.apply();
+        QVERIFY(option->value().toMap().isEmpty());
+        menu.popup(QPoint(20, 20));
+        QCOMPARE(menu.actions(), QList<QAction*>({modes, separator, open, extension}));
+        menu.close();
+    }
+
+    void menuConflictsOnlyWithinVisibleGroup()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{});
+        ContextMenus::Page page(nullptr);
+        auto* channel = page.findChild<QKeySequenceEdit*>("channel/searchConversationAction/key");
+        auto* reply = page.findChild<QKeySequenceEdit*>("message/reply/key");
+        auto* visible = page.findChild<QCheckBox*>("message/reply");
+        QVERIFY(channel && reply && visible);
+        channel->setKeySequence(QKeySequence("T"));
+        QVERIFY(page.validate());
+        reply->setKeySequence(QKeySequence("T"));
+        QTimer::singleShot(0, &page, [] {
+            if (auto* warning = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                warning->accept();
+        });
+        QVERIFY(!page.validate());
+        visible->setChecked(false);
+        QVERIFY(page.validate());
+        visible->setChecked(true);
+        reply->clear();
+        QVERIFY(page.validate());
+        page.apply();
+        QVERIFY(option->value().toMap().contains("message/reply"));
+        QVERIFY(option->value().toMap().value("message/reply").toString().isEmpty());
+    }
+
+    void menuSubmenuAndEmptyState()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{{"channel/threadMode", "M"}});
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Channel);
+        auto* child = menu.addMenu("Modes");
+        child->menuAction()->setObjectName("threadMode");
+        child->addAction("Choice");
+        menu.popup(QPoint(20, 20));
+        QTest::keyClick(&menu, Qt::Key_M);
+        QTRY_VERIFY(child->isVisible());
+        child->close();
+        menu.close();
+        option->setValue(QVariantMap{{"channel/threadMode/hidden", true}});
+        menu.popup(QPoint(20, 20));
+        QTRY_VERIFY(!menu.isVisible());
+        option->setValue(QVariantMap{});
+        menu.popup(QPoint(20, 20));
+        QVERIFY(child->menuAction()->isVisible());
+        menu.close();
+    }
+
+    void menuKeysFollowVisibleActions()
+    {
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{{"message/reply", "Ctrl+Y"}, {"message/edit/hidden", true}});
+        QMenu menu;
+        ContextMenus::install(menu, ContextMenus::Message);
+        auto* reply = menu.addAction("Reply");
+        reply->setProperty("contextEntry", "reply");
+        auto* edit = menu.addAction("Edit");
+        edit->setProperty("contextEntry", "edit");
+        auto* open = menu.addAction("Open");
+        open->setProperty("contextEntry", "openThread");
+        auto* follow = menu.addAction("Follow");
+        follow->setProperty("contextEntry", "follow");
+        QSignalSpy replied(reply, &QAction::triggered);
+        QSignalSpy opened(open, &QAction::triggered);
+        QSignalSpy followed(follow, &QAction::triggered);
+        menu.popup(QPoint(20, 20));
+        QVERIFY(!edit->isVisible());
+        QVERIFY(open->text().endsWith("\tt"));
+        follow->setText("Unfollow");
+        QVERIFY(follow->text().endsWith("\tT"));
+        QTest::keyClick(&menu, Qt::Key_E);
+        QVERIFY(menu.isVisible());
+        QTest::keyClick(&menu, Qt::Key_T, Qt::ShiftModifier);
+        QCOMPARE(followed.size(), 1);
+        QCOMPARE(opened.size(), 0);
+        menu.popup(QPoint(20, 20));
+        QTest::keyClick(&menu, Qt::Key_Y, Qt::ControlModifier);
+        QCOMPARE(replied.size(), 1);
+        option->setValue(QVariantMap{});
+        menu.popup(QPoint(20, 20));
+        QVERIFY(edit->isVisible());
+        QKeyEvent russian(QEvent::KeyPress, 0x415, Qt::NoModifier, QStringLiteral("е"));
+        QApplication::sendEvent(&menu, &russian);
+        QCOMPARE(opened.size(), 1);
+    }
+
     void headerAndSidebarExposeExactlyTheSameActions()
     {
         SingleAccountTestSession fixture(QStringLiteral("fixture"));
@@ -557,6 +735,15 @@ private slots:
         emit sidebarCategories->aboutToShow();
         QCOMPARE(actionSignature(*headerCategories),
                  actionSignature(*sidebarCategories));
+        auto* option = ContextMenus::preferences();
+        const auto old = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(old); });
+        option->setValue(QVariantMap{{"channel/editChannelTopicAction/hidden", true}});
+        for (auto* menu : {&header, &sidebar}) {
+            menu->popup(QPoint(20, 20));
+            QVERIFY(!actionNamed(*menu, QStringLiteral("editChannelTopicAction"))->isVisible());
+            menu->close();
+        }
     }
 
     void directAndGroupConversationMenusAreIdenticalAcrossSurfaces()

@@ -9,6 +9,8 @@
  * (at your option) any later version.
  */
 
+#include "ui/ContextMenus.h"
+#include "options/MLOptions.h"
 #include "PostListWidget.h"
 
 #include <algorithm>
@@ -333,6 +335,9 @@ void PostListWidget::ensureHoverActions()
     toolbar_->setAutoFillBackground(false);
     toolbar_->hide();
     toolbar_->installEventFilter(this);
+    connect(ContextMenus::preferences(), &MLOptionObject::changed, toolbar_, [this] {
+        if (toolbarPost_ && toolbarPost_->hoverActionsWanted_) animateToolbar(true, true);
+    });
 
     auto* toolbarLayout = new QHBoxLayout(toolbar_);
     toolbarLayout->setContentsMargins(3, 2, 3, 2);
@@ -525,19 +530,14 @@ void PostListWidget::updateToolbarActions()
     const bool mixed = post.parentChatArea && post.parentChatArea->inlineThreads();
     threadButton_->setToolTip(mixed ? tr("Reply in thread") : tr("Open thread"));
     threadButton_->setAccessibleName(threadButton_->toolTip());
-    threadButton_->setVisible(post.parentChatArea
-        && !post.parentChatArea->isThread && (mixed || post.post.root_id.isEmpty()));
-    replyButton_->setVisible(bool(post.parentChatArea));
-    followButton_->setVisible(!post.post.isDeleted && post.parentChatArea
-        && !post.parentChatArea->isThread && post.post.root_id.isEmpty()
-        && !post.postThreadFollowTeam().isEmpty());
     reactionButton_->setEnabled(post.session() != nullptr);
     post.refreshSaveAffordance();
 }
 
 void PostListWidget::animateToolbar(bool visible, bool immediate)
 {
-    toolbarWanted_ = visible && toolbarPost_ && !toolbarPost_->post.isDeleted;
+    toolbarWanted_ = visible && toolbarPost_ && !toolbarPost_->post.isDeleted
+        && toolbarPost_->refreshHoverVisibility();
     if (!toolbar_ || !toolbarOpacity_ || !toolbarAnimation_) {
         return;
     }

@@ -17,6 +17,7 @@
  * along with Mattermost-QT. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "ui/ContextMenus.h"
 #include "navigation/VimOptions.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -358,6 +359,8 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             controls->setVisible(vimEnabled_->isChecked());
             connect(vimEnabled_, &QCheckBox::toggled, controls, &QWidget::setVisible);
             tabs->addTab(scroll, tr("Vim mode"));
+            contextMenus_ = new ContextMenus::Page(tabs);
+            tabs->addTab(contextMenus_, QCoreApplication::translate("ContextMenus", "Context menus"));
             layout->addWidget(tabs, 1);
         } else {
             layout->addWidget(fields, 1);
@@ -449,6 +452,7 @@ SettingsWindow::~SettingsWindow()
 
 void SettingsWindow::accept()
 {
+    if (!contextMenus_->validate()) return;
     if (vimEnabled_ && vimEnabled_->isChecked()) {
         QVector<QKeySequence> bindings;
         for (auto* edit : vimKeys_) bindings.append(VimOptions::normalize(edit->keySequence()));
@@ -481,6 +485,7 @@ void SettingsWindow::reject()
 
 void SettingsWindow::applyNewSettings ()
 {
+    contextMenus_->apply();
     for (int i = 0; i < shortcutEditors_.size(); ++i) {
         const auto key = shortcutEditors_.at(i)->keySequence();
         auto* option = Shortcuts::option(Shortcuts::Command(i));

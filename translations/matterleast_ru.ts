@@ -12975,4 +12975,247 @@ Failed to change plugin state.</source>
         <translation>Открыть контекстное меню</translation>
     </message>
 </context>
+<context>
+    <name>ContextMenus</name>
+    <message>
+        <source>Open in current tab</source>
+        <translation>Открыть в текущей вкладке</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Переместить вверх</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Переместить вниз</translation>
+    </message>
+    <message>
+        <source>Add reaction</source>
+        <translation>Добавить реакцию</translation>
+    </message>
+    <message>
+        <source>Open thread</source>
+        <translation>Открыть обсуждение</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Ответить</translation>
+    </message>
+    <message>
+        <source>Follow / unfollow thread</source>
+        <translation>Подписаться / отписаться от обсуждения</translation>
+    </message>
+    <message>
+        <source>Save / unsave message</source>
+        <translation>Сохранить сообщение / убрать из сохранённых</translation>
+    </message>
+    <message>
+        <source>More actions</source>
+        <translation>Другие действия</translation>
+    </message>
+    <message>
+        <source>Quote selection</source>
+        <translation>Цитировать выделенное</translation>
+    </message>
+    <message>
+        <source>Open in new tab</source>
+        <translation>Открыть в новой вкладке</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Изменить</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Copy link to clipboard</source>
+        <translation>Копировать ссылку в буфер обмена</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Переслать</translation>
+    </message>
+    <message>
+        <source>Copy message link</source>
+        <translation>Копировать ссылку на сообщение</translation>
+    </message>
+    <message>
+        <source>Copy selected text</source>
+        <translation>Копировать выделенный текст</translation>
+    </message>
+    <message>
+        <source>Copy message text</source>
+        <translation>Копировать текст сообщения</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>Отметить как непрочитанное</translation>
+    </message>
+    <message>
+        <source>Remind me</source>
+        <translation>Напомнить</translation>
+    </message>
+    <message>
+        <source>Pin / unpin message</source>
+        <translation>Закрепить / открепить сообщение</translation>
+    </message>
+    <message>
+        <source>View profile</source>
+        <translation>Посмотреть профиль</translation>
+    </message>
+    <message>
+        <source>Copy image</source>
+        <translation>Копировать изображение</translation>
+    </message>
+    <message>
+        <source>Save image as…</source>
+        <translation>Сохранить изображение как…</translation>
+    </message>
+    <message>
+        <source>Save attachment as…</source>
+        <translation>Сохранить вложение как…</translation>
+    </message>
+    <message>
+        <source>Save all attachments…</source>
+        <translation>Сохранить все вложения…</translation>
+    </message>
+    <message>
+        <source>Cancel unsent message</source>
+        <translation>Отменить неотправленное сообщение</translation>
+    </message>
+    <message>
+        <source>Thread display mode</source>
+        <translation>Режим отображения обсуждений</translation>
+    </message>
+    <message>
+        <source>Pin / unpin tab</source>
+        <translation>Закрепить / открепить вкладку</translation>
+    </message>
+    <message>
+        <source>Search in conversation</source>
+        <translation>Поиск в беседе</translation>
+    </message>
+    <message>
+        <source>Find in thread</source>
+        <translation>Найти в обсуждении</translation>
+    </message>
+    <message>
+        <source>Copy reference</source>
+        <translation>Копировать упоминание</translation>
+    </message>
+    <message>
+        <source>Copy link to chat</source>
+        <translation>Копировать ссылку на чат</translation>
+    </message>
+    <message>
+        <source>Copy link to thread</source>
+        <translation>Копировать ссылку на обсуждение</translation>
+    </message>
+    <message>
+        <source>Add to / remove from Favorites</source>
+        <translation>Добавить в избранное / убрать из избранного</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Уведомления</translation>
+    </message>
+    <message>
+        <source>Move to category</source>
+        <translation>Переместить в категорию</translation>
+    </message>
+    <message>
+        <source>Remove from category</source>
+        <translation>Убрать из категории</translation>
+    </message>
+    <message>
+        <source>View channel details</source>
+        <translation>Сведения о канале</translation>
+    </message>
+    <message>
+        <source>View channel members</source>
+        <translation>Участники канала</translation>
+    </message>
+    <message>
+        <source>Add user to channel…</source>
+        <translation>Добавить пользователя в канал…</translation>
+    </message>
+    <message>
+        <source>Edit channel topic…</source>
+        <translation>Изменить тему канала…</translation>
+    </message>
+    <message>
+        <source>Edit channel properties…</source>
+        <translation>Изменить свойства канала…</translation>
+    </message>
+    <message>
+        <source>Leave channel</source>
+        <translation>Покинуть канал</translation>
+    </message>
+    <message>
+        <source>Open AI chat…</source>
+        <translation>Открыть чат с ИИ…</translation>
+    </message>
+    <message>
+        <source>View profile (direct messages)</source>
+        <translation>Посмотреть профиль (личные сообщения)</translation>
+    </message>
+    <message>
+        <source>Convert to private channel (group messages)…</source>
+        <translation>Преобразовать в закрытый канал (групповые сообщения)…</translation>
+    </message>
+    <message>
+        <source>Context menus</source>
+        <translation>Контекстные меню</translation>
+    </message>
+    <message>
+        <source>Message hover</source>
+        <translation>При наведении на сообщение</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Сообщение</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Канал</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Обсуждение</translation>
+    </message>
+    <message>
+        <source>Direct/group message</source>
+        <translation>Личные и групповые сообщения</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Меню</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показывать</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Действие</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Сочетание клавиш</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Очистить</translation>
+    </message>
+    <message>
+        <source>Reset to defaults</source>
+        <translation>Восстановить по умолчанию</translation>
+    </message>
+    <message>
+        <source>Use one shortcut per visible action. Menu navigation keys are reserved.</source>
+        <translation>Используйте одно уникальное сочетание для каждого видимого действия. Клавиши навигации по меню зарезервированы.</translation>
+    </message>
+</context>
 </TS>

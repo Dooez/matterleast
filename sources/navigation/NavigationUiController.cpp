@@ -1080,7 +1080,7 @@ void NavigationUiController::retireTabbedThread(int index)
 
 bool NavigationUiController::openCurrentThread(const Location& target)
 {
-    if (!navigationTabs || !ThreadNavigation::currentTab()) return false;
+    if (!navigationTabs) return false;
     int index = tabModel.findDestination(target.channelId, target.rootId, target.accountId);
     if (index < 0) {
         const auto* active = tabModel.at(activeTabIndex);
@@ -1468,6 +1468,17 @@ void NavigationUiController::recordArea(ChatArea* area)
         });
         connect(area, &ChatArea::headerActionsChanged, this,
                 [this, area] { ensureTabPinAction(area); });
+        connect(area, &ChatArea::threadInCurrentTabRequested, this,
+                [this, area](const QString& rootId) {
+            auto& owner = *area->account();
+            if (area != currentChannelPage() || !canPresentAccount(owner) || rootId.isEmpty()) return;
+            owner.navigation().beginNavigation();
+            Location target;
+            target.accountId = owner.id();
+            target.channelId = area->getChannel().id;
+            target.rootId = rootId;
+            openCurrentThread(target);
+        });
         connect(area, &ChatArea::threadToggleRequested, this,
                 [this, area](const QString& rootId) {
             auto& owner = *area->account();
@@ -1809,7 +1820,7 @@ void NavigationUiController::navigateTo(const Location& location)
         const bool contextualMode = MLOptions::instance()->value<bool>(
             THREAD_SIDEBAR_FOLLOWS_CHANNEL,
             THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT);
-        if (!independentThread && openCurrentThread(location)) return;
+        if (!independentThread && ThreadNavigation::currentTab() && openCurrentThread(location)) return;
         const bool needsParentTab = chooseThreadParentTab(
             contextualMode, tabModel, activeTabIndex,
             location.channelId, location.rootId, location.accountId).route != ThreadParentTabRoute::KeepCurrent;
@@ -2460,7 +2471,7 @@ void NavigationUiController::selectContextualThreadTab(
     target.accountId = account.id();
     target.channelId = channelId;
     target.rootId = rootId;
-    if (openCurrentThread(target)) return;
+    if (ThreadNavigation::currentTab() && openCurrentThread(target)) return;
     if (!MLOptions::instance()->value<bool>(THREAD_SIDEBAR_FOLLOWS_CHANNEL,
                                            THREAD_SIDEBAR_FOLLOWS_CHANNEL_DEFAULT)) return;
     ensureInitialTab();

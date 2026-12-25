@@ -1,3 +1,4 @@
+#include "ui/ContextMenus.h"
 #include <QtTest>
 
 #include <QFrame>
@@ -1282,6 +1283,15 @@ private slots:
         widget.setHovered(false, true);
         QVERIFY(hoverActions->isHidden());
         QCOMPARE(hoverOpacity->opacity(), 0.0);
+        auto* prefs = ContextMenus::preferences();
+        const auto initial = prefs->value();
+        const auto restorePrefs = qScopeGuard([&] { prefs->setValue(initial); });
+        QVariantMap hidden;
+        for (auto id : {"reaction", "openThread", "reply", "follow", "save", "more"})
+            hidden.insert(QStringLiteral("hover/%1/hidden").arg(QString::fromLatin1(id)), true);
+        prefs->setValue(hidden);
+        widget.setHovered(true, true);
+        QVERIFY(hoverActions->isHidden());
     }
 
     void expandedQuickBarKeepsReactionButtonStableThroughClick()

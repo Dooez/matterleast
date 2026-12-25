@@ -45,6 +45,7 @@
 #include "chat-area/post/ThreadSummaryWidget.h"
 #include "backend/FollowingModel.h"
 #include "options/MLOptions.h"
+#include "ui/ContextMenus.h"
 #include "Settings.h"
 #include "chat-area/post/PostTimestampPresentation.h"
 #include "ui/IconUtils.h"
@@ -678,6 +679,17 @@ private slots:
 
         auto* save = bar->findChild<QPushButton*>(QStringLiteral("postSaveButton"));
         QVERIFY(save);
+        auto* prefs = ContextMenus::preferences();
+        const auto initial = prefs->value();
+        const auto restorePrefs = qScopeGuard([&] { prefs->setValue(initial); });
+        prefs->setValue(QVariantMap{{"hover/order", QStringList{"save", "reaction"}}});
+        auto* buttons = save->parentWidget()->layout();
+        QVERIFY(buttons->indexOf(save) < buttons->indexOf(reaction));
+        prefs->setValue(QVariantMap{{"hover/save/hidden", true}});
+        QVERIFY(save->isHidden());
+        prefs->setValue(initial);
+        QVERIFY(save->isVisible());
+        QVERIFY(buttons->indexOf(reaction) < buttons->indexOf(save));
         const auto image = [save] { return save->grab().toImage(); };
         const auto outline = image();
         QCOMPARE(save->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/bookmark"));

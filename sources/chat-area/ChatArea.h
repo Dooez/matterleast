@@ -193,6 +193,7 @@ signals:
     void aboutToDeactivate();
     void searchInConversationRequested(const QString& channelId);
     void threadToggleRequested(const QString& rootId);
+    void threadInCurrentTabRequested(const QString& rootId);
     void headerActionsChanged();
 
 private slots:

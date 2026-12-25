@@ -12,7 +12,30 @@ Consequences:
 
 ## Keyboard actions
 
-While the post menu is open, `t` opens the thread from a channel,
+Settings → Navigation → Context menus controls the visible built-in actions
+and their menu-local shortcuts independently of Vim mode. Message hover
+controls visibility on both the shared and standalone toolbars. The Message
+group covers right-click, More actions and keyboard hints in both chat and
+thread views. Channel and Direct/group message settings apply to the sidebar
+and conversation header. Activity rows use their parent conversation. Thread
+settings apply to the thread header.
+
+The Widgets catalog in `ui/ContextMenus.cpp` maps stable IDs to each group.
+Eligibility remains with the action builder. A hidden action retains its
+binding and cannot be invoked from the menu. Toggle pairs share one ID.
+Submenu settings apply to the parent entry. Dynamic choices and plugin
+entries keep their existing behavior. Move up and Move down reorder built-in
+entries within each group. Stored order uses stable IDs, so hidden and conditional
+actions keep their places. The hover group controls button order from left to
+right. Reset restores order, visibility and shortcuts for the displayed group.
+Changes take effect on acceptance and persistent menus read them on opening.
+
+**Open in current tab** is hidden by default and has no default shortcut.
+Enable it under Message to open a thread in the active tab regardless of the
+ordinary thread-opening preference. Existing thread tabs are reused and
+pinned tabs are protected.
+
+By default, while the post menu is open, `t` opens the thread from a channel,
 `e` edits, `r` replies, `f` forwards, `l` copies the message link,
 `u` marks unread, `s` toggles saved state, `T` (Shift+T) toggles thread following and `p` toggles
 pinning. Alt+F, M and a message label open this menu without an attachment target.
