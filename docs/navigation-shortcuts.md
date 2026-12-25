@@ -113,7 +113,7 @@ desktop defaults. The Widgets layer handles QKeySequence, settings and dispatch.
 Media viewer and call controls remain local to their respective windows.
 
 Ctrl+K focuses the Channels filter and selects the current query. Enter applies
-the filter immediately and opens the first matching conversation. In Vim
+the filter immediately and opens the highlighted conversation. In Vim
 mode the configured channel switch shortcut works across all main window
 zones, including typing with selected text. With Vim mode disabled, Ctrl+K
 inserts a link when the composer has a selection. Ctrl+Alt+K inserts a link
@@ -123,7 +123,9 @@ In Channels and Activity, Escape in the filter applies pending text immediately
 and focuses the list. Up and Down also work while typing, keeping the cursor
 in the filter and highlighting results without opening them. Each new query
 highlights the first matching conversation, skipping group headings.
-Enter opens the highlighted result. Escape in the list clears
+When all matching Channels rows are collapsed, Enter in the field opens
+the first match without expanding its group. An unsuccessful activation keeps
+the query. Escape in the list clears
 the query before any thread-close action. With no query, Escape in the field
 simply returns focus to the list. Vim hints also work on filtered rows.
 Opening a result with Enter or a hint clears the query. Cancelling hints or
@@ -146,6 +148,12 @@ a sequence. Erase last hint letter takes at most one combination and defaults
 to Backspace. Reset restores all Vim defaults. Accepting settings updates
 dispatch and Keyboard shortcuts help. The ordinary shortcut catalog, post
 menu accelerators and Alt+F hints remain independent.
+
+The channel switch shortcut takes precedence in every main-window zone.
+Settings reject Vim sequences containing that shortcut. Each window installs
+its Vim event filter only while enabled. Sidebar hints discard stale targets
+immediately and rebuild visible rows once per burst of view changes. The
+sidebar views own destination resolution for both mouse and hint activation.
 
 The keys below are defaults.
 

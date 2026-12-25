@@ -3468,6 +3468,10 @@ private slots:
         for (const auto& entry : VimOptions::commands)
             keys.append(QKeySequence::fromString(QString::fromLatin1(entry.initial), QKeySequence::PortableText));
         QVERIFY(VimOptions::conflict(keys).isEmpty());
+        const auto switchKey = keys[VimOptions::Back];
+        QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, Qt::ControlModifier, switchKey).isEmpty());
+        QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, Qt::ControlModifier,
+                                      QKeySequence(QStringLiteral("T"))).isEmpty());
         keys[VimOptions::Newest] = QKeySequence(QStringLiteral("G"));
         QVERIFY(!VimOptions::conflict(keys).isEmpty());
         keys[VimOptions::Newest] = keys[VimOptions::NextTab];
@@ -3478,6 +3482,24 @@ private slots:
         QVERIFY(!VimOptions::conflict(keys).isEmpty());
         keys[VimOptions::Cancel] = QKeySequence();
         QVERIFY(!VimOptions::conflict(keys).isEmpty());
+    }
+
+    void vimSettingsApplyOnAcceptance()
+    {
+        auto* option = VimOptions::enabled();
+        const auto saved = option->value();
+        const auto restore = qScopeGuard([&] { option->setValue(saved); });
+        option->setValue(false);
+        SettingsWindow settings;
+        auto* enabled = settings.findChild<QCheckBox*>(QStringLiteral("vimEnabled"));
+        auto* down = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimMotion0"));
+        QVERIFY(enabled && down);
+        QVERIFY(!down->isVisibleTo(enabled->parentWidget()));
+        enabled->click();
+        QVERIFY(down->isVisibleTo(enabled->parentWidget()));
+        QVERIFY(!option->value().toBool());
+        settings.applyNewSettings();
+        QVERIFY(option->value().toBool());
     }
 
     void vimZonesAndInput()
@@ -3537,17 +3559,9 @@ private slots:
             cancel->setValue(savedCancel);
         });
         option->setValue(false);
-        SettingsWindow settings;
-        auto* enabled = settings.findChild<QCheckBox*>(QStringLiteral("vimEnabled"));
-        auto* down = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimMotion0"));
-        QVERIFY(enabled && down);
-        QVERIFY(!down->isVisibleTo(enabled->parentWidget()));
-        enabled->click();
-        QVERIFY(down->isVisibleTo(enabled->parentWidget()));
-        QVERIFY(!option->value().toBool());
-        settings.applyNewSettings();
-        auto* log = channelArea->findChild<ChatLogWidget*>();
-        auto* replies = thread->findChild<ChatLogWidget*>();
+        option->setValue(true);
+        auto* log = channelArea->chatLog();
+        auto* replies = thread->chatLog();
         QVERIFY(log && replies);
         QTRY_VERIFY(log->hasFocus());
         const auto checkOutline = [](ChatArea* area, ChatLogWidget* timeline) {
@@ -3596,6 +3610,7 @@ private slots:
         checkComposer(channelArea, channelComposer);
         press(Qt::Key_Escape);
         QVERIFY(log->hasFocus());
+        SettingsWindow settings;
         auto* rightEdit = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimKey_right"));
         auto* cancelEdit = settings.findChild<QKeySequenceEdit*>(QStringLiteral("vimKey_cancel"));
         QVERIFY(rightEdit && cancelEdit);
@@ -3655,35 +3670,41 @@ private slots:
         } probe;
         auto* filter = window.findChild<QLineEdit*>(QStringLiteral("sidebarChannelFilter"));
         QVERIFY(filter);
-        press(Qt::Key_Period);
-        QVERIFY(tree->hasFocus());
-        QKeyEvent russianPosition(QEvent::KeyPress, Qt::Key_Period, Qt::NoModifier,
+        const auto checkSearchBindings = [&] {
+            press(Qt::Key_Period);
+            QVERIFY(tree->hasFocus());
+            QKeyEvent russianPosition(QEvent::KeyPress, Qt::Key_Period, Qt::NoModifier,
 #if defined(Q_OS_WIN)
-                                  0x35, 0,
+                                      0x35, 0,
 #else
-                                  61, 0x2c,
+                                      61, 0x2c,
 #endif
-                                  0, QStringLiteral("."));
-        QApplication::sendEvent(tree, &russianPosition);
-        QVERIFY(filter->hasFocus());
-        press(Qt::Key_Escape);
-        QKeyEvent russianSlash(QEvent::KeyPress, Qt::Key_Slash, Qt::ShiftModifier, QStringLiteral("/"));
-        QApplication::sendEvent(tree, &russianSlash);
-        QVERIFY(filter->hasFocus());
-        press(Qt::Key_Escape);
-        press(Qt::Key_Slash);
-        QVERIFY(filter->hasFocus());
-        QVERIFY(filter->text().isEmpty());
-        QTest::keyClicks(filter, "gf");
-        QCOMPARE(filter->text(), QStringLiteral("gf"));
-        press(Qt::Key_Escape);
-        QVERIFY(tree->hasFocus());
-        QCOMPARE(filter->text(), QStringLiteral("gf"));
-        press(Qt::Key_Return);
-        QCOMPARE(filter->text(), QStringLiteral("gf"));
-        press(Qt::Key_Escape);
-        QVERIFY(filter->text().isEmpty());
-        QVERIFY(thread->isVisible());
+                                      0, QStringLiteral("."));
+            QApplication::sendEvent(tree, &russianPosition);
+            QVERIFY(filter->hasFocus());
+            press(Qt::Key_Escape);
+            QKeyEvent russianSlash(QEvent::KeyPress, Qt::Key_Slash, Qt::ShiftModifier, QStringLiteral("/"));
+            QApplication::sendEvent(tree, &russianSlash);
+            QVERIFY(filter->hasFocus());
+            press(Qt::Key_Escape);
+            press(Qt::Key_Slash);
+            QVERIFY(filter->hasFocus());
+            QVERIFY(filter->text().isEmpty());
+            QTest::keyClicks(filter, "gf");
+            press(Qt::Key_Return);
+            QVERIFY(filter->hasFocus());
+            QCOMPARE(filter->text(), QStringLiteral("gf"));
+            press(Qt::Key_Escape);
+            QVERIFY(tree->hasFocus());
+            QCOMPARE(filter->text(), QStringLiteral("gf"));
+            press(Qt::Key_Return);
+            QCOMPARE(filter->text(), QStringLiteral("gf"));
+            press(Qt::Key_Escape);
+            QVERIFY(filter->text().isEmpty());
+            QVERIFY(thread->isVisible());
+        };
+        checkSearchBindings();
+        if (QTest::currentTestFailed()) return;
         for (auto* timeline : {log, replies}) {
             timeline->setFocus();
             QTest::keyClick(timeline, Qt::Key_K, Qt::ControlModifier);
@@ -3730,7 +3751,24 @@ private slots:
         press(Qt::Key_Up);
         QCOMPARE(tree->currentIndex(), first);
         press(Qt::Key_F);
-        QVERIFY(tree->findChild<QWidget*>(QStringLiteral("vimSidebarHints")));
+        auto* overlay = tree->findChild<QWidget*>(QStringLiteral("vimSidebarHints"));
+        QVERIFY(overlay);
+        // A burst invalidates the old labels immediately and queues one refresh.
+        struct RefreshProbe final : QObject {
+            int calls = 0;
+            bool eventFilter(QObject*, QEvent* event) override
+            {
+                if (event->type() == QEvent::MetaCall) ++calls;
+                return false;
+            }
+        } refresh;
+        overlay->installEventFilter(&refresh);
+        for (int i = 0; i < 3; ++i)
+            tree->verticalScrollBar()->valueChanged(tree->verticalScrollBar()->value());
+        press(Qt::Key_A);
+        QCOMPARE(filter->text(), QStringLiteral("chat"));
+        QCoreApplication::sendPostedEvents(overlay, QEvent::MetaCall);
+        QCOMPARE(refresh.calls, 1);
         QTest::keyClick(tree, Qt::Key_BracketLeft, Qt::ControlModifier);
         QCOMPARE(filter->text(), QStringLiteral("chat"));
         press(Qt::Key_Escape);

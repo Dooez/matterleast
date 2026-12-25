@@ -1293,8 +1293,7 @@ void LongListWidget::keyPressEvent(QKeyEvent* event)
 {
     const bool up = event->matches(QKeySequence::MoveToPreviousPage);
     if (up || event->matches(QKeySequence::MoveToNextPage)) {
-        clearSeek();
-        animateScrollStep(up ? -verticalScrollBar()->pageStep() : verticalScrollBar()->pageStep());
+        scrollByUserStep(up ? -verticalScrollBar()->pageStep() : verticalScrollBar()->pageStep());
         event->accept();
         return;
     }
