@@ -921,14 +921,6 @@ void MainWindow::setupChannelTabs()
     connect(Shortcuts::bind(this, Shortcuts::Switch), &QShortcut::activated, this, [this] {
         focusSidebarSearch(true);
     });
-    connect(sidebarFilterEdit, &QLineEdit::returnPressed, this, [this] {
-        if (channelTabs->currentWidget() != channelsPage || sidebarFilterEdit->text().trimmed().isEmpty())
-            return;
-        filterDelay->stop();
-        applySidebarSearch();
-        if (ui->channelList->stepConversation(1, false, true))
-            clearSidebarSearch();
-    });
     connect(Shortcuts::bind(this, Shortcuts::Direct), &QShortcut::activated,
             this, &MainWindow::openDirectMessageSearch);
     for (auto command : {Shortcuts::Previous, Shortcuts::Next, Shortcuts::PreviousUnread, Shortcuts::NextUnread}) {
@@ -1040,12 +1032,15 @@ bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
         tree->setFocus(Qt::ShortcutFocusReason);
     } else if (enter) {
         if (key->isAutoRepeat()) return true;
-        if (!tree->hasSearchResult()) return !editing;
+        if (!tree->hasSearchResult()) {
+            if (editing && tree == ui->channelList && !sidebarFilterEdit->text().trimmed().isEmpty()
+                && ui->channelList->stepConversation(1, false, true))
+                clearSidebarSearch();
+            return true;
+        }
         if (tree == recentChannels) {
             if (!recentChannels->activateItem(tree->currentItem())) return true;
-        } else {
-            ui->channelList->activateChannelItem(tree->currentItem());
-        }
+        } else if (!ui->channelList->activateChannelItem(tree->currentItem())) return true;
         clearSidebarSearch();
     } else {
         tree->highlightSearchResult(up ? -1 : 1);

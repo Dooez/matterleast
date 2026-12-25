@@ -1190,6 +1190,7 @@ bool ChannelTree::stepConversation(int direction, bool unreadOnly, bool firstMat
                 rows.append(row);
             else if (isNodeExpanded(row) || unreadOnly || firstMatch)
                 visit(visit, row);
+            if (firstMatch && !rows.isEmpty()) return;
         }
     };
     auto* root = itemFromIndex(rootIndex());
@@ -1217,22 +1218,18 @@ bool ChannelTree::stepConversation(int direction, bool unreadOnly, bool firstMat
     return false;
 }
 
-void ChannelTree::activateChannelItem(SidebarTreeNode* item)
+bool ChannelTree::activateChannelItem(SidebarTreeNode* item)
 {
-    if (!item) {
-        return;
-    }
+    if (!item) return false;
 
     const int kind = item->data(ItemKindRole).toInt();
     if (kind == VirtualDestinationItemKind) {
         projectedChannelId_.clear();
         projectedAccountId_.clear();
         activateVirtualDestination(item);
-        return;
+        return true;
     }
-    if (kind != ChannelItemKind) {
-        return;
-    }
+    if (kind != ChannelItemKind || item->data(ItemIdRole).toString().isEmpty()) return false;
 
     Backend* owner = backendForRow(item);
     const QString accountId = item->data(ItemAccountIdRole).toString();
@@ -1243,7 +1240,7 @@ void ChannelTree::activateChannelItem(SidebarTreeNode* item)
             if (SidebarTreeNode* alias = personalItemForTeam(
                     item->data(ItemTeamIdRole).toString(), accountId)) {
                 setCurrentItem(alias);
-                return;
+                return true;
             }
         }
     }
@@ -1252,6 +1249,7 @@ void ChannelTree::activateChannelItem(SidebarTreeNode* item)
 
     activateConversation(item->data(ItemIdRole).toString(),
                          item->data(ItemTeamIdRole).toString(), accountId);
+    return true;
 }
 
 SidebarTreeNode* ChannelTree::destinationRow(const QString& accountId, int destination) const

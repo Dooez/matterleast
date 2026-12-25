@@ -69,6 +69,8 @@ struct SidebarTeamState;
 class ChannelTree: public SidebarTreeView {
 	Q_OBJECT
 public:
+    bool activateChannelItem(SidebarTreeNode* item);
+    bool openItemInTab(SidebarTreeNode* item);
     using ItemKind = SidebarItem::Kind;
     using ItemRole = SidebarItem::Role;
 
@@ -232,8 +234,6 @@ protected:
     void drawBranches(QPainter*, const QRect&, const QModelIndex&) const override {}
 
 private:
-    friend class VimNavigation;
-    friend class MainWindow;
     void attachTeamToAccountRoot(SidebarTreeNode* team);
     using ScopedId = QPair<QString, QString>;
     // Keep the remote identifier local to its owning account. The row role
@@ -276,7 +276,6 @@ private:
     bool hasChannelPage(const QString& accountId, const QString& channelId) const;
     void activateConversation(const QString& channelId, const QString& teamId = {},
                               const QString& accountId = {});
-	void activateChannelItem(SidebarTreeNode* item);
     void activateVirtualDestination(SidebarTreeNode* item);
     void toggleUnreadCategory(SidebarTreeNode* item);
 	void setCategoryCollapsed(SidebarTreeNode* item, bool collapsed);

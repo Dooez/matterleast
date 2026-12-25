@@ -2,10 +2,7 @@
 #include "VimOptions.h"
 #include "ui/ShortcutBindings.h"
 #include "LinkHints.h"
-#include "AppNavigationService.h"
-#include "backend/Account.h"
 #include "backend/PostProps.h"
-#include "backend/FollowingModel.h"
 #include "mainwindow.h"
 #include "channel-tree/ChannelQuickList.h"
 #include "channel-tree/ChannelTree.h"
@@ -256,23 +253,10 @@ class VimNavigation final : public QObject {
             emit tree->customContextMenuRequested(row.point);
             return;
         }
-        const bool activity = tree == win.recentChannels;
-        if (!tab) {
-            if (activity) {
-                if (!win.recentChannels->activateItem(item)) return;
-            } else nav.channelTree->activateChannelItem(item);
-            win.clearSidebarSearch();
-            return;
-        }
-        auto* owner = activity ? win.recentChannels->sources_.account(row.account)
-                               : nav.channelTree->accountForId(row.account);
-        if (!owner || row.channel.isEmpty()) return;
-        if (row.thread.isEmpty()) owner->navigation().openChannelInTab(row.channel);
-        else if (auto* entry = owner->following().findEntry(row.channel, row.thread)) {
-            if (entry->synthetic) owner->navigation().openPostInTab(row.thread);
-            else owner->navigation().openThreadInTab(row.channel, row.thread);
-        } else return;
-        win.clearSidebarSearch();
+        const bool opened = tree == win.recentChannels
+            ? (tab ? win.recentChannels->openItemInTab(item) : win.recentChannels->activateItem(item))
+            : (tab ? nav.channelTree->openItemInTab(item) : nav.channelTree->activateChannelItem(item));
+        if (opened) win.clearSidebarSearch();
     }
 
     bool eventFilter(QObject* object, QEvent* event) override

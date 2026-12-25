@@ -31,6 +31,8 @@ class ChannelQuickList : public SidebarTreeView
 {
     Q_OBJECT
 public:
+    bool activateItem(SidebarTreeNode* item);
+    bool openItemInTab(SidebarTreeNode* item);
     enum Mode {
         Following,
     };
@@ -61,9 +63,6 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
-    friend class VimNavigation;
-    friend class MainWindow;
-    bool activateItem(SidebarTreeNode* item);
     void updateDirectUser(const QString& accountId, const BackendUser& user);
     SidebarQueueSources sources_;
     QPointer<ChannelPageHost> pageHost_;

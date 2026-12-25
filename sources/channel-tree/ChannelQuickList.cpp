@@ -149,6 +149,22 @@ void ChannelQuickList::keyPressEvent(QKeyEvent* event)
     SidebarTreeView::keyPressEvent(event);
 }
 
+bool ChannelQuickList::openItemInTab(SidebarTreeNode* clickedItem)
+{
+    if (!clickedItem || refreshing_) return false;
+    auto* account = sources_.account(clickedItem->data(SidebarItem::AccountIdRole).toString());
+    const auto channel = clickedItem->data(SidebarItem::ChannelIdRole).toString();
+    const auto thread = clickedItem->data(SidebarItem::ThreadIdRole).toString();
+    if (!account || channel.isEmpty()) return false;
+    auto& navigation = account->navigation();
+    if (thread.isEmpty()) navigation.openChannelInTab(channel);
+    else if (auto* entry = account->following().findEntry(channel, thread)) {
+        if (entry->synthetic) navigation.openPostInTab(thread);
+        else navigation.openThreadInTab(channel, thread);
+    } else return false;
+    return true;
+}
+
 void ChannelQuickList::mousePressEvent(QMouseEvent* event)
 {
     // Context menus must not change the selected conversation.
@@ -165,35 +181,11 @@ void ChannelQuickList::mousePressEvent(QMouseEvent* event)
 #endif
     }
 
-    auto* account = pressedItem
-        ? sources_.account(pressedItem->data(SidebarItem::AccountIdRole).toString()) : nullptr;
-    if (event && event->button() == Qt::MiddleButton && pressedItem && account) {
-        auto* model = &account->following();
-        const QString channelId =
-            pressedItem->data(SidebarItem::ChannelIdRole).toString();
-        const QString threadId =
-            pressedItem->data(SidebarItem::ThreadIdRole).toString();
-        const FollowingModel::Entry* entry =
-            model->findEntry(channelId, threadId);
-        if (entry || (threadId.isEmpty() && !channelId.isEmpty())) {
-            auto& navigation = account->navigation();
-            if (entry && entry->isThread()) {
-                if (!ThreadNavigation::middleClick()) {
-                    event->accept();
-                    return;
-                }
-                if (entry->synthetic) {
-                    navigation.openPostInTab(entry->threadId);
-                } else {
-                    navigation.openThreadInTab(entry->channelId, entry->threadId);
-                }
-            } else {
-                // Channels-only rows have no FollowingModel entry.
-                navigation.openChannelInTab(channelId);
-            }
-            event->accept();
-            return;
-        }
+    if (event && event->button() == Qt::MiddleButton && pressedItem
+        && ((!pressedItem->data(SidebarItem::ThreadIdRole).toString().isEmpty()
+             && !ThreadNavigation::middleClick()) || openItemInTab(pressedItem))) {
+        event->accept();
+        return;
     }
 
     const bool leftActivation = event && event->button() == Qt::LeftButton;
