@@ -3478,12 +3478,12 @@ private slots:
             custom[VimOptions::Insert] = keys[pane];
             QVERIFY(!VimOptions::conflict(custom).isEmpty());
         }
-        QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Ctrl+K"))), 'K');
+        QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Ctrl+K"))), char(0));
         QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Shift+A"))), 'A');
         QCOMPARE(VimOptions::reservedHintLetter(QKeySequence(QStringLiteral("Alt+A"))), char(0));
         const auto switchKey = keys[VimOptions::Back];
-        QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, Qt::ControlModifier, switchKey).isEmpty());
-        QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, Qt::ControlModifier,
+        QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier, switchKey).isEmpty());
+        QVERIFY(!VimOptions::conflict(keys, Qt::ShiftModifier,
                                       QKeySequence(QStringLiteral("T"))).isEmpty());
         keys[VimOptions::Newest] = QKeySequence(QStringLiteral("G"));
         QVERIFY(!VimOptions::conflict(keys).isEmpty());
@@ -3869,9 +3869,12 @@ private slots:
             press(Qt::Key_Escape);
             QVERIFY(tree->hasFocus());
             timeline->setFocus();
+            QTest::keyClick(timeline, Qt::Key_F, Qt::AltModifier);
             press(Qt::Key_I);
+            QCoreApplication::processEvents();
             auto* edit = timeline == log ? channelComposer : composer;
             QVERIFY(edit->hasFocus());
+            QVERIFY(edit->cursorWidth() > 0);
             edit->selectAll();
             const auto draft = edit->toPlainText();
             QTest::keyClick(edit, Qt::Key_K, Qt::ControlModifier);
@@ -4019,16 +4022,16 @@ private slots:
             option->setValue(true);
             tree->setFocus();
             auto* channelSwitch = Shortcuts::option(Shortcuts::Switch);
-            auto* menuModifier = VimOptions::modifierOption(VimOptions::Menu);
+            auto* reverseModifier = VimOptions::modifierOption();
             const auto restoreHints = qScopeGuard([=, oldSwitch = channelSwitch->value(),
-                                                   oldMenu = menuModifier->value()] {
+                                                   oldReverse = reverseModifier->value()] {
                 channelSwitch->setValue(oldSwitch);
-                menuModifier->setValue(oldMenu);
+                reverseModifier->setValue(oldReverse);
             });
             press(Qt::Key_F);
             channelSwitch->setValue(QStringLiteral("Alt+A"));
             QVERIFY(!tree->findChild<QWidget*>(QStringLiteral("vimSidebarHints")));
-            menuModifier->setValue(int(Qt::AltModifier));
+            reverseModifier->setValue(int(Qt::AltModifier));
             press(Qt::Key_F);
             press(Qt::Key_A);
             QCOMPARE(filter->text(), QStringLiteral("other"));
@@ -4085,7 +4088,7 @@ private slots:
         QCOMPARE(tree->highlightedIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel"));
         QCOMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         QVERIFY(filter->hasFocus());
-        press(Qt::Key_Return);
+        QTest::keyClick(filter, Qt::Key_Enter, Qt::KeypadModifier);
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel"));
         QVERIFY(filter->text().isEmpty());
 

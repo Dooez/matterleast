@@ -1014,7 +1014,9 @@ void MainWindow::openSidebarResult(SidebarTreeView* tree, const QModelIndex& ind
 
 bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
 {
-    if (!sidebarFilterEdit || !target || key->modifiers() != Qt::NoModifier
+    const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+    if (!sidebarFilterEdit || !target
+        || (key->modifiers() != Qt::NoModifier && !(enter && key->modifiers() == Qt::KeypadModifier))
         || (target != sidebarFilterEdit && target != ui->channelList && target != recentChannels))
         return false;
     SidebarTreeView* tree = channelTabs->currentWidget() == channelsPage
@@ -1023,7 +1025,6 @@ bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
     const bool editing = target == sidebarFilterEdit;
     const bool escape = key->key() == Qt::Key_Escape;
     const bool up = key->key() == Qt::Key_Up;
-    const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
     if (!escape && !up && !enter && key->key() != Qt::Key_Down) return false;
     if (!editing && target != tree) return false;
     const bool openHighlight = !editing && (enter || escape) && tree->highlightedIndex().isValid();

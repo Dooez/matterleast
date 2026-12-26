@@ -125,8 +125,7 @@ public:
     {
         if (vim) {
             for (auto* option : {VimOptions::enabled(), Shortcuts::option(Shortcuts::Switch),
-                                 VimOptions::modifierOption(VimOptions::Menu),
-                                 VimOptions::modifierOption(VimOptions::ReverseTab)})
+                                 VimOptions::modifierOption()})
                 connect(option, &MLOptionObject::changed, this, &HintOverlay::dismiss);
         }
         setObjectName(QStringLiteral("linkHintOverlay"));
@@ -329,13 +328,12 @@ private:
                 && (!target.browser || target.browser->anchorAt(target.local) != target.href)) return true;
             const bool follow = vim && post && post->menuHintAnchor();
             const bool newTab = follow
-                && inverted != key->modifiers().testFlag(VimOptions::modifier(VimOptions::ReverseTab));
-            if ((follow && key->modifiers().testFlag(VimOptions::modifier(VimOptions::Menu)))
+                && inverted != key->modifiers().testFlag(VimOptions::modifier());
+            if ((vim && target.kind == Target::Thread && post && post->threadHintAnchor() == target.anchor)
                 || (target.kind == Target::Header && post && (follow || post->menuHintAnchor() == target.anchor))) {
                 post->openHintMenu(target.anchor->mapToGlobal(target.local));
             } else if (target.kind == Target::Thread && post && post->threadHintAnchor() == target.anchor) {
-                if (newTab) post->openThreadInNewTab();
-                else post->openThreadWindow();
+                post->openThreadWindow();
             } else if (target.kind == Target::Link) {
                 if (newTab && post->account()
                     && !target.href.startsWith(QStringLiteral("mattermost-user:"))

@@ -588,13 +588,17 @@ private slots:
         reset->click();
         QVERIFY(!current->isChecked());
         for (const auto* name : {"message/forward", "message/unread", "message/reminder",
-                                 "message/copy", "message/openTab", "message/openThread"}) {
+                                 "message/copy"}) {
+            auto* row = settings.findChild<QCheckBox*>(name);
+            QVERIFY(row && row->isChecked());
+        }
+        for (const auto* name : {"message/openTab", "message/openThread"}) {
             auto* row = settings.findChild<QCheckBox*>(name);
             QVERIFY(row && !row->isChecked());
         }
         auto* pin = settings.findChild<QCheckBox*>("message/pin");
         auto* pinKey = settings.findChild<QKeySequenceEdit*>("message/pin/key");
-        QVERIFY(pin && pin->isChecked() && pinKey && pinKey->keySequence().isEmpty());
+        QVERIFY(pin && pin->isChecked() && pinKey && pinKey->keySequence() == QKeySequence("P"));
         QVERIFY(comboRow->isChecked());
         QVERIFY(reply->isChecked());
         QCOMPARE(key->keySequence(), QKeySequence("R"));

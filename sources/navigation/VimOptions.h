@@ -141,7 +141,7 @@ inline QKeySequence normalize(const QKeySequence& seq)
 }
 
 inline QString conflict(const QVector<QKeySequence>& keys, int reverse = Qt::ShiftModifier,
-                        int menu = Qt::ControlModifier, const QKeySequence& switchKey = {})
+                        const QKeySequence& switchKey = {})
 {
     if (keys[Cancel].count() != 1 || keys[HintBackspace].count() > 1)
         return QCoreApplication::translate("VimOptions", "Cancel requires one key combination. Hint deletion accepts at most one.");
@@ -155,7 +155,7 @@ inline QString conflict(const QVector<QKeySequence>& keys, int reverse = Qt::Shi
         if (i == Cancel || i == HintBackspace) {
             const int key = chord(keys[i], 0);
             const int mods = key & int(Qt::KeyboardModifierMask);
-            if ((!mods || mods == reverse || mods == menu)
+            if ((!mods || mods == reverse)
                 && LinkHints::isHintKey(key & ~int(Qt::KeyboardModifierMask)))
                 return QCoreApplication::translate("VimOptions", "%1 conflicts with %2.").arg(title(i), title(Follow));
         }
@@ -175,29 +175,25 @@ inline QString conflict(const QVector<QKeySequence>& keys, int reverse = Qt::Shi
     return {};
 }
 
-enum HintModifier { ReverseTab, Menu };
-inline MLOptionObject* modifierOption(int which)
+inline MLOptionObject* modifierOption()
 {
     return MLOptions::instance()->optionObject<int>(
-        which == ReverseTab ? QStringLiteral("navigation/vim/reverseTabModifier")
-                            : QStringLiteral("navigation/vim/menuModifier"),
-        int(which == ReverseTab ? Qt::ShiftModifier : Qt::ControlModifier));
+        QStringLiteral("navigation/vim/reverseTabModifier"), int(Qt::ShiftModifier));
 }
-inline Qt::KeyboardModifier modifier(int which)
+inline Qt::KeyboardModifier modifier()
 {
-    return Qt::KeyboardModifier(modifierOption(which)->value().toInt());
+    return Qt::KeyboardModifier(modifierOption()->value().toInt());
 }
-inline QString modifierTitle(int which)
+inline QString modifierTitle()
 {
-    return which == ReverseTab ? QCoreApplication::translate("VimOptions", "Reverse tab choice")
-                               : QCoreApplication::translate("VimOptions", "Open context menu");
+    return QCoreApplication::translate("VimOptions", "Reverse tab choice");
 }
 inline char reservedHintLetter(const QKeySequence& shortcut)
 {
     if (shortcut.count() != 1) return 0;
     const int key = chord(shortcut, 0);
     const int mods = key & int(Qt::KeyboardModifierMask);
-    if (mods != int(modifier(Menu)) && mods != int(modifier(ReverseTab))) return 0;
+    if (mods != int(modifier())) return 0;
     const int letter = commandKey(key & ~int(Qt::KeyboardModifierMask));
     return LinkHints::isHintKey(letter) ? char(letter) : 0;
 }

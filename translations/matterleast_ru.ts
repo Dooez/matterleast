@@ -8406,10 +8406,6 @@ Channel: %3</source>
         <translation>Нажмите клавиши по порядку, чтобы записать последовательность до четырёх шагов. Для отмены и удаления буквы метки используется один шаг.</translation>
     </message>
     <message>
-        <source>Choose different modifiers for follow actions.</source>
-        <translation>Выберите разные клавиши-модификаторы для действий с метками.</translation>
-    </message>
-    <message>
         <location filename="../sources/SettingsWindow.cpp" line="285"/>
         <source>Defaults</source>
         <translation>По умолчанию</translation>
@@ -12989,10 +12985,6 @@ Failed to change plugin state.</source>
     <message>
         <source>Reverse tab choice</source>
         <translation>Изменить способ открытия вкладки</translation>
-    </message>
-    <message>
-        <source>Open context menu</source>
-        <translation>Открыть контекстное меню</translation>
     </message>
 </context>
 <context>

@@ -1,5 +1,4 @@
 #include <QtTest>
-#include "navigation/VimOptions.h"
 #include "ui/ContextMenus.h"
 
 #include <QAction>
@@ -444,36 +443,31 @@ private slots:
         QCOMPARE(toggled.count(), 1);
         QCOMPARE(toggled.takeFirst().first().toString(), ImagePostId);
 
-        // The thread chip retains tab inversion independently of header menus.
-        middleClick->setValue(false);
-        channel.area->openLinkHints(ChatArea::HintMode::Follow);
-        QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
-        QCOMPARE(tabs.count(), 1);
-        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
-        channel.area->openLinkHints(ChatArea::HintMode::FollowTab);
-        QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
-        QCOMPARE(toggled.count(), 1);
-        QCOMPARE(toggled.takeFirst().first().toString(), RootId);
-        channel.area->openLinkHints(ChatArea::HintMode::FollowTab);
-        QTest::keyClick(channel.area.get(), Qt::Key_S);
-        QCOMPARE(tabs.count(), 1);
-        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
-
-        auto* reverse = VimOptions::modifierOption(VimOptions::ReverseTab);
-        const auto original = reverse->value();
-        const auto restoreReverse = qScopeGuard([&] { reverse->setValue(original); });
-        reverse->setValue(int(Qt::AltModifier));
-        channel.area->openLinkHints(ChatArea::HintMode::Follow);
-        QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::AltModifier);
-        QCOMPARE(tabs.count(), 1);
-        QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
+        // Both Vim modes route the chip through the menu, even with Shift.
+        for (auto mode : {ChatArea::HintMode::Follow, ChatArea::HintMode::FollowTab}) {
+            channel.area->openLinkHints(mode);
+            bool opened = false;
+            QTimer inspect;
+            inspect.setSingleShot(true);
+            connect(&inspect, &QTimer::timeout, channel.area.get(), [&] {
+                auto* menu = QApplication::activePopupWidget();
+                if (!menu) return;
+                opened = menu->findChild<QAction*>("openThreadComboAction") != nullptr;
+                menu->close();
+            });
+            inspect.start(0);
+            QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
+            QVERIFY(opened);
+            QCOMPARE(tabs.count(), 0);
+            QCOMPARE(toggled.count(), 0);
+        }
     }
 
     void menuHintsTargetMessagesInChannelAndThread()
     {
         for (bool channelMode : {true, false}) {
             Thread chat;
-            openThread(chat, QStringLiteral("https://example.invalid/"), false, channelMode);
+            openThread(chat, QStringLiteral("Message B"), false, channelMode);
             if (QTest::currentTestFailed()) return;
             QSignalSpy toggled(chat.area.get(), &ChatArea::threadToggleRequested);
             chat.area->openLinkHints();
@@ -502,8 +496,7 @@ private slots:
             found = false;
             chat.area->openLinkHints(ChatArea::HintMode::Follow);
             inspect.start(0);
-            QTest::keyClick(chat.area.get(), channelMode ? Qt::Key_D : Qt::Key_S,
-                            channelMode ? Qt::ControlModifier : Qt::NoModifier);
+            QTest::keyClick(chat.area.get(), channelMode ? Qt::Key_D : Qt::Key_S);
             QVERIFY(found);
             QCOMPARE(toggled.size(), 0);
             if (channelMode) {

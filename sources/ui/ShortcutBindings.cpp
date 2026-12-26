@@ -105,9 +105,8 @@ QWidget* makePage(QWidget* parent, QVector<QKeySequenceEdit*>* editors)
             if (!key.isEmpty())
                 commandsLayout->addRow(VimOptions::title(i), new QLabel(key.toString(QKeySequence::NativeText), box));
         }
-        for (auto which : {VimOptions::ReverseTab, VimOptions::Menu})
-            commandsLayout->addRow(VimOptions::modifierTitle(which),
-                new QLabel(VimOptions::modifierName(VimOptions::modifier(which)), box));
+        commandsLayout->addRow(VimOptions::modifierTitle(),
+            new QLabel(VimOptions::modifierName(VimOptions::modifier()), box));
         layout->addWidget(box);
     }
     layout->addStretch();

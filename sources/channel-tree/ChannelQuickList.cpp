@@ -149,16 +149,28 @@ void ChannelQuickList::keyPressEvent(QKeyEvent* event)
     SidebarTreeView::keyPressEvent(event);
 }
 
+const FollowingModel::Entry* ChannelQuickList::retainedFor(
+    const QString& accountId, const QString& channel, const QString& thread) const
+{
+    if (retainedEntry_ && retainedAccountId_ == accountId
+        && retainedEntry_->channelId == channel && retainedEntry_->threadId == thread)
+        return &*retainedEntry_;
+    return nullptr;
+}
+
 bool ChannelQuickList::openItemInTab(SidebarTreeNode* clickedItem)
 {
     if (!clickedItem || refreshing_) return false;
-    auto* account = sources_.account(clickedItem->data(SidebarItem::AccountIdRole).toString());
+    const auto accountId = clickedItem->data(SidebarItem::AccountIdRole).toString();
+    auto* account = sources_.account(accountId);
     const auto channel = clickedItem->data(SidebarItem::ChannelIdRole).toString();
     const auto thread = clickedItem->data(SidebarItem::ThreadIdRole).toString();
     if (!account || channel.isEmpty()) return false;
     auto& navigation = account->navigation();
     if (thread.isEmpty()) return navigation.openChannelInTab(channel);
-    if (auto* entry = account->following().findEntry(channel, thread)) {
+    const auto* entry = account->following().findEntry(channel, thread);
+    if (!entry) entry = retainedFor(accountId, channel, thread);
+    if (entry) {
         return entry->synthetic ? navigation.openPostInTab(thread)
                                 : navigation.openThreadInTab(channel, thread);
     }
@@ -227,7 +239,7 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
     const QString key = current->data(FollowingKeyRole).toString();
     const bool repeatedActivation =
         !key.isEmpty() && lastActivatedKey_ == key;
-    if (retainedKey_ != key) {
+    if (retainedKey_ != key || retainedAccountId_ != accountId) {
         retainedEntry_.reset();
         retainedFromFollowing_ = false;
     }
@@ -257,12 +269,7 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
         return account->navigation().openChannel(channelId);
     }
 
-    const FollowingModel::Entry* entry = modelEntry;
-    if (!entry && retainedEntry_
-        && retainedEntry_->channelId == channelId
-        && retainedEntry_->threadId == threadId) {
-        entry = &*retainedEntry_;
-    }
+    const auto* entry = modelEntry ? modelEntry : retainedFor(accountId, channelId, threadId);
     // Public/private unread channels are projections of ConversationsManager,
     // not synthetic FollowingModel entries. Keep an ephemeral selection
     // snapshot for click stability, without creating a second read cursor.

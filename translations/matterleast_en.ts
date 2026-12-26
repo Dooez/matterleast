@@ -8206,10 +8206,6 @@ Channel: %3</source>
         <translation>Press keys in order to record a sequence of up to four steps. Cancel and hint deletion use one step.</translation>
     </message>
     <message>
-        <source>Choose different modifiers for follow actions.</source>
-        <translation>Choose different modifiers for follow actions.</translation>
-    </message>
-    <message>
         <location filename="../sources/SettingsWindow.cpp" line="285"/>
         <source>Defaults</source>
         <translation>Defaults</translation>
@@ -12693,10 +12689,6 @@ Failed to change plugin state.</source>
     <message>
         <source>Reverse tab choice</source>
         <translation>Reverse tab choice</translation>
-    </message>
-    <message>
-        <source>Open context menu</source>
-        <translation>Open context menu</translation>
     </message>
 </context>
 <context>

@@ -267,16 +267,12 @@ class VimNavigation final : public QObject {
     {
         auto* tree = sidebarHints->view;
         const auto row = sidebarHints->rows.at(selected);
-        const bool tab = sidebarHints->inverted != mods.testFlag(VimOptions::modifier(VimOptions::ReverseTab));
+        const bool tab = sidebarHints->inverted != mods.testFlag(VimOptions::modifier());
         cancel();
         if (!row.index.isValid() || !tree->isVisible() || tree->indexAt(row.point) != row.index) return;
         const auto current = snapshot(tree, row.index);
         if (current.account != row.account || current.channel != row.channel
             || current.thread != row.thread || current.point != row.point) return;
-        if (mods.testFlag(VimOptions::modifier(VimOptions::Menu))) {
-            emit tree->customContextMenuRequested(row.point);
-            return;
-        }
         win.openSidebarResult(tree, row.index, tab);
     }
 
@@ -504,9 +500,9 @@ class VimNavigation final : public QObject {
             break;
         }
     }
-    void syncFocus(QWidget* w, QEvent::Type type, ChatArea* main, ChatArea* right)
+    void syncFocus(QWidget* w, QEvent* event, ChatArea* main, ChatArea* right)
     {
-        const bool click = type == QEvent::MouseButtonPress;
+        const bool click = event->type() == QEvent::MouseButtonPress;
         if (click) cancel();
         if (contains(win.channelTabs, w) || w == win.sidebarFilterEdit) {
             if (sidebar()) focus(sidebar(), false, false);
@@ -516,14 +512,15 @@ class VimNavigation final : public QObject {
             if (!area || !contains(area, w)) continue;
             auto* input = area->composer();
             if (contains(input, w)) {
-                if (click) focus(input, true, false);
+                if (click || (static_cast<QFocusEvent*>(event)->reason() == Qt::ShortcutFocusReason
+                              && (!frame || frame->zone != input))) focus(input, true, false);
                 else if (!frame || frame->zone != input) {
                     // Normal navigation often asks the editor for focus.
                     // Let a subsequent mouse press opt into typing first.
                     focus(area->chatLog(), false, false);
                     QPointer<OutgoingPostCreator> guard(input);
-                    QTimer::singleShot(0, this, [this, guard] {
-                        if (!nav.shuttingDown && guard && guard->hasFocus()
+                    QTimer::singleShot(0, this, [this, guard, revision = focusRevision] {
+                        if (revision == focusRevision && !nav.shuttingDown && guard && guard->hasFocus()
                             && frame && frame->zone && !frame->typing && frame->zone != guard.data())
                             frame->zone->setFocus(Qt::OtherFocusReason);
                     });
@@ -584,7 +581,7 @@ class VimNavigation final : public QObject {
             return false;
         }
         if (type == QEvent::FocusIn || type == QEvent::MouseButtonPress) {
-            syncFocus(w, type, main, right);
+            syncFocus(w, event, main, right);
             return false;
         }
         return handleKey(w, static_cast<QKeyEvent*>(event), main, right, detached);
@@ -597,8 +594,7 @@ public:
             switchKey = Shortcuts::sequence(Shortcuts::Switch);
             cancel();
         });
-        for (auto mod : {VimOptions::Menu, VimOptions::ReverseTab})
-            connect(VimOptions::modifierOption(mod), &MLOptionObject::changed, this, &VimNavigation::cancel);
+        connect(VimOptions::modifierOption(), &MLOptionObject::changed, this, &VimNavigation::cancel);
         for (int i = 0; i < VimOptions::Count; ++i) {
             bindings[i] = VimOptions::binding(i);
             connect(VimOptions::option(i), &MLOptionObject::changed, this, [this, i] {

@@ -62,6 +62,7 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    const FollowingModel::Entry* retainedFor(const QString& accountId, const QString& channel, const QString& thread) const;
     void updateDirectUser(const QString& accountId, const BackendUser& user);
     SidebarQueueSources sources_;
     QPointer<ChannelPageHost> pageHost_;

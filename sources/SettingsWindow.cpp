@@ -336,13 +336,13 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
                 }
                 form->addRow(VimOptions::title(i), row);
             }
-            for (auto which : {VimOptions::ReverseTab, VimOptions::Menu}) {
+            {
                 auto* combo = new QComboBox(controls);
                 for (auto mod : {Qt::ShiftModifier, Qt::ControlModifier, Qt::AltModifier, Qt::MetaModifier})
                     combo->addItem(VimOptions::modifierName(mod), int(mod));
-                combo->setCurrentIndex(combo->findData(int(VimOptions::modifier(which))));
-                vimModifiers_.append(combo);
-                form->addRow(VimOptions::modifierTitle(which), combo);
+                combo->setCurrentIndex(combo->findData(int(VimOptions::modifier())));
+                vimReverse_ = combo;
+                form->addRow(VimOptions::modifierTitle(), combo);
             }
             auto* reset = new QPushButton(tr("Reset to defaults"), controls);
             reset->setObjectName(QStringLiteral("vimReset"));
@@ -352,8 +352,7 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
                     vimKeys_[i]->setKeySequence(QKeySequence::fromString(
                         QString::fromLatin1(VimOptions::commands[i].initial), QKeySequence::PortableText));
                 vimDistance_->setValue(VimOptions::defaultDistance);
-                vimModifiers_[VimOptions::ReverseTab]->setCurrentIndex(0);
-                vimModifiers_[VimOptions::Menu]->setCurrentIndex(1);
+                vimReverse_->setCurrentIndex(0);
             });
             form->addRow(reset);
             controls->setVisible(vimEnabled_->isChecked());
@@ -457,12 +456,10 @@ void SettingsWindow::accept()
         QVector<QKeySequence> bindings;
         for (auto* edit : vimKeys_) bindings.append(VimOptions::normalize(edit->keySequence()));
         const auto problem = VimOptions::conflict(bindings,
-            vimModifiers_[VimOptions::ReverseTab]->currentData().toInt(),
-            vimModifiers_[VimOptions::Menu]->currentData().toInt(),
+            vimReverse_->currentData().toInt(),
             shortcutEditors_.at(Shortcuts::Switch)->keySequence());
-        if (!problem.isEmpty() || vimModifiers_[0]->currentData() == vimModifiers_[1]->currentData()) {
-            QMessageBox::warning(this, tr("Vim mode"), problem.isEmpty()
-                ? tr("Choose different modifiers for follow actions.") : problem);
+        if (!problem.isEmpty()) {
+            QMessageBox::warning(this, tr("Vim mode"), problem);
             return;
         }
     }
@@ -494,8 +491,7 @@ void SettingsWindow::applyNewSettings ()
     }
     for (int i = 0; i < vimKeys_.size(); ++i)
         VimOptions::option(i)->setValue(VimOptions::normalize(vimKeys_[i]->keySequence()).toString(QKeySequence::PortableText));
-    for (int i = 0; i < vimModifiers_.size(); ++i)
-        VimOptions::modifierOption(i)->setValue(vimModifiers_[i]->currentData());
+    if (vimReverse_) VimOptions::modifierOption()->setValue(vimReverse_->currentData());
     if (vimDistance_) VimOptions::scrollDistance()->setValue(vimDistance_->value());
     if (vimEnabled_) VimOptions::enabled()->setValue(vimEnabled_->isChecked());
     if (exceptions_) exceptions_->apply();

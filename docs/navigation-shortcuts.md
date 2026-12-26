@@ -83,7 +83,7 @@ anchored to the reply-count chip when visible or otherwise to the message body
 (including roots without replies). Type the letters on the yellow badge to
 activate the same link or thread action as a click.
 M (Ь on the Russian layout) toggles message menu hints. Type a teal label to
-open that message's context menu in either a channel or a thread. Shift+T (Shift+Е) toggles
+open that message's context menu in either a channel or a thread. Shift+F (Shift+А) toggles
 the thread subscription once membership is known.
 Backspace removes the last letter. Escape cancels without closing the chat.
 I (Ш on the Russian layout) exits hint mode and focuses that conversation's
@@ -141,7 +141,7 @@ existing page-key bindings.
 ## Desktop Vim mode
 
 Settings → Navigation → Vim mode enables modal keyboard navigation. It defaults
-to off. Every command and both follow modifiers can be rebound there.
+to off. Every command and the reverse-tab modifier can be rebound there.
 Record up to four key combinations in order. Commands may share a prefix
 but a complete command cannot also start a longer one. Clear removes a
 binding. Cancel requires one combination and must remain available during
@@ -207,19 +207,18 @@ Clicking the composer starts typing. Escape leaves typing, then returns from
 the composer to its timeline. Idle Escape retains the ordinary thread-close
 behavior. Ctrl+U retains its attachment action while typing.
 
-Vim Follow starts with the Alt+F alphabet. If the channel switch shortcut
-uses a hint letter with either follow modifier, main-window message and
-sidebar labels omit that letter. By default Ctrl+K reserves K, so every
-label can still open its context menu. Detached threads and ordinary Alt+F
-keep the full alphabet. Changing the switch shortcut or follow modifiers
-dismisses active Vim hints.
+Vim Follow uses the Alt+F alphabet. If the channel switch shortcut uses a
+hint letter with the reverse-tab modifier, main-window labels omit that
+letter. Changing either binding dismisses active Vim hints.
 
-Shift on the completing letter
-reverses the tab choice. Ctrl opens the owning channel or message menu.
-Message headers always open the message menu, including with Shift or F.
-In a channel, choose Open thread (`t`) from that menu or follow the thread
-button directly. Both use the configured thread presentation by default. Usernames
-open profiles and external links retain normal browser handling.
+With f or F, message headers and thread buttons always open the message
+menu. Select Open thread (T) for the configured presentation or press
+Shift+T for a new tab. Shift+F toggles the subscription. These are the
+default menu shortcuts and can be customized independently of Vim mode.
+
+Sidebar rows and body links open directly. Shift on the completing letter
+reverses the tab choice. Usernames open profiles and external links retain
+normal browser handling.
 
 The navigation controller owns modal routing. Hints only inspect visible
 widgets and rows. Revalidate position and destination identity before dispatch

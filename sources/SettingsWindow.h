@@ -64,7 +64,7 @@ private:
     QSpinBox* vimDistance_ = nullptr;
     QCheckBox* vimEnabled_ = nullptr;
     QVector<QKeySequenceEdit*> vimKeys_;
-    QVector<QComboBox*> vimModifiers_;
+    QComboBox* vimReverse_ = nullptr;
     Ui::SettingsWindow *ui;
 
     void addSettingsPage(QWidget* page, const QString& title);
