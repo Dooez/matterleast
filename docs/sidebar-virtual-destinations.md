@@ -102,7 +102,14 @@ rootId      optional; non-empty means the origin is a thread
 
 In desktop Saved, Recent Mentions and Drafts, the leading jump icon and channel title
 form one link to the exact message or draft. For replies, a separate neutral balloon opens
-the thread and the inline starter excerpt provides context without a thread accent.
+the thread. Drafts wrap the full thread starter beside the title and balloon.
+Saved and Recent Mentions keep a compact, single-line excerpt.
+
+Drafts and Saved have no separate trash button. Delete draft is a configurable
+message menu action and the only hover action on Drafts rows. It immediately removes the
+exact account-local draft key, including the recovery ID for unsent messages.
+Saved rows use the bookmark and Remove from saved menu action even if the
+flagged-post page arrives before the preferences snapshot.
 
 Desktop collection message bodies (including Search and Pinned) invoke the entry’s jump
 action only when open-thread-on-message-click is enabled. Explicit links and buttons

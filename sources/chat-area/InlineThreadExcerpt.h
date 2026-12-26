@@ -8,6 +8,8 @@ namespace Mattermost {
 class Account;
 class BackendChannel;
 
+enum class ThreadExcerptMode { Compact, Composer, Full };
+
 QWidget* createInlineThreadExcerpt(Account& account, BackendChannel& channel,
-                                   const QString& root, bool preview, QWidget* parent);
+                                   const QString& root, ThreadExcerptMode mode, QWidget* parent);
 }

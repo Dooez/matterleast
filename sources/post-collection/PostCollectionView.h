@@ -25,6 +25,7 @@ class BackendChannel;
 class BackendPost;
 class InteractiveTextEdit;
 class ThemeIconButton;
+class PostListWidget;
 
 /**
  * Virtualized post collection used by Saved, Drafts, Recent Mentions, Search,
@@ -59,6 +60,9 @@ public:
     Mode viewMode() const { return mode; }
     Account* account() const;
 
+    PostListWidget* vimList() const;
+    void openVimHints(bool newTab);
+    void stepRow(int direction);
     void activateSaved();
     void activateDrafts();
     static void showScheduled(Account& account, QWidget* parent, const QString& channel = {}, const QString& root = {});
@@ -80,7 +84,7 @@ signals:
     void postActivated(const QString& postId);
     void draftActivated(const QString& channelId,
                         const QString& rootId,
-                        const QString& draftKey);
+                        const QString& draftKey, bool newTab);
 
 private:
     class CollectionList;
@@ -100,7 +104,6 @@ private:
     QWidget* createRow(int index, QWidget* parent);
     int indexOfPost(const QString& postId) const;
     QString originLabel(const BackendPost& post) const;
-    void removeSavedPost(const QString& postId);
     void removeSavedPostLocally(const QString& postId);
     void handleFlaggedPostChanged(const QString& postId, bool flagged);
     void unpinPost(const QString& postId, QAbstractButton* button);

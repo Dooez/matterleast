@@ -57,6 +57,7 @@ constexpr Entry entries[] = {
     {Message, Id::OpenTab, QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab"), "Shift+T", true},
     {Message, Id::OpenCombo, QT_TRANSLATE_NOOP("ContextMenus", "Open thread")},
     {Message, Id::Edit, QT_TRANSLATE_NOOP("ContextMenus", "Edit"), "E"},
+    {Message | Hover, Id::DeleteDraft, QT_TRANSLATE_NOOP("ContextMenus", "Delete draft")},
     {Message, Id::Delete, QT_TRANSLATE_NOOP("ContextMenus", "Delete")},
     {Message, Id::Forward, QT_TRANSLATE_NOOP("ContextMenus", "Forward"), "F"},
     {Message, Id::MessageLink, QT_TRANSLATE_NOOP("ContextMenus", "Copy message link"), "L"},

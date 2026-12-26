@@ -1,4 +1,5 @@
 #include "PostCollectionView.h"
+#include "CollectionRow.h"
 #include "backend/Account.h"
 
 #include <algorithm>
@@ -345,6 +346,8 @@ public:
             });
         });
     }
+
+    void step(int direction) { scrollToUserBottom(adjacentBottomIndex(direction), direction); }
 
 protected:
     QWidget* createItemWidget(int index) override
@@ -695,6 +698,16 @@ void PostCollectionView::buildUi()
     root->addWidget(list, 1);
 
     updateStatus();
+}
+
+PostListWidget* PostCollectionView::vimList() const
+{
+    return mode == Mode::Saved || mode == Mode::Drafts || mode == Mode::RecentMentions ? list : nullptr;
+}
+
+void PostCollectionView::stepRow(int direction)
+{
+    if (vimList()) list->step(direction);
 }
 
 void PostCollectionView::activateSaved()
@@ -1183,7 +1196,7 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
     BackendPost& post = *postLease;
     const QString postId = post.id;
 
-    auto* row = new QFrame(parent);
+    auto* row = new CollectionRow(parent);
     auto* layout = new QVBoxLayout(row);
     layout->setContentsMargins(4, 4, 4, 8);
     layout->setSpacing(2);
@@ -1237,9 +1250,10 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
         auto* title = new CollectionTitle(row);
         initializeOrigin(title);
         metadata->addWidget(title);
-        jump = title;
+        row->title = jump = title;
         if (!post.root_id.isEmpty()) {
             auto* balloon = new ThemeIconButton(row);
+            row->thread = balloon;
             balloon->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/message-balloon"));
             balloon->setProperty(ThemeIconToolbarProperty, true);
             balloon->setToolTip(PostWidget::tr("Open thread"));
@@ -1253,7 +1267,8 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
             metadata->addWidget(balloon);
             if (auto* channel = _account->storage()->getChannelById(post.channel_id)) {
                 metadata->addWidget(createInlineThreadExcerpt(
-                    *_account, *channel, post.root_id, false, row), 1);
+                    *_account, *channel, post.root_id,
+                    mode == Mode::Drafts ? ThreadExcerptMode::Full : ThreadExcerptMode::Compact, row), 1);
                 hasExcerpt = true;
             }
         }
@@ -1280,39 +1295,15 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
         button->setProperty(ThemeIconResourceProperty, resource);
     };
 
-    if (mode == Mode::Saved || mode == Mode::Drafts || mode == Mode::Pinned) {
+    if (mode == Mode::Pinned) {
         auto* remove = new ThemeIconButton(row);
         configureActionButton(remove, QStringLiteral(":/icons/trash"));
-        QString removeLabel;
-        if (mode == Mode::Pinned) {
-            removeLabel = tr("Unpin message");
-        } else if (mode == Mode::Drafts) {
-            removeLabel = tr("Delete draft");
-        } else {
-            removeLabel = tr("Remove from saved");
-        }
-        remove->setToolTip(removeLabel);
-        remove->setAccessibleName(removeLabel);
-        if (mode != Mode::Drafts) {
-            remove->setEnabled(session_ != nullptr);
-            connect(this, &PostCollectionView::networkAvailabilityChanged,
-                    remove, &QWidget::setEnabled);
-        }
-        if (mode == Mode::Pinned) {
-            connect(remove, &QPushButton::clicked, this,
-                    [this, postId, remove] { unpinPost(postId, remove); });
-        } else if (mode == Mode::Drafts) {
-            const QString draftKey = draftKeyByPostId.value(post.id);
-            connect(remove, &QPushButton::clicked, this,
-                    [this, draftKey] {
-                if (_account && !draftKey.isEmpty()) {
-                    _account->drafts().removeDraftByKey(draftKey);
-                }
-            });
-        } else {
-            connect(remove, &QPushButton::clicked, this,
-                    [this, postId] { removeSavedPost(postId); });
-        }
+        remove->setToolTip(tr("Unpin message"));
+        remove->setAccessibleName(remove->toolTip());
+        remove->setEnabled(session_ != nullptr);
+        connect(this, &PostCollectionView::networkAvailabilityChanged, remove, &QWidget::setEnabled);
+        connect(remove, &QPushButton::clicked, this,
+                [this, postId, remove] { unpinPost(postId, remove); });
         metadata->addWidget(remove);
     }
 
@@ -1327,21 +1318,19 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
         const QString channelId = post.channel_id;
         const QString rootId = post.root_id;
         const QString draftKey = draftKeyByPostId.value(post.id);
-        connect(jump, &QAbstractButton::clicked, this,
-                [this, channelId, rootId, draftKey] {
-            emit draftActivated(channelId, rootId, draftKey);
-        });
+        row->jump = [this, channelId, rootId, draftKey](bool newTab) {
+            emit draftActivated(channelId, rootId, draftKey, newTab);
+        };
     } else {
         jump->setToolTip(tr("Show this message in its conversation"));
         if (!linkedTitle) jump->setAccessibleName(tr("Jump to message"));
-        connect(jump, &QAbstractButton::clicked, this, [this, postId] {
-            if (mode == Mode::Pinned) {
-                emit postActivated(postId);
-                return;
-            }
-            if (_account) _account->navigation().openPost(postId);
-        });
+        row->jump = [this, postId](bool newTab) {
+            if (mode == Mode::Pinned) emit postActivated(postId);
+            else if (_account && newTab) _account->navigation().openPostInTab(postId);
+            else if (_account) _account->navigation().openPost(postId);
+        };
     }
+    connect(jump, &QAbstractButton::clicked, this, [row] { row->jump(false); });
     layout->addLayout(metadata);
 
     const auto presentationMode = mode == Mode::Drafts
@@ -1349,6 +1338,18 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
         : PostWidget::PresentationMode::Interactive;
     auto* postWidget = new PostWidget(
         *_account, post, row, nullptr, presentationMode);
+    row->message = postWidget;
+    if (mode == Mode::Drafts) {
+        const QString key = draftKeyByPostId.value(postId);
+        postWidget->enableCollectionMenu(false, [this, postId, key, row] {
+            const int index = indexOfPost(postId);
+            if (_account && !key.isEmpty() && index >= 0 && list->itemWidget(index) == row
+                && draftKeyByPostId.value(postId) == key)
+                _account->drafts().removeDraftByKey(key);
+        });
+    } else if (linkedTitle) {
+        postWidget->enableCollectionMenu(mode == Mode::Saved);
+    }
     // Collections mix messages from unrelated dates and conversations; the
     // clock-only channel display requires a hover for every item's date.
     postWidget->setShowFullTimestamp(true);
@@ -1403,16 +1404,6 @@ QString PostCollectionView::originLabel(const BackendPost& post) const
         label = tr("Channel %1").arg(post.channel_id.left(8));
     }
     return label;
-}
-
-void PostCollectionView::removeSavedPost(const QString& postId)
-{
-    if (mode != Mode::Saved || !session_ || postId.isEmpty() || indexOfPost(postId) < 0) {
-        return;
-    }
-
-    session_->setPostSaved(postId, false);
-    removeSavedPostLocally(postId);
 }
 
 void PostCollectionView::removeSavedPostLocally(const QString& postId)

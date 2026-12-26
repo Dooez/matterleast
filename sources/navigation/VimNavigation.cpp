@@ -5,6 +5,7 @@
 #include "LinkHints.h"
 #include "backend/PostProps.h"
 #include "mainwindow.h"
+#include "post-collection/PostCollectionView.h"
 #include "channel-tree/ChannelQuickList.h"
 #include "channel-tree/ChannelTree.h"
 #include "channel-tree/SidebarItem.h"
@@ -262,9 +263,15 @@ class VimNavigation final : public QObject {
         frame->refresh();
         if (move) zone->setFocus(Qt::ShortcutFocusReason);
     }
+    PostCollectionView* collection() const
+    {
+        auto* page = nav.mainStack ? qobject_cast<PostCollectionView*>(nav.mainStack->currentWidget()) : nullptr;
+        return page && page->vimList() ? page : nullptr;
+    }
     void timeline(ChatArea* area)
     {
         if (area && area->isVisible()) focus(area->chatLog());
+        else if (auto* page = collection()) focus(page->vimList());
         else if (nav.mainStack && nav.mainStack->isVisible()) focus(nav.mainStack);
         else focus(sidebar());
     }
@@ -355,7 +362,9 @@ class VimNavigation final : public QObject {
 
         auto* tree = qobject_cast<SidebarTreeView*>(zone);
         const bool pending = !frame->pending.isEmpty();
-        const int scope = editor ? Editor : area ? Timeline
+        auto* page = collection();
+        if (page && zone != page->vimList()) page = nullptr;
+        const int scope = page ? Collection : editor ? Editor : area ? Timeline
             : (tree || contains(win.channelTabs, zone)) ? SidebarList : OtherPane;
         bool prefix = false;
         const int command = sidebarHints || cancelKey ? -1
@@ -414,34 +423,38 @@ class VimNavigation final : public QObject {
             if (tree) {
                 tree->clearHighlight();
                 tree->scrollToBottom();
-            } else if (area) area->goToNewest();
+            } else if (page) page->vimList()->scrollToEnd();
+            else if (area) area->goToNewest();
         } else if (command == Find) {
             if (area) area->openFind();
             else win.focusSidebarSearch(false);
         } else if (command == Follow || command == FollowTab) {
             if (area) area->openLinkHints(command == FollowTab ? ChatArea::HintMode::FollowTab : ChatArea::HintMode::Follow);
+            else if (page) page->openVimHints(command == FollowTab);
             else if (sidebar()) sidebarHints = new SidebarHints(sidebar(), command == FollowTab);
         } else if (movement) {
-            move(command, zone, area, tree);
+            move(command, zone, area, tree, page);
         } else if (!detached) {
             navigate(command, zone, main, right, area);
         }
         return true;
     }
 
-    void move(int command, QWidget* zone, ChatArea* area, SidebarTreeView* tree)
+    void move(int command, QWidget* zone, ChatArea* area, SidebarTreeView* tree, PostCollectionView* page)
     {
         using namespace VimOptions;
         if (command == PreviousRow || command == NextRow) {
             const int direction = command == PreviousRow ? -1 : 1;
             if (area) area->chatLog()->stepMessage(direction);
+            else if (page) page->stepRow(direction);
             else if (tree) tree->moveHighlight(direction);
             return;
         }
         const int direction = command == Up || command == HalfUp ? -1 : 1;
         const int pixels = command == Down || command == Up
             ? qBound(1, distance->value().toInt(), 1000) : zone->height()/2;
-        if (area) area->chatLog()->scrollByUserStep(direction * pixels);
+        if (page) page->vimList()->scrollByUserStep(direction * pixels);
+        else if (area) area->chatLog()->scrollByUserStep(direction * pixels);
         else if (tree) {
             auto* bar = tree->verticalScrollBar();
             int unit = 1;
@@ -509,6 +522,7 @@ class VimNavigation final : public QObject {
     {
         const bool click = event->type() == QEvent::MouseButtonPress;
         if (click) cancel();
+        if (auto* page = collection(); contains(page, w)) focus(page->vimList(), false, false);
         if (contains(win.channelTabs, w) || w == win.sidebarFilterEdit) {
             if (sidebar()) focus(sidebar(), false, false);
             else focus(win.channelTabs, false, false);
@@ -576,7 +590,7 @@ class VimNavigation final : public QObject {
             return false;
         }
         if (type == QEvent::Show) {
-            if (w == &win || w == main || w == right) {
+            if (w == &win || w == main || w == right || w == collection()) {
                 QPointer<QWidget> shown(w);
                 QTimer::singleShot(0, this, [this, shown, revision = focusRevision] {
                     if (revision == focusRevision && !nav.shuttingDown && shown && shown->isVisible())

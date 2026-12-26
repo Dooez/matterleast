@@ -1,3 +1,7 @@
+#include "backend/LocalMessageCrypto.h"
+#include <QStandardPaths>
+#include <QMenu>
+#include <QTimer>
 #include "ui/ContextMenus.h"
 #include <QtTest>
 
@@ -1357,19 +1361,45 @@ private slots:
         QTRY_COMPARE(quickSlot->maximumWidth(), 0);
     }
 
+    void collectionTitleOpensThreadDraft_data()
+    {
+        QTest::addColumn<bool>("recovered");
+        QTest::newRow("ordinary") << false;
+        QTest::newRow("recovered") << true;
+    }
+
     void collectionTitleOpensThreadDraft()
     {
-        SingleAccountTestSession fixture(QStringLiteral("draft-title"));
-        auto& [manager, account, session, backend] = fixture;
-        auto& storage = backend.getStorage();
+        QFETCH(bool, recovered);
+        const bool testMode = QStandardPaths::isTestModeEnabled();
+        QStandardPaths::setTestModeEnabled(true);
+        const auto reset = qScopeGuard([testMode] { QStandardPaths::setTestModeEnabled(testMode); });
+        AccountManager manager;
+        auto& account = AccountTestSession::createAccount(manager, QStringLiteral("draft-title"));
+        if (recovered)
+            AccountTestSession::installDraftStore(account, [](QObject*, LocalContentKeyStore::Callback ready) {
+                ready(QByteArray(LocalMessageCrypto::KeyBytes, 'd'));
+            });
+        auto session = AccountTestSession::create(account);
+        auto& storage = session->getStorage();
         storage.addUser(QJsonObject{{"id", "user"}, {"username", "user_a"}}, true);
         auto* channel = storage.addGroupChannel(
             QJsonObject{{"id", "channel"}, {"type", "G"}, {"display_name", "Channel A"}});
         QVERIFY(channel);
-        account.drafts().updateDraft(channel->id, "root", "Draft A", {});
+        const QString starter = QStringLiteral("Starter line\n") + QStringLiteral("word ").repeated(60)
+            + QStringLiteral("final line");
+        QVERIFY(channel->addPost(QJsonObject{{"id", "root"}, {"channel_id", channel->id},
+            {"user_id", "user"}, {"message", starter}, {"create_at", 10000}, {"update_at", 10000}}));
         DraftEntry draft;
-        QVERIFY(account.drafts().findDraft(channel->id, "root", draft));
-        const auto key = draft.key();
+        QString key;
+        if (recovered) {
+            key = account.drafts().addRecoveredDraft(channel->id, "root", "Draft A", {}, {}, "recovery-a");
+            QVERIFY(!key.isEmpty());
+        } else {
+            account.drafts().updateDraft(channel->id, "root", "Draft A", {});
+            QVERIFY(account.drafts().findDraft(channel->id, "root", draft));
+            key = draft.key();
+        }
         PostCollectionView view(account, PostCollectionView::Mode::Drafts);
         view.resize(640, 480);
         view.show();
@@ -1384,6 +1414,22 @@ private slots:
         title->setAttribute(Qt::WA_UnderMouse, true);
         QVERIFY(normal != title->grab().toImage());
         auto* row = title->parentWidget();
+        QWidget* excerpt = nullptr;
+        for (auto* child : row->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+            if (child->accessibleName() == starter) excerpt = child;
+        QVERIFY(excerpt);
+        const auto fits = [excerpt, &starter] {
+            const int required = excerpt->fontMetrics().boundingRect(
+                QRect(0, 0, excerpt->width(), QWIDGETSIZE_MAX),
+                Qt::TextWordWrap | Qt::TextWrapAnywhere, starter).height();
+            return required > excerpt->fontMetrics().height() && excerpt->height() >= required;
+        };
+        QTRY_VERIFY(fits());
+        const int wideHeight = excerpt->height();
+        view.resize(400, 600);
+        QTRY_VERIFY(excerpt->height() > wideHeight && fits());
+        view.resize(640, 480);
+        QTRY_COMPARE(excerpt->height(), wideHeight);
         auto* balloon = row->findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(balloon);
         QCOMPARE(balloon->property(ThemeIconResourceProperty).toString(),
@@ -1410,6 +1456,50 @@ private slots:
             QCOMPARE(args.at(1).toString(), QStringLiteral("root"));
             QCOMPARE(args.at(2).toString(), key);
         }
+        view.openVimHints(true);
+        QTest::keyClick(&view, Qt::Key_A);
+        QCOMPARE(activated.size(), 5);
+        QCOMPARE(activated.last().at(2).toString(), key);
+        QVERIFY(activated.last().at(3).toBool());
+        for (auto* button : row->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly))
+            QVERIFY(button->property(ThemeIconResourceProperty).toString() != QStringLiteral(":/icons/trash"));
+
+        message->setHovered(true, true);
+        auto* toolbar = view.findChild<QWidget*>("postHoverActions");
+        QVERIFY(toolbar && toolbar->isVisible());
+        auto* remove = toolbar->findChild<QPushButton*>("deleteDraftButton");
+        QVERIFY(remove && remove->isVisible() && remove->isEnabled());
+        QCOMPARE(remove->accessibleName(), QStringLiteral("Delete draft"));
+        QCOMPARE(remove->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/trash"));
+        for (auto* button : toolbar->findChildren<QAbstractButton*>())
+            if (button != remove) QVERIFY(!button->isVisible());
+        if (recovered) {
+            QTest::mouseClick(remove, Qt::LeftButton);
+            QVERIFY(!account.drafts().findDraftByKey(key, draft));
+            QTRY_VERIFY(!toolbar->isVisible());
+            return;
+        }
+        message->setHovered(false, true);
+        QVERIFY(!toolbar->isVisible());
+
+        bool removed = false;
+        QTimer::singleShot(0, &view, [&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu) return;
+            for (auto* action : menu->actions()) {
+                if (action->property("contextEntry").toString() == QStringLiteral("deleteDraft")) {
+                    menu->close();
+                    action->trigger();
+                    removed = true;
+                    return;
+                }
+            }
+            menu->close();
+        });
+        view.openVimHints(false);
+        QTest::keyClick(&view, Qt::Key_D);
+        QVERIFY(removed);
+        QVERIFY(!account.drafts().findDraftByKey(key, draft));
     }
 
     void pinnedCollectionKeepsSnapshotAliveDuringRefresh()

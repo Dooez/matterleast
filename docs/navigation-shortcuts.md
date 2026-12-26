@@ -212,10 +212,25 @@ Vim Follow uses the Alt+F alphabet. If the channel switch shortcut uses a
 hint letter with the reverse-tab modifier, main-window labels omit that
 letter. Changing either binding dismisses active Vim hints.
 
-With f or F, message headers and thread buttons always open the message
-menu. Select Open thread (T) for the configured presentation or press
+Vim Follow places the message menu hint just left of the author name or,
+for grouped messages, the first visible line of text.
+Message hints fit the line height and stay aligned with their own row even when the interface font is larger than the chat font.
+Link, mention and thread button hints sit to the right of their targets. At the viewport edge they move below or above the target.
+The thread button hint opens the thread directly. Follow (f) uses the
+configured presentation and Follow Tab (F) opens a new tab. The reverse-tab
+modifier on the completing letter swaps these actions.
+
+Message header hints open the message menu. Select Open thread (T) for
+the configured presentation or press
 Shift+T for a new tab. Shift+F toggles the subscription. These are the
 default menu shortcuts and can be customized independently of Vim mode.
+
+Drafts, Saved and Recent Mentions support the same scrolling, row stepping
+and pane navigation as the timeline. G moves to the bottom of the loaded list.
+Follow gives separate hints to the title jump, message menu, thread balloon
+and inline links. Follow Tab on a draft title opens its conversation in a tab,
+restores the exact draft and focuses the composer for typing. Composer and
+Find bindings do not apply while browsing these lists.
 
 Sidebar rows and body links open directly. Shift on the completing letter
 reverses the tab choice. Usernames open profiles and external links retain

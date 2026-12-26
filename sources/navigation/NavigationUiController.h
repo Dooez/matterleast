@@ -65,6 +65,7 @@ public:
     bool needsUnreadChannelContext(Account& account, const BackendChannel& channel,
                                    const QString& postId, const QString& rootId) const;
     void presentChannel(ChatArea* area);
+    void presentCollection(PostCollectionView* page);
     void presentThread(ChatArea* area);
     ChatArea* visibleParentForDock(ChatArea* thread) const;
     void editScheduledPost(Account& account, const QJsonObject& post);

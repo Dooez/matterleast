@@ -201,7 +201,7 @@ void PostListWidget::noteMouseActivity(QWidget* receiver, const QPoint& local, b
         row = item;
     }
     if (!post || !row || !post->isVisible() || !post->presentationActive()
-        || post->presentationMode_ != PostWidget::PresentationMode::Interactive
+        || !post->supportsHoverActions()
         || post->post.isDeleted || post->wholeMessageSelectionMode())
         return;
 
@@ -397,7 +397,7 @@ void PostListWidget::ensureHoverActions()
             return;
         }
         PostWidget& post = *toolbarPost_;
-        post.session()->setPostSaved(post.post.id, !post.session()->isPostFlagged(post.post.id));
+        post.session()->setPostSaved(post.post.id, !post.isSavedMessage());
     });
     connect(moreButton_, &QPushButton::clicked, this, [this] {
         if (toolbarPost_ && !toolbarPost_->post.isDeleted) {
@@ -483,6 +483,18 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         return;
     }
 
+    if (post->deleteDraft_ && !deleteDraftButton_) {
+        deleteDraftButton_ = PostWidget::createHoverButton(toolbar_, QStringLiteral(":/icons/trash"),
+            QCoreApplication::translate("ContextMenus", "Delete draft"));
+        deleteDraftButton_->setObjectName(QStringLiteral("deleteDraftButton"));
+        deleteDraftButton_->installEventFilter(this);
+        toolbar_->layout()->addWidget(deleteDraftButton_);
+        connect(deleteDraftButton_, &QPushButton::clicked, this, [this] {
+            if (toolbarPost_ && toolbarPost_->deleteDraft_ && toolbarPost_->presentationActive())
+                toolbarPost_->deleteDraft_();
+        });
+    }
+    if (deleteDraftButton_) deleteDraftButton_->setVisible(bool(post->deleteDraft_));
     post->hoverActions_ = toolbar_;
     post->reactionQuickBarSlot_ = quickBarSlot_;
     post->reactionAffordance_ = reactionButton_;
@@ -677,7 +689,7 @@ bool PostListWidget::eventFilter(QObject* watched, QEvent* event)
             toolbarHideTimer_->stop();
         } else if (type == QEvent::Enter
                    && (watched == reactionButton_ || watched == threadButton_
-                       || watched == saveButton_ || watched == moreButton_)
+                       || watched == saveButton_ || watched == moreButton_ || watched == deleteDraftButton_)
                    && toolbarHideTimer_) {
             toolbarHideTimer_->stop();
         }

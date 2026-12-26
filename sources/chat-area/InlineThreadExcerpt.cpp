@@ -64,10 +64,13 @@ private:
 class InlineThreadExcerpt final : public QWidget {
 public:
     InlineThreadExcerpt(Account& account, BackendChannel& channel, QString root,
-                        bool preview, QWidget* parent)
-        : QWidget(parent), channel_(channel), root_(root)
+                        ThreadExcerptMode mode, QWidget* parent)
+        : QWidget(parent), channel_(channel), root_(root), full_(mode == ThreadExcerptMode::Full)
     {
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        const bool preview = mode == ThreadExcerptMode::Composer;
+        QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        policy.setHeightForWidth(full_);
+        setSizePolicy(policy);
         setAttribute(Qt::WA_TransparentForMouseEvents, !preview);
         if (preview) {
             setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -100,13 +103,23 @@ public:
 
     QSize sizeHint() const override { return {100, fontMetrics().lineSpacing() + 4}; }
 
+    int heightForWidth(int width) const override
+    {
+        if (!full_ || width <= 0) return -1;
+        return fontMetrics().boundingRect(QRect(0, 0, width, QWIDGETSIZE_MAX),
+                                          WrapFlags, text_).height() + 4;
+    }
+
 private:
+    static constexpr int WrapFlags = Qt::TextWordWrap | Qt::TextWrapAnywhere;
+
     void refresh()
     {
         const auto* post = channel_.postIdToPost.value(root_);
         constexpr int limit = 256;
-        auto snippet = post ? post->message.left(limit).simplified() : QString();
-        if (post && post->message.size() > limit) {
+        QString snippet;
+        if (post) snippet = full_ ? post->message : post->message.left(limit).simplified();
+        if (!full_ && post && post->message.size() > limit) {
             snippet.truncate(limit - 1);
             if (!snippet.isEmpty() && snippet.at(snippet.size() - 1).isHighSurrogate())
                 snippet.chop(1);
@@ -117,6 +130,7 @@ private:
             : post->isDeleted ? tr("Deleted message")
             : snippet.isEmpty() ? tr("Attachment") : snippet;
         refreshContext();
+        if (full_) updateGeometry();
         update();
     }
 
@@ -177,6 +191,11 @@ private:
         const auto metrics = fontMetrics();
         const QRect area = rect().adjusted(link_ ? link_->width() + 4 : 0, 0, 0, 0);
         if (area.isEmpty()) return;
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        if (full_) {
+            painter.drawText(area, Qt::AlignVCenter | WrapFlags, text_);
+            return;
+        }
         if (area.width() != labelWidth_) {
             labelWidth_ = area.width();
             label_ = metrics.elidedText(text_, Qt::ElideRight, area.width());
@@ -191,7 +210,6 @@ private:
                 }
             }
         }
-        painter.setPen(palette().color(QPalette::PlaceholderText));
         painter.drawText(area, Qt::AlignVCenter | Qt::TextSingleLine, label_);
     }
 
@@ -200,12 +218,13 @@ private:
     int labelWidth_ = -1;
     ThreadPreviewLink* link_ = nullptr;
     bool existing_ = false;
+    const bool full_;
 };
 }
 
 QWidget* createInlineThreadExcerpt(Account& account, BackendChannel& channel,
-                                   const QString& root, bool preview, QWidget* parent)
+                                   const QString& root, ThreadExcerptMode mode, QWidget* parent)
 {
-    return new InlineThreadExcerpt(account, channel, root, preview, parent);
+    return new InlineThreadExcerpt(account, channel, root, mode, parent);
 }
 }

@@ -234,18 +234,7 @@ void NavigationUiController::setupMainWindow()
             QWidget* page = mainStack->widget(index);
             const bool chatSurface = qobject_cast<ChatArea*>(page) != nullptr;
             if (!chatSurface) {
-                if (auto* collection = qobject_cast<PostCollectionView*>(page)) {
-                    recordCollection(collection);
-                }
-                // Saved/Drafts/Search are central surfaces just like channels.
-                // They replace only the central tab surface; a docked thread on
-                // the right remains an independent presentation pane.
-                if (!switchingTabs && navigationSurfaceStack && mainStack) {
-                    navigationSurfaceStack->setCurrentWidget(mainStack);
-                }
-                if (navigationTabs) {
-                    navigationTabs->hide();
-                }
+                presentCollection(qobject_cast<PostCollectionView*>(page));
                 return;
             }
 
@@ -1602,6 +1591,20 @@ void NavigationUiController::recordArea(ChatArea* area)
         return;
     }
     recordLocation(next, area);
+}
+
+void NavigationUiController::presentCollection(PostCollectionView* page)
+{
+    if (page && mainStack && mainStack->currentWidget() != page) {
+        mainStack->setCurrentWidget(page);
+        return; // currentChanged completes presentation.
+    }
+    // A thread tab can cover an unchanged main stack. Reopening its current
+    // collection must restore the surface even without currentChanged.
+    if (page) recordCollection(page);
+    if (!switchingTabs && navigationSurfaceStack && mainStack)
+        navigationSurfaceStack->setCurrentWidget(mainStack);
+    if (navigationTabs) navigationTabs->hide();
 }
 
 void NavigationUiController::recordCollection(PostCollectionView* page)

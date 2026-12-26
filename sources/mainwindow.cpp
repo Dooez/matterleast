@@ -1307,7 +1307,7 @@ void MainWindow::showCollectionPage(PostCollectionView* page)
     if (ui->chatAreaStackedWidget->indexOf(page) < 0) {
         ui->chatAreaStackedWidget->addWidget(page);
     }
-    ui->chatAreaStackedWidget->setCurrentWidget(page);
+    NavigationUiController::instance(*this).presentCollection(page);
 }
 
 void MainWindow::openMessageSearch()

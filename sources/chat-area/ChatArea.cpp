@@ -914,7 +914,7 @@ void ChatArea::replyInline(const QString& root)
     auto* layout = new QHBoxLayout(inlinePreview);
     layout->setContentsMargins(2, 2, 2, 1);
     layout->setSpacing(4);
-    layout->addWidget(createInlineThreadExcerpt(account_, channel, root, true, inlinePreview));
+    layout->addWidget(createInlineThreadExcerpt(account_, channel, root, ThreadExcerptMode::Composer, inlinePreview));
     auto* cancel = QuotedReplyController::addCloseButton(*layout);
     cancel->setAccessibleName(tr("Cancel thread reply"));
     cancel->setToolTip(cancel->accessibleName());
@@ -1362,8 +1362,8 @@ void ChatArea::restoreDraftAndFocus(const QString& draftKey)
     goToNewest();
     if (ui && ui->outgoingPostCreator) {
         ui->outgoingPostCreator->restorePersistentDraft(draftKey);
+        ui->outgoingPostCreator->focusForTyping();
     }
-    focusComposer();
 }
 
 void ChatArea::flashVisibleAttention()

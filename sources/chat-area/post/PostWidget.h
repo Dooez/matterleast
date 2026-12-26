@@ -122,6 +122,13 @@ public:
     QWidget* threadHintAnchor() const;
     QWidget* menuHintAnchor() const;
     QWidget* headerHintAnchor() const;
+    void enableCollectionMenu(bool saved, std::function<void()> deleteDraft = {})
+    {
+        collectionMenu_ = true;
+        savedCollection_ = saved;
+        refreshSaveAffordance();
+        deleteDraft_ = std::move(deleteDraft);
+    }
     void openHintMenu(const QPoint& globalPos);
     bool scheduledActionsEnabled() const { return scheduledActions_; }
     bool containsDefaultClick(const QPoint& position) const;
@@ -258,6 +265,7 @@ private:
     static QPushButton* createHoverButton(QWidget* parent, const QString& resource, const QString& tooltip);
     static QPushButton* createThreadFollowButton(QWidget* parent);
     void inviteEphemeralMentionedUsers();
+    bool supportsHoverActions() const { return presentationMode_ == PresentationMode::Interactive || deleteDraft_; }
     bool refreshHoverVisibility();
     void animateHoverActions(bool visible, bool immediate = false);
     void positionHoverActions();
@@ -349,6 +357,10 @@ private:
     QPushButton*                       pendingRetryButton_ = nullptr;
     QPushButton*                       pendingCancelButton_ = nullptr;
     std::function<void()>              pendingRetry_;
+    bool collectionMenu_ = false;
+    bool savedCollection_ = false;
+    bool isSavedMessage() const;
+    std::function<void()> deleteDraft_;
     std::function<void()>              pendingCancel_;
     QFrame*                            hoverActions_ = nullptr;
     QWidget*                           reactionQuickBarSlot_ = nullptr;

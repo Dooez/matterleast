@@ -253,7 +253,7 @@ PostWidget::PostWidget(Account& account,
         connect(inlineThreadButton_, &QPushButton::clicked, this, &PostWidget::openThreadWindow);
         ui->horizontalLayout->insertWidget(index, inlineThreadButton_, 0, Qt::AlignVCenter);
         ui->horizontalLayout->insertWidget(index + 1,
-            createInlineThreadExcerpt(account, chatArea->getChannel(), post.root_id, false, this), 1);
+            createInlineThreadExcerpt(account, chatArea->getChannel(), post.root_id, ThreadExcerptMode::Compact, this), 1);
     }
     ui->time->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     ui->time->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -362,7 +362,7 @@ PostWidget::PostWidget(Account& account,
         refreshSaveAffordance();
         connect(saveAffordance_, &QPushButton::clicked, this, [this] {
             if (session() && !this->post.isDeleted) {
-                session()->setPostSaved(this->post.id, !session()->isPostFlagged(this->post.id));
+                session()->setPostSaved(this->post.id, !isSavedMessage());
             }
         });
 
@@ -1156,7 +1156,7 @@ void PostWidget::setWholeMessageSelected(bool selected)
 
 void PostWidget::setHovered(bool hovered, bool immediate)
 {
-    if (presentationMode_ != PresentationMode::Interactive) {
+    if (!supportsHoverActions()) {
         hovered_ = false;
         animateHoverActions(false, immediate);
         return;
@@ -1594,8 +1594,8 @@ bool PostWidget::refreshHoverVisibility()
 {
     const bool root = parentChatArea && !parentChatArea->isThread && post.root_id.isEmpty();
     const bool mixed = parentChatArea && !parentChatArea->isThread && parentChatArea->inlineThreads();
-    const auto show = [](QWidget* button, const char* id, bool eligible = true) {
-        const int position = button && eligible ? ContextMenus::hoverPosition(id) : -1;
+    const auto show = [this](QWidget* button, const char* id, bool eligible = true) {
+        const int position = button && eligible && !deleteDraft_ ? ContextMenus::hoverPosition(id) : -1;
         if (button) button->setVisible(position >= 0);
         return qMakePair(position, button);
     };
@@ -1607,6 +1607,7 @@ bool PostWidget::refreshHoverVisibility()
         show(saveAffordance_, ContextMenus::Id::Save),
         show(moreAffordance_, ContextMenus::Id::More)
     };
+    if (deleteDraft_) return ContextMenus::hoverPosition(ContextMenus::Id::DeleteDraft) >= 0;
     std::sort(buttons.begin(), buttons.end(), [](const auto& a, const auto& b) {
         return a.first < b.first;
     });
@@ -1623,7 +1624,7 @@ bool PostWidget::refreshHoverVisibility()
 void PostWidget::animateHoverActions(bool visible, bool immediate)
 {
     visible = visible
-        && presentationMode_ == PresentationMode::Interactive
+        && supportsHoverActions()
         && !wholeMessageSelectionMode_ && !post.isDeleted;
     hoverActionsWanted_ = visible;
 
@@ -2115,11 +2116,17 @@ void PostWidget::updateTimestampPalette()
     }
 }
 
+bool PostWidget::isSavedMessage() const
+{
+    // Flagged results can arrive before the preference snapshot.
+    return savedCollection_ || (session() && session()->isPostFlagged(post.id));
+}
+
 void PostWidget::refreshSaveAffordance()
 {
     if (!saveAffordance_) return;
     const auto* transport = session();
-    const bool saved = transport && transport->isPostFlagged(post.id);
+    const bool saved = isSavedMessage();
     const QString text = saved ? tr("Remove from saved") : tr("Save message");
     saveAffordance_->setEnabled(transport != nullptr);
     saveAffordance_->setProperty(ThemeIconResourceProperty, savedPostIconPath(saved));
@@ -2499,6 +2506,12 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
                 formatForClipboardSelection(messageOnly));
         });
 
+        if (deleteDraft_) {
+            auto* action = menu.addAction(icon(QStringLiteral(":/icons/trash")),
+                QCoreApplication::translate("ContextMenus", "Delete draft"));
+            action->setProperty("contextEntry", ContextMenus::Id::DeleteDraft);
+            connect(action, &QAction::triggered, this, deleteDraft_);
+        }
         if (presentationMode_ == PresentationMode::Pending && pendingCancel_) {
             menu.addSeparator();
             QAction* cancelAction = menu.addAction(
@@ -2659,7 +2672,7 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
     if (auto* follow = addThreadFollowAction(menu))
         follow->setProperty("contextEntry", ContextMenus::Id::Follow);
 
-    const bool saved = session() && session()->isPostFlagged(post.id);
+    const bool saved = isSavedMessage();
     QAction* saveAction = menu.addAction(
         icon(savedPostIconPath(saved)),
         saved ? tr("Remove from saved") : tr("Save message"));
@@ -3656,22 +3669,27 @@ void PostWidget::activateDefault()
 
 QWidget* PostWidget::headerHintAnchor() const
 {
-    for (QLabel* label : {editedIndicator_, ui->time, continuationTime_})
-        if (label && label->isVisible() && !label->visibleRegion().isEmpty()) return label;
+    if (ui->authorName->isVisible() && !ui->authorName->visibleRegion().isEmpty())
+        return ui->authorName;
+    for (auto* browser : messageContent->findChildren<QTextBrowser*>(QStringLiteral("messageRichText"))) {
+        auto* view = browser->viewport();
+        if (view->isVisible() && !view->visibleRegion().isEmpty())
+            return view;
+    }
     return menuHintAnchor();
 }
 
 QWidget* PostWidget::menuHintAnchor() const
 {
-    if (!parentChatArea || post.id.isEmpty() || post.isDeleted || !presentationActive()
-        || wholeMessageSelectionMode_ || presentationMode_ != PresentationMode::Interactive)
+    if (post.id.isEmpty() || post.isDeleted || !presentationActive() || wholeMessageSelectionMode_
+        || (!collectionMenu_ && (!parentChatArea || presentationMode_ != PresentationMode::Interactive)))
         return nullptr;
     return ui->postBody;
 }
 
 QWidget* PostWidget::threadHintAnchor() const
 {
-    if (!menuHintAnchor() || parentChatArea->isThread) return nullptr;
+    if (!parentChatArea || !menuHintAnchor() || parentChatArea->isThread) return nullptr;
 
     // The keyboard shortcut can target the body even when mouse clicks
     // on messages are disabled.

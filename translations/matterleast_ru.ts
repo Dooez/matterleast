@@ -7721,11 +7721,6 @@ Channel: %3</source>
         <translation>Открепить сообщение</translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1220"/>
-        <source>Delete draft</source>
-        <translation>Удалить черновик</translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1222"/>
         <source>Remove from saved</source>
         <translation>Убрать из сохранённых</translation>
@@ -13036,6 +13031,10 @@ Failed to change plugin state.</source>
 </context>
 <context>
     <name>ContextMenus</name>
+    <message>
+        <source>Delete draft</source>
+        <translation>Удалить черновик</translation>
+    </message>
     <message>
         <source>Show hidden actions</source>
         <translation>Показать скрытые действия</translation>

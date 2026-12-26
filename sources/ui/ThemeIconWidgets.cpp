@@ -405,7 +405,8 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
 
     const QPalette::ColorGroup group = isEnabled() || toolbarAction
         ? QPalette::Active : QPalette::Disabled;
-    const bool checkedToolbarAction = toolbarAction && isChecked();
+    const bool accentGlyph = toolbarAction && isChecked() && property(ThemeIconAccentSelectionProperty).toBool();
+    const bool checkedToolbarAction = toolbarAction && isChecked() && !accentGlyph;
     const bool subtext = property(ThemeIconSubtextProperty).toBool();
     QColor color = currentPalette.color(group, subtext ? QPalette::PlaceholderText : QPalette::ButtonText);
     if (checkedToolbarAction) {
@@ -421,7 +422,9 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
 
-    paintButtonFeedback(painter, *this, toolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
+    if (accentGlyph && isEnabled())
+        painter.fillRect(rect(), currentPalette.brush(QPalette::Button));
+    paintButtonFeedback(painter, *this, checkedToolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
 
     const QString resource = symbolicResource();
     // Some toolbar glyphs are already supplied as symbolic QIcons by the
@@ -480,15 +483,16 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
             const int count = property(ThemeIconCountProperty).toInt();
             if (count > 0) {
                 QFont badgeFont = font();
-                badgeFont.setPixelSize(qMax(9, targetSize.height() / 2));
+                badgeFont.setPixelSize(qBound(9, targetSize.height() / 2, 11));
                 badgeFont.setBold(true);
                 painter.setFont(badgeFont);
                 const QFontMetrics metrics(badgeFont);
                 const QString label = count > 99 ? QStringLiteral("99+") : QString::number(count);
                 const int h = metrics.height() + 2;
                 const int w = qMax(h, metrics.horizontalAdvance(label) + 6);
-                const QRect badge(qMin(width() - w, (width() + targetSize.width()) / 2 - 3),
-                                  qMax(0, (height() - targetSize.height() - h) / 2), w, h);
+                // Overlap the empty corner below the pencil, keeping long labels inside the button.
+                const QRect badge(qMin(width() - w, width() / 2 + 5),
+                                  qMin(height() - h, height() / 2 + 4), w, h);
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(currentPalette.brush(checkedToolbarAction
                     ? QPalette::HighlightedText : QPalette::Highlight));

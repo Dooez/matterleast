@@ -16,7 +16,8 @@ enum Command {
 };
 
 enum Scope { Timeline = 1, SidebarList = 2, Editor = 4, OtherPane = 8,
-             Panes = Timeline | SidebarList | OtherPane, Everywhere = Panes | Editor };
+             Collection = 16, Lists = Timeline | SidebarList | Collection,
+             Panes = Lists | OtherPane, Everywhere = Panes | Editor };
 struct Binding {
     const char* name;
     const char* title;
@@ -27,15 +28,15 @@ struct Binding {
 };
 
 inline constexpr Binding commands[] = {
-    {"down", QT_TRANSLATE_NOOP("VimOptions", "Scroll down"), "J", Timeline | SidebarList, Binding::Movement},
-    {"up", QT_TRANSLATE_NOOP("VimOptions", "Scroll up"), "K", Timeline | SidebarList, Binding::Movement},
-    {"halfDown", QT_TRANSLATE_NOOP("VimOptions", "Half page down"), "Ctrl+D", Timeline | SidebarList, Binding::Movement},
-    {"halfUp", QT_TRANSLATE_NOOP("VimOptions", "Half page up"), "Ctrl+U", Timeline | SidebarList, Binding::Movement},
-    {"previousRow", QT_TRANSLATE_NOOP("VimOptions", "Previous message or conversation"), "Up", Timeline | SidebarList, Binding::Movement},
-    {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down", Timeline | SidebarList, Binding::Movement},
+    {"down", QT_TRANSLATE_NOOP("VimOptions", "Scroll down"), "J", Lists, Binding::Movement},
+    {"up", QT_TRANSLATE_NOOP("VimOptions", "Scroll up"), "K", Lists, Binding::Movement},
+    {"halfDown", QT_TRANSLATE_NOOP("VimOptions", "Half page down"), "Ctrl+D", Lists, Binding::Movement},
+    {"halfUp", QT_TRANSLATE_NOOP("VimOptions", "Half page up"), "Ctrl+U", Lists, Binding::Movement},
+    {"previousRow", QT_TRANSLATE_NOOP("VimOptions", "Previous message or conversation"), "Up", Lists, Binding::Movement},
+    {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down", Lists, Binding::Movement},
     {"back", QT_TRANSLATE_NOOP("VimOptions", "Back in history"), "Ctrl+O", Everywhere},
     {"forward", QT_TRANSLATE_NOOP("VimOptions", "Forward in history"), "Ctrl+I", Everywhere},
-    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of sidebar"), "Shift+G", Timeline | SidebarList, Binding::Local},
+    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of sidebar"), "Shift+G", Lists, Binding::Local},
     {"nextTab", QT_TRANSLATE_NOOP("VimOptions", "Next tab"), "G, T", Everywhere},
     {"previousTab", QT_TRANSLATE_NOOP("VimOptions", "Previous tab"), "G, Shift+T", Everywhere},
     {"channels", QT_TRANSLATE_NOOP("VimOptions", "Focus Channels"), "G, C", Everywhere},

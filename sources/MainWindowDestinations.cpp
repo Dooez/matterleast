@@ -96,11 +96,15 @@ QWidget* MainWindow::createDestinationBar(QWidget* parent)
     auto* layout = new QVBoxLayout(bar);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    auto* divider = new QWidget(bar);
-    divider->setFixedHeight(1);
-    divider->setBackgroundRole(QPalette::Mid);
-    divider->setAutoFillBackground(true);
-    layout->addWidget(divider);
+    const auto makeDivider = [bar] {
+        auto* divider = new QWidget(bar);
+        divider->setBackgroundRole(QPalette::Mid);
+        divider->setAutoFillBackground(true);
+        return divider;
+    };
+    auto* topDivider = makeDivider();
+    topDivider->setFixedHeight(1);
+    layout->addWidget(topDivider);
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(0);
     layout->addLayout(buttons);
@@ -111,10 +115,16 @@ QWidget* MainWindow::createDestinationBar(QWidget* parent)
         button->setObjectName(name);
         button->setAccessibleName(title);
         button->setProperty(ThemeIconToolbarProperty, true);
+        button->setProperty(ThemeIconAccentSelectionProperty, true);
         button->setCheckable(true);
         button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
         // The bookmark fills 13/16 of its canvas, the other glyphs about 18/24.
-        sizeInterfaceAction(button, destination == SidebarItem::SavedDestination ? 19 : 21);
+        sizeInterfaceAction(button, destination == SidebarItem::SavedDestination ? 24 : 26);
+        if (buttons->count()) {
+            auto* separator = makeDivider();
+            separator->setFixedWidth(1);
+            buttons->addWidget(separator);
+        }
         buttons->addWidget(button, 1);
         destinationButtons.insert(destination, button);
 

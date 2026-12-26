@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "ChatArea.h"
+#include "post-collection/PostCollectionView.h"
+#include "post-collection/CollectionRow.h"
+#include <QAbstractButton>
 #include "backend/Account.h"
 #include "navigation/AppNavigationService.h"
-#include <QLabel>
 #include "ChatLogWidget.h"
 #include "outgoing-post/OutgoingPostCreator.h"
 #include "navigation/LinkHints.h"
@@ -22,6 +24,7 @@
 #include <QTextBrowser>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QUrl>
 #include <algorithm>
 #include <utility>
@@ -37,10 +40,12 @@ struct Target {
     QPoint local;
     QPoint position;
     QString ownerId;
-    enum Kind { Link, Header, Thread } kind = Link;
+    enum Kind { Link, Header, Thread, Title, Balloon } kind = Link;
+    int lineHeight = 0;
+    int rightOffset = 0;
 };
 
-QVector<Target> visibleTargets(ChatLogWidget& log, bool menus, bool vim)
+QVector<Target> visibleTargets(PostListWidget& log, bool menus, bool vim)
 {
     QVector<Target> result;
     const auto range = log.visibleRange();
@@ -48,15 +53,37 @@ QVector<Target> visibleTargets(ChatLogWidget& log, bool menus, bool vim)
     for (int i = range.first; i <= range.last; ++i) {
         auto* row = log.itemWidget(i);
         if (!row || !row->isVisible()) continue;
-        if (auto* post = qobject_cast<PostWidget*>(row)) {
+        auto* entry = dynamic_cast<CollectionRow*>(row);
+        auto* post = entry ? entry->message : qobject_cast<PostWidget*>(row);
+        if (entry && vim && post) {
+            const auto add = [&](QAbstractButton* button, Target::Kind kind) {
+                if (!button || !button->isEnabled() || !button->isVisible()) return;
+                const auto bounds = button->visibleRegion().boundingRect();
+                if (bounds.isEmpty()) return;
+                const auto point = bounds.center();
+                result.push_back({button, nullptr, post, {}, point, button->mapTo(log.viewport(), point),
+                                  post->post.id, kind, bounds.height(), bounds.right() + 1 - point.x()});
+            };
+            add(entry->title, Target::Title);
+            add(entry->thread, Target::Balloon);
+        }
+        if (post) {
             if (vim && post->menuHintAnchor()) {
                 QWidget* header = post->headerHintAnchor();
                 const auto bounds = header->visibleRegion().boundingRect();
-                const QPoint point(bounds.right(), header == post->menuHintAnchor()
-                    ? bounds.top() + qMin(10, bounds.height()/2) : bounds.center().y());
+                QPoint point(bounds.left(), bounds.center().y());
+                int lineHeight = header->height();
+                auto* browser = qobject_cast<QTextBrowser*>(header->parentWidget());
+                if (browser) {
+                    const auto caret = browser->cursorRect(browser->cursorForPosition(bounds.topLeft()));
+                    lineHeight = caret.height();
+                    point = bounds.contains(caret.center()) ? caret.center() : bounds.topLeft();
+                } else if (header == post->menuHintAnchor()) {
+                    point.setY(bounds.top() + qMin(10, bounds.height() / 2));
+                }
                 if (header->visibleRegion().contains(point))
-                    result.push_back({header, nullptr, post, {}, point,
-                                      header->mapTo(log.viewport(), point), post->post.id, Target::Header});
+                    result.push_back({header, browser, post, {}, point,
+                                      header->mapTo(log.viewport(), point), post->post.id, Target::Header, lineHeight});
             }
             if (auto* anchor = menus ? post->menuHintAnchor() : post->threadHintAnchor()) {
                 const auto clip = anchor->visibleRegion();
@@ -71,7 +98,9 @@ QVector<Target> visibleTargets(ChatLogWidget& log, bool menus, bool vim)
                                  qMin(bounds.bottom(), bounds.top() + 10))
                         : bounds.center();
                     result.push_back({anchor, nullptr, post, {}, point,
-                                      anchor->mapTo(log.viewport(), point), post->post.id, menus ? Target::Header : Target::Thread});
+                                      anchor->mapTo(log.viewport(), point), post->post.id,
+                                      menus ? Target::Header : Target::Thread, bounds.height(),
+                                      bounds.right() + 1 - point.x()});
                 }
             }
         }
@@ -82,29 +111,46 @@ QVector<Target> visibleTargets(ChatLogWidget& log, bool menus, bool vim)
             if (clip.isEmpty()) continue;
             QTextCursor cursor(browser->document());
             for (auto block = browser->document()->begin(); block.isValid(); block = block.next()) {
-                QString previous;
                 for (auto it = block.begin(); !it.atEnd(); ++it) {
                     const auto fragment = it.fragment();
                     const auto format = fragment.charFormat();
                     const auto href = format.anchorHref();
-                    if (href.isEmpty() || format.isImageFormat()) {
-                        previous.clear();
-                        continue;
+                    if (href.isEmpty() || format.isImageFormat()) continue;
+                    // One link may span multiple differently styled fragments.
+                    int end = fragment.position() + fragment.length();
+                    auto next = it;
+                    while (!(++next).atEnd()) {
+                        const auto part = next.fragment();
+                        if (part.charFormat().anchorHref() != href || part.charFormat().isImageFormat())
+                            break;
+                        end += part.length();
+                        it = next;
                     }
-                    if (href == previous) continue;
-                    // A wrapped link can begin outside the viewport. Only mark
-                    // a position the browser itself resolves to this anchor.
-                    const int end = fragment.position() + fragment.length();
+                    // A wrapped link can begin outside the viewport.
                     for (int p = fragment.position(); p < end; ++p) {
                         cursor.setPosition(p);
                         const auto caret = browser->cursorRect(cursor);
                         if (caret.top() > view->height()) break;
                         const QPoint point = caret.center();
                         if (!clip.contains(point) || browser->anchorAt(point) != href) continue;
-                        auto* owner = qobject_cast<PostWidget*>(row);
+                        auto* owner = post;
                         result.push_back({view, browser, owner, href, point, view->mapTo(log.viewport(), point),
                                           owner ? owner->post.id : QString()});
-                        previous = href;
+                        if (vim) {
+                            // Keep the validated hit point for activation. Measure the
+                            // visible line separately, including changes in link styling.
+                            auto& target = result.last();
+                            target.lineHeight = caret.height();
+                            const int start = p - block.position();
+                            const auto line = block.layout()->lineForTextPosition(start);
+                            if (line.isValid()) {
+                                const int limit = line.textStart() + line.textLength();
+                                const int last = end - block.position();
+                                const int edge = qRound(line.cursorToX(qMin(last, limit) - 1, QTextLine::Trailing)
+                                                        - line.cursorToX(start));
+                                target.rightOffset = qBound(0, edge, view->width() - point.x());
+                            }
+                        }
                         break;
                     }
                 }
@@ -120,7 +166,7 @@ QVector<Target> visibleTargets(ChatLogWidget& log, bool menus, bool vim)
 
 class HintOverlay final : public QWidget {
 public:
-    HintOverlay(ChatLogWidget& chatLog, OutgoingPostCreator* editor, ChatArea::HintMode mode)
+    HintOverlay(PostListWidget& chatLog, OutgoingPostCreator* editor, ChatArea::HintMode mode)
         : QWidget(chatLog.viewport()), log(&chatLog), composer(editor), hints(0),
           vim(mode != ChatArea::HintMode::Standard), inverted(mode == ChatArea::HintMode::FollowTab)
     {
@@ -139,8 +185,8 @@ public:
         refreshTimer.setInterval(80);
         connect(&refreshTimer, &QTimer::timeout, this, &HintOverlay::rebuild);
         connect(log->verticalScrollBar(), &QScrollBar::valueChanged, this, &HintOverlay::invalidate);
-        connect(log, &ChatLogWidget::visibleRangeChanged, this, &HintOverlay::invalidate);
-        connect(log, &ChatLogWidget::materializedRangeChanged, this, &HintOverlay::invalidate);
+        connect(log, &PostListWidget::visibleRangeChanged, this, &HintOverlay::invalidate);
+        connect(log, &PostListWidget::materializedRangeChanged, this, &HintOverlay::invalidate);
         rebuild();
         show();
         raise();
@@ -330,11 +376,19 @@ private:
             const bool follow = vim && post && post->menuHintAnchor();
             const bool newTab = follow
                 && inverted != key->modifiers().testFlag(VimOptions::modifier());
-            if ((vim && target.kind == Target::Thread && post && post->threadHintAnchor() == target.anchor)
-                || (target.kind == Target::Header && post && (follow || post->menuHintAnchor() == target.anchor))) {
+            if (target.kind == Target::Title || target.kind == Target::Balloon) {
+                auto* entry = dynamic_cast<CollectionRow*>(target.anchor->parentWidget());
+                if (!entry || !post || !target.anchor->isEnabled() || !post->account()) return true;
+                if (target.kind == Target::Title) entry->jump(newTab);
+                else if (newTab) post->account()->navigation().openThreadInTab(post->post.channel_id, post->post.root_id);
+                else entry->thread->click();
+            } else if (target.kind == Target::Header && post && (follow || post->menuHintAnchor() == target.anchor)) {
                 post->openHintMenu(target.anchor->mapToGlobal(target.local));
             } else if (target.kind == Target::Thread && post && post->threadHintAnchor() == target.anchor) {
-                post->openThreadWindow();
+                if (newTab)
+                    post->openThreadInNewTab();
+                else
+                    post->openThreadWindow();
             } else if (target.kind == Target::Link) {
                 if (newTab && post->account()
                     && !target.href.startsWith(QStringLiteral("mattermost-user:"))
@@ -364,23 +418,35 @@ private:
         for (int i = 0; i < targets.size(); ++i) {
             if (!hints.matches(i)) continue;
             const auto text = QString::fromStdString(hints.label(i)).mid(hints.typed());
-            const int w = metrics.horizontalAdvance(text) + 10;
-            const int h = metrics.height() + 4;
+            // A grouped row can be shorter than the interface font. Keep its
+            // hint on the same line even when the typed prefix changes.
+            const bool beforeMessage = vim && targets[i].kind == Target::Header;
+            const int h = beforeMessage ? qMin(metrics.height() + 4, targets[i].lineHeight)
+                                        : metrics.height() + 4;
+            auto labelFont = font();
+            if (h < metrics.height() + 4)
+                labelFont.setPixelSize(qMax(1, (h - 2) * QFontInfo(labelFont).pixelSize() / metrics.height()));
+            painter.setFont(labelFont);
+            const int w = painter.fontMetrics().horizontalAdvance(text) + 10;
             const auto point = targets[i].position;
-            // Keep the activation point inside the label for hit validation.
-            // Only the painted badge sits beyond its trailing edge.
-            const bool afterLabel = targets[i].kind == Target::Header && qobject_cast<QLabel*>(targets[i].anchor.data());
-            const int x = point.x() + (afterLabel ? 5 : -4);
+            int x = point.x() - 4 - (beforeMessage ? w : 0);
             int y = point.y() - h / 2;
-            if (afterLabel && x + w > width()) {
-                const auto* label = targets[i].anchor.data();
-                y = point.y() - targets[i].local.y() + label->height() + 2;
-                if (y + h > height()) y = point.y() - targets[i].local.y() - h - 2;
+            if (targets[i].kind == Target::Title) {
+                // Use the jump icon so the adjacent thread balloon stays visible.
+                x = point.x() - targets[i].local.x();
+            } else if (vim && !beforeMessage) {
+                x = point.x() + targets[i].rightOffset + 4;
+                if (x + w > width()) {
+                    // At the viewport edge keep the label clear of the target.
+                    const int offset = targets[i].lineHeight / 2 + 3;
+                    y = point.y() + offset;
+                    if (y + h > height()) y = point.y() - offset - h;
+                }
             }
             QRect badge(qBound(0, x, qMax(0, width() - w)),
                         qBound(0, y, qMax(0, height() - h)), w, h);
             const auto initial = badge;
-            for (int step = 1; occupied.intersects(badge) && step <= 8; ++step) {
+            for (int step = 1; !beforeMessage && occupied.intersects(badge) && step <= 8; ++step) {
                 const int distance = (step + 1) / 2 * (h + 1);
                 const auto candidate = initial.translated(0, step % 2 ? -distance : distance);
                 if (rect().contains(candidate)) badge = candidate;
@@ -391,7 +457,7 @@ private:
         }
     }
 
-    QPointer<ChatLogWidget> log;
+    QPointer<PostListWidget> log;
     QPointer<OutgoingPostCreator> composer;
     QVector<Target> targets;
     QVector<QMetaObject::Connection> documentConnections;
@@ -404,6 +470,13 @@ private:
     int composerFocusKey = -1;
 };
 } // namespace
+
+void PostCollectionView::openVimHints(bool newTab)
+{
+    auto* view = vimList();
+    if (view && view->isVisible())
+        new HintOverlay(*view, nullptr, newTab ? ChatArea::HintMode::FollowTab : ChatArea::HintMode::Follow);
+}
 
 ChatLogWidget* ChatArea::chatLog() const { return ui->listWidget; }
 OutgoingPostCreator* ChatArea::composer() const { return ui->outgoingPostCreator; }
