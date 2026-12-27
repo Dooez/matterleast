@@ -104,8 +104,17 @@ In all desktop message collections, the leading jump icon and channel title
 form one link to the exact message or draft. For replies, a separate neutral balloon opens
 the thread. Drafts wrap the full thread starter beside the title and balloon.
 Search, Saved, Recent Mentions and pinned previews keep a compact, single-line excerpt.
-Only pinned previews offer Unpin message on the configurable hover toolbar.
-The action stays disabled for the target message while its request is pending.
+
+The channel header reads the pin count directly from the channel. Opening
+Pinned creates the preview on first use. Closing it releases its rows and
+snapshot references. Later pin updates rebuild the list only while it is open.
+
+A collection reads resident starters immediately. Each visible list requests
+up to four missing starters at once, sharing a lookup for replies with the
+same channel and root. Prefetched rows outside the viewport create no demand.
+When a lookup finishes, the list checks the current viewport again. A failed
+lookup shows an unavailable starter and does not retry on every layout pass.
+Recreating the row or reconnecting permits another attempt.
 
 Drafts and Saved have no separate trash button. Delete draft is a configurable
 message menu action and the only hover action on Drafts rows. It immediately removes the

@@ -757,7 +757,7 @@ private slots:
         QVERIFY(!directory.channelAt(0));
     }
 
-    void hiddenPinnedRepliesDoNotLoadStarters()
+    void pinnedStarterRequestsFollowVisibleRows()
     {
         Server server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -775,15 +775,19 @@ private slots:
             pins.insert(replyId(i, 1), post(i, 1));
         }
         channel->addPinnedPosts(order, pins);
-        ChatArea area(&fixture.account, *channel, QString(), false);
-        area.resize(800, 640);
-        area.show();
-        QTest::qWait(250);
-        QVERIFY(!area.findChild<PostCollectionView*>());
-        QVERIFY(server.postLookups.isEmpty());
+        {
+            ChatArea area(&fixture.account, *channel, QString(), false);
+            area.resize(800, 640);
+            area.show();
+            QTest::qWait(250);
+            QVERIFY(!area.findChild<PostCollectionView*>());
+            QVERIFY(server.postLookups.isEmpty());
+        }
 
         // Two visible replies share a missing starter. Scroll while the
         // first batch is outstanding and leave the middle off screen.
+        fixture.account.posts().recordChannelOpened(channel->id);
+        fixture.account.posts().cachePostObject(post(1));
         order.prepend(replyId(1, 2));
         pins.insert(replyId(1, 2), post(1, 2));
         channel->addPinnedPosts(order, pins);
@@ -795,6 +799,13 @@ private slots:
         auto* list = preview.vimList();
         QTRY_COMPARE(server.postLookups.size(), 4);
         QCOMPARE(server.postLookups.count(rootId(1)), 1);
+        // A cache hit can populate both excerpts before HTTP validation.
+        for (int index : {0, 1}) {
+            auto* top = static_cast<CollectionRow*>(list->itemWidget(index));
+            QVERIFY(top && top->excerpt);
+            QTRY_COMPARE(top->excerpt->accessibleName(), post(1).value("message").toString());
+        }
+        QCOMPARE(server.postLookups.size(), 4);
         server.failPost = true;
         list->scrollToEnd();
         QTRY_VERIFY(server.postLookups.contains(rootId(100)));
@@ -804,6 +815,17 @@ private slots:
         QTRY_COMPARE(row->excerpt->accessibleName(), QStringLiteral("Thread starter unavailable"));
         QTest::qWait(300);
         QCOMPARE(server.postLookups.count(rootId(100)), 1);
+
+        server.failPost = false;
+        list->scrollToIndex(50, LongListWidget::Alignment::Top);
+        QTRY_VERIFY(server.postLookups.contains(rootId(50)));
+        auto* middle = static_cast<CollectionRow*>(list->itemWidget(50));
+        QVERIFY(middle && middle->excerpt);
+        QPointer<InlineThreadExcerpt> excerpt(middle->excerpt);
+        backend.getStorage().eraseChannel(*channel);
+        QTest::qWait(300);
+        QVERIFY(excerpt);
+        QCOMPARE(excerpt->accessibleName(), QStringLiteral("Thread starter unavailable"));
     }
 
     void sharedPostActionsUseAccountStateAndWireIdentity()
@@ -4387,6 +4409,9 @@ private slots:
         press(Qt::Key_X);
         QVERIFY(opened->composer()->toPlainText().contains(QLatin1Char('x')));
         QTest::keyClick(opened->composer(), Qt::Key_BracketLeft, Qt::ControlModifier);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_O, Qt::ControlModifier);
+        QTRY_VERIFY(drafts->isVisible());
+        QVERIFY(!tabs->isVisible());
         for (int i = 0; i < 14; ++i)
             account.drafts().updateDraft(channel->id, rootId(103 + i), QStringLiteral("Draft %1").arg(i), {});
         press(Qt::Key_G);

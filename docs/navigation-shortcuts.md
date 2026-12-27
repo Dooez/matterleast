@@ -79,8 +79,9 @@ contain a global or implicitly selected-account Logout action.
 
 Press Alt+F in a channel or thread to label visible links in message bodies.
 In a channel, visible interactive messages also get a thread-opening hint,
-anchored to the reply-count chip when visible or otherwise to the message body
-(including roots without replies). Type the letters on the yellow badge to
+anchored to the visible inline reply balloon or reply-count chip. Without a
+visible thread button the hint uses the message body, including on roots
+without replies. Type the letters on the yellow badge to
 activate the same link or thread action as a click.
 M (Ь on the Russian layout) toggles message menu hints. Type a teal label to
 open that message's context menu in either a channel or a thread. Shift+F (Shift+А) toggles
@@ -173,7 +174,7 @@ one key at a time. Escape cancels an unfinished sequence.
 | Up / Down | Align the nearest message bottom above / below the viewport bottom, or browse sidebar conversations |
 | Ctrl+D / Ctrl+U | Scroll down / up half a viewport |
 | Ctrl+O / Ctrl+I | Go back / forward in the window’s navigation history |
-| G (Shift+G) | Jump to the newest message in the focused channel or thread, or the bottom of the focused sidebar list |
+| G (Shift+G) | Jump to the newest message in the focused channel or thread, or the end of the loaded collection or sidebar list |
 | gt / gT | Cycle tabs forward / backward and focus main |
 | gc / ga / gs | Focus Channels / Activity / current sidebar tab |
 | gg | Focus the current sidebar list and scroll to the top |
@@ -210,10 +211,11 @@ the composer to its timeline. Idle Escape retains the ordinary thread-close
 behavior. Ctrl+U retains its attachment action while typing.
 
 Message Search opens with a dashed outline around the query editor. Escape
-keeps the query and focuses the results. Enter submits the search and focuses
-the results after any completion is accepted. From results, use Follow or
-Follow in new tab for visible jumps, message menus and links. Insert or
-Alternate Insert returns to the query. Idle Escape goes back.
+dismisses an open completion popup first. With the popup closed, Escape
+keeps the query and focuses the results. Enter accepts a completion or,
+when no completion is active, submits the query and focuses the results.
+From results, Insert or Alternate Insert returns to the query. Holding
+either key leaves the text intact. Idle Escape in the results goes back.
 
 Vim Follow uses the Alt+F alphabet. If the channel switch shortcut uses a
 hint letter with the reverse-tab modifier, main-window labels omit that
@@ -223,7 +225,7 @@ Vim Follow places the message menu hint just left of the author name or,
 for grouped messages, the first visible line of text.
 Message hints fit the line height and stay aligned with their own row even when the interface font is larger than the chat font.
 Link, mention and thread button hints sit to the right of their targets. At the viewport edge they move below or above the target.
-The thread button hint opens the thread directly. Follow (f) uses the
+The thread button hint opens the thread directly, including the balloon on an inline reply. Follow (f) uses the
 configured presentation and Follow Tab (F) opens a new tab. The reverse-tab
 modifier on the completing letter swaps these actions.
 

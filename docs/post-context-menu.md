@@ -108,8 +108,15 @@ On the first delivery of a physical left press, the existing router asks the enc
 The Save action uses an outline or filled bookmark according to the active
 session's flagged-post state. Both the shared hover toolbar and standalone
 post chrome update on preference changes, including hover handoff and palette
-changes; the context menu selects the same silhouette when opened. No separate
-saved-state cache is owned by the toolbar.
+changes. The context menu uses the same silhouette. Saved results count as
+saved even before preferences arrive. Draft rows offer Delete draft in the
+menu and as their only hover action. It removes the exact local draft key.
+
+Only Pinned offers Unpin message on the hover toolbar. The toolbar and menu
+share the session's pending state for that post across row replacement.
+A rejected mutation leaves the pin intact and allows a retry. After a
+successful unpin, a failed refresh removes the confirmed target from the
+local pinned snapshot and preserves the other pins.
 
 The interactive desktop context menu also offers **Quote selection** for non-whitespace selected text when the post has a composer. It captures the existing exclusive text selection and delegates insertion to QuotedReplyController. Full Reply remains available. The selection is not a whole-message checkbox operation or a thread action. See [quoted replies](quoted-replies.md#partial-text-quotes).
 

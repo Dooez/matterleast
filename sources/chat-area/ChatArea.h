@@ -53,7 +53,6 @@ class QPropertyAnimation;
 class QResizeEvent;
 class QShowEvent;
 class QShortcut;
-class QStackedWidget;
 class QTimer;
 class QToolButton;
 
@@ -275,7 +274,6 @@ private:
     QToolButton* chatCallButton = nullptr;
     QMenu* chatActionsMenu = nullptr;
     QPointer<ViewChannelMembersListDialog> channelMembersDialog;
-	QStackedWidget* contentStack = nullptr;
 	PostCollectionView* pinnedPostsView = nullptr;
     int channelMemberCount = -1;
     int scheduledIndicatorCount_ = 0;

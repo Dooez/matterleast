@@ -7838,37 +7838,6 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2100"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2115"/>
-        <source>Thread subscription</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2116"/>
-        <source>Could not change thread subscription.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2125"/>
-        <source>Checking thread subscription…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2126"/>
-        <source>Thread subscription unavailable</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2127"/>
-        <source>Unfollow thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2127"/>
-        <source>Follow thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="2192"/>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="2224"/>
         <source>Copy image</source>
@@ -11101,11 +11070,6 @@ Failed to change plugin state.</source>
         <location filename="../sources/ui/ConversationActionsMenu.cpp" line="307"/>
         <location filename="../sources/ui/NotificationExceptions.cpp" line="115"/>
         <source>Mute for 6 hours</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="328"/>
-        <source>Inline threads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

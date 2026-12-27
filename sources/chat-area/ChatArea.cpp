@@ -43,7 +43,6 @@
 #include <QPointer>
 #include <QResizeEvent>
 #include <QScrollBar>
-#include <QStackedWidget>
 #include <QTimer>
 
 #include "AbstractPostSource.h"
@@ -702,16 +701,8 @@ void ChatArea::bindSession(Backend* transport)
 
 void ChatArea::setupPinnedPostsView()
 {
-    const int listIndex = ui->verticalLayout->indexOf(ui->listWidget);
-    contentStack = new QStackedWidget(this);
-    ui->verticalLayout->removeWidget(ui->listWidget);
-    contentStack->addWidget(ui->listWidget);
-    ui->verticalLayout->insertWidget(listIndex, contentStack, 1);
-    pinnedPostsView = new PostCollectionView(
-        account_, PostCollectionView::Mode::Pinned, contentStack);
-    contentStack->addWidget(pinnedPostsView);
-    contentStack->setCurrentWidget(ui->listWidget);
-
+    pinnedPostsView = new PostCollectionView(account_, PostCollectionView::Mode::Pinned, this);
+    ui->verticalLayout->insertWidget(ui->verticalLayout->indexOf(ui->listWidget), pinnedPostsView, 1);
     connect(pinnedPostsView, &PostCollectionView::postActivated,
             this, [this](const QString& postId) {
         showPinnedPosts(false);
@@ -730,9 +721,8 @@ void ChatArea::showPinnedPosts(bool show)
         && pinnedPostsView->isAncestorOf(QApplication::focusWidget())
         && VimOptions::enabled()->value().toBool();
     ui->pinnedPostsButton->setChecked(show);
-    contentStack->setCurrentWidget(show
-        ? static_cast<QWidget*>(pinnedPostsView)
-        : static_cast<QWidget*>(ui->listWidget));
+    ui->listWidget->setVisible(!show);
+    pinnedPostsView->setVisible(show);
     if (!show) pinnedPostsView->clearPinned();
     if (restoreTimeline) ui->listWidget->setFocus(Qt::ShortcutFocusReason);
 }
@@ -1230,7 +1220,7 @@ void ChatArea::updatePinnedPostsButton()
         return;
     }
 
-    if (pinnedPostsView && contentStack->currentWidget() == pinnedPostsView)
+    if (pinnedPostsView && !pinnedPostsView->isHidden())
         pinnedPostsView->activatePinned(channel);
 
     const qulonglong pinnedPostCount =

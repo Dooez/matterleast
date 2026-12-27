@@ -250,10 +250,10 @@ transient central surfaces. They are browser-history destinations, not navigatio
 tabs. Showing one records its semantic collection kind in the process-local
 Back/Forward history while the normal chat tab bar stays hidden.
 
-Revisiting a collection through Back/Forward reveals the retained
-`PostCollectionView` instance without calling its activation method again. This
-is especially important for Search: returning from a result preserves the
-current query and result set instead of issuing a new search. Reopening the same
+Back/Forward uses the same presentation path as opening a collection. It
+hides the tab strip even when a thread tab covered an unchanged main stack.
+It reveals the retained `PostCollectionView` without calling its activation
+method again, so returning from a search result preserves the query and results. Reopening the same
 collection while it is already current updates the current history position
 rather than adding consecutive duplicate entries. Pinned messages are excluded
 because that collection is embedded in a specific `ChatArea`, not a standalone

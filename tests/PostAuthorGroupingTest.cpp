@@ -1433,6 +1433,14 @@ private slots:
         view.resize(640, 480);
         // The scrollbar can change the available width after reflow.
         QTRY_VERIFY(excerpt->width() > narrowWidth && excerpt->height() < narrowHeight && fits());
+        const auto width = excerpt->width();
+        const auto height = excerpt->heightForWidth(width);
+        auto* root = channel->postIdToPost.value(QStringLiteral("root"));
+        QVERIFY(root);
+        root->message = QStringLiteral("Edited");
+        emit channel->onPostEdited(*root);
+        QCOMPARE(excerpt->accessibleName(), root->message);
+        QVERIFY(excerpt->heightForWidth(width) < height);
         auto* balloon = row->findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(balloon);
         QCOMPARE(balloon->property(ThemeIconResourceProperty).toString(),
