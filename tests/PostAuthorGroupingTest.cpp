@@ -1428,8 +1428,11 @@ private slots:
         const int wideHeight = excerpt->height();
         view.resize(400, 600);
         QTRY_VERIFY(excerpt->height() > wideHeight && fits());
+        const int narrowHeight = excerpt->height();
+        const int narrowWidth = excerpt->width();
         view.resize(640, 480);
-        QTRY_COMPARE(excerpt->height(), wideHeight);
+        // The scrollbar can change the available width after reflow.
+        QTRY_VERIFY(excerpt->width() > narrowWidth && excerpt->height() < narrowHeight && fits());
         auto* balloon = row->findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(balloon);
         QCOMPARE(balloon->property(ThemeIconResourceProperty).toString(),

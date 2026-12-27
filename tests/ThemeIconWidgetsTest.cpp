@@ -732,6 +732,11 @@ private slots:
         ThemeIconButton button;
         button.setProperty(ThemeIconToolbarProperty, true);
         button.setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/edit"));
+        // Measure the solid badge, excluding antialiased edges and native style feedback.
+        auto palette = button.palette();
+        palette.setColor(QPalette::Highlight, Qt::magenta);
+        button.setPalette(palette);
+        const QRgb fill = palette.color(QPalette::Highlight).rgba();
         for (int extent : {26, 34}) {
             button.setIconSize(QSize(extent, extent));
             for (int count : {1, 12, 99, 100}) {
@@ -745,18 +750,18 @@ private slots:
                     QRect bounds;
                     for (int y = 0; y < button.height(); ++y)
                         for (int x = 0; x < width; ++x)
-                            if (blank.pixel(x, y) != counted.pixel(x, y))
+                            if (counted.pixel(x, y) == fill && blank.pixel(x, y) != fill)
                                 bounds |= QRect(x, y, 1, 1);
                     QVERIFY(!bounds.isEmpty());
                     QVERIFY(bounds.center().x() > width / 2);
                     QVERIFY(bounds.center().y() > button.height() / 2);
                     QVERIFY(bounds.left() < (width + extent) / 2);
-                    if (width == 80)
+                    if (width == 80) {
                         QVERIFY(bounds.left() >= width / 2 + 5);
-                    if (width == 80)
                         fullBadge = bounds.size();
-                    else
+                    } else {
                         QCOMPARE(bounds.size(), fullBadge);
+                    }
                 }
             }
         }
