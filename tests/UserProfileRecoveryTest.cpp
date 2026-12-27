@@ -10,12 +10,14 @@
 #include <QTextBrowser>
 #include <QTextCursor>
 #include <QLabel>
+#include <QLayout>
 #include <QPixmap>
 #include <QTcpServer>
 #include <QTcpSocket>
 
 #include "backend/Backend.h"
 #include "AccountTestSession.h"
+#include "FakeMattermostServer.h"
 #include "backend/NetworkRequest.h"
 #include <memory>
 #include "graphics/AvatarImage.h"
@@ -23,10 +25,12 @@
 #include "AvatarTestData.h"
 #include "backend/Storage.h"
 #include "backend/UserProfileService.h"
+#include "backend/types/BackendChannel.h"
 #include "backend/types/BackendPost.h"
 #include "backend/types/BackendUser.h"
 #include "chat-area/ChatArea.h"
 #include "chat-area/post/PostWidget.h"
+#include "chat-area/post/ThreadSummaryWidget.h"
 #include "chat-area/post/MessageContentWidget.h"
 #include "info-dialogs/UserProfileDialog.h"
 #include "application/UserProfileModel.h"
@@ -54,6 +58,7 @@ class ProfileServer : public QTcpServer {
 public:
     int requests = 0;
     bool failFirst = true;
+    int omitFirst = 0;
 
     ProfileServer()
     {
@@ -71,11 +76,14 @@ public:
                         return;
                     }
                     socket->setProperty("replied", true);
-                    ++requests;
-                    const bool fail = failFirst && requests == 1;
+                    const bool batch = bytes.startsWith("POST /api/v4/users/ids ");
+                    if (batch)
+                        ++requests;
+                    const bool fail = batch && failFirst && requests == 1;
                     const QByteArray body = fail
                         ? QByteArrayLiteral("temporary error")
-                        : QJsonDocument(QJsonArray { userJson() }).toJson(QJsonDocument::Compact);
+                        : QJsonDocument(batch && requests > omitFirst
+                            ? QJsonArray { userJson() } : QJsonArray {}).toJson(QJsonDocument::Compact);
                     const QByteArray status = fail
                         ? QByteArrayLiteral("503 Service Unavailable")
                         : QByteArrayLiteral("200 OK");
@@ -422,6 +430,35 @@ private slots:
         QCOMPARE(user->avatar.contentDigest(), newAvatar.contentDigest());
     }
 
+    void exhaustedAvatarRetriesOnlyBlockTheFailedRevision()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        Backend backend;
+        backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        auto* user = backend.getStorage().addUser(userJson());
+        QVERIFY(user);
+        AvatarService avatars(backend);
+        avatars.ensureAvatar(*user);
+        for (int i = 0; i < 3; ++i) {
+            QTRY_VERIFY(server.hasPendingConnections());
+            auto* socket = server.nextPendingConnection();
+            QTRY_VERIFY(socket->canReadLine());
+            QVERIFY(socket->readLine().contains("/image?_=1 "));
+            socket->write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+            socket->disconnectFromHost();
+        }
+        QTest::qWait(100);
+        avatars.ensureAvatar(*user);
+        ++user->last_picture_update;
+        avatars.ensureAvatar(*user);
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto* current = server.nextPendingConnection();
+        QTRY_VERIFY(current->canReadLine());
+        QVERIFY(current->readLine().contains("/image?_=2 "));
+    }
+
     void ownEmojiOnlyCustomStatusAppearsOnPostHeader()
     {
         SingleAccountTestSession fixture(QStringLiteral("post-widget-fixture"));
@@ -630,6 +667,145 @@ private slots:
         QCOMPARE(label->text(), QStringLiteral("Updated Author"));
     }
 
+    void matchingSenderNameStillBindsLateAvatar()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("late-avatar"));
+        auto& [manager, account, session, backend] = fixture;
+        auto post = std::make_shared<BackendPost>(makePost(backend.getStorage()));
+        post->sender_name = QStringLiteral("Resolved Author");
+        PostWidget widget(account, *post, nullptr, nullptr);
+        auto* author = backend.getStorage().addUser(userJson());
+        QVERIFY(author);
+        // The service fills the canonical post before notifying the view.
+        post->author = author;
+        emit UserProfileService::instance(backend).profileResolved(kUserId);
+        author->avatar = makeAvatarTestData(Qt::blue, 24);
+        author->avatar_picture_update = author->last_picture_update;
+        emit author->onAvatarChanged();
+        auto* avatar = widget.findChild<QLabel*>(QStringLiteral("authorAvatar"));
+        QVERIFY(avatar);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        QVERIFY(!avatar->pixmap().isNull());
+#else
+        QVERIFY(!avatar->pixmap(Qt::ReturnByValue).isNull());
+#endif
+    }
+
+    void missingThreadParticipantDoesNotReenterRefresh()
+    {
+        ProfileServer server;
+        server.failFirst = false;
+        server.omitFirst = 2;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("thread-participants"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        auto& storage = backend.getStorage();
+        auto* known = storage.addUser({{"id", "known"}, {"username", "known"}}, true);
+        QVERIFY(known);
+        known->avatar = makeAvatarTestData(Qt::blue, 24);
+        auto* channel = storage.addGroupChannel({{"id", "group"}, {"type", "G"}, {"name", "group"}});
+        QVERIFY(channel);
+        auto* root = channel->addPost({
+            {"id", "root"}, {"channel_id", channel->id}, {"user_id", known->id},
+            {"message", "Example"}, {"create_at", 1}, {"reply_count", 2},
+            {"participants", QJsonArray{known->id, kUserId}}});
+        QVERIFY(root);
+        auto& profiles = UserProfileService::instance(backend);
+        bool failed = false;
+        profiles.ensureUser(kUserId, [&](const BackendUser* user) { failed = !user; });
+        QTRY_VERIFY(failed);
+        QCOMPARE(server.requests, 2);
+
+        // Scrolling back to this root creates a summary during cooldown.
+        ThreadSummaryWidget summary(&backend, *channel, *root, nullptr, nullptr);
+        auto* row = static_cast<QWidget&>(summary).layout();
+        QVERIFY(row);
+        const int initial = row->count();
+        QVERIFY(initial >= 2);
+        auto* first = qobject_cast<QLabel*>(row->itemAt(0)->widget());
+        QVERIFY(first);
+        summary.refresh();
+        QCOMPARE(row->count(), initial);
+        QCOMPARE(row->itemAt(0)->widget(), static_cast<QWidget*>(first));
+        QCOMPARE(server.requests, 2);
+
+        // Another view can still resolve the participant without recreating the row.
+        profiles.ensureUser(kUserId, {}, true);
+        QTRY_COMPARE(row->count(), initial + 1);
+        QCOMPARE(server.requests, 3);
+        auto* second = row->itemAt(0)->widget();
+        QCOMPARE(row->itemAt(1)->widget(), static_cast<QWidget*>(first));
+        known->avatar = makeAvatarTestData(Qt::red, 24);
+        emit known->onAvatarChanged();
+        QCOMPARE(row->itemAt(0)->widget(), second);
+        QCOMPARE(row->itemAt(1)->widget(), static_cast<QWidget*>(first));
+        QCOMPARE(first->pixmap(Qt::ReturnByValue).toImage().pixelColor(8, 8), QColor(Qt::red));
+
+        // A live reply promotes the existing participant ahead of the sample.
+        QVERIFY(channel->addPost({{"id", "reply"}, {"channel_id", channel->id},
+                                  {"root_id", root->id}, {"user_id", known->id}, {"create_at", 2}}));
+        QCOMPARE(row->itemAt(0)->widget(), static_cast<QWidget*>(first));
+        QCOMPARE(row->itemAt(1)->widget(), second);
+    }
+
+    void visiblePostRecoversMissingProfile_data()
+    {
+        QTest::addColumn<bool>("retryByClick");
+        QTest::newRow("omitted-once") << false;
+        QTest::newRow("click-after-omissions") << true;
+    }
+
+    void visiblePostRecoversMissingProfile()
+    {
+        QFETCH(bool, retryByClick);
+        ProfileServer server;
+        server.failFirst = false;
+        server.omitFirst = retryByClick ? 2 : 1;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("live-post"));
+        auto& [manager, account, session, backend] = fixture;
+        backend.networkSession().setHost(
+            QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        auto post = std::make_shared<BackendPost>(makePost(backend.getStorage()));
+        PostWidget widget(account, *post, nullptr, nullptr);
+        widget.show();
+        auto* label = widget.findChild<QLabel*>(QStringLiteral("authorName"));
+        auto* avatar = widget.findChild<QLabel*>(QStringLiteral("authorAvatar"));
+        QVERIFY(label && avatar);
+        QCOMPARE(label->text(), kUserId);
+
+        bool finished = false;
+        UserProfileService::instance(backend).ensureUser(kUserId,
+            [&](const BackendUser*) { finished = true; });
+        QTRY_VERIFY(finished);
+        QCOMPARE(server.requests, 2);
+        if (retryByClick) {
+            QVERIFY(!post->author);
+            // Rematerializing a row must not start another retry sequence.
+            bool suppressed = false;
+            UserProfileService::instance(backend).ensureUser(kUserId,
+                [&](const BackendUser* user) { suppressed = !user; });
+            QVERIFY(suppressed);
+            QTest::mouseClick(avatar, Qt::LeftButton);
+            QTest::mouseClick(avatar, Qt::LeftButton);
+            QTRY_COMPARE(widget.findChildren<UserProfileDialog*>().size(), 1);
+            QCOMPARE(server.requests, 3);
+        }
+        QCOMPARE(label->text(), QStringLiteral("Resolved Author"));
+        auto* author = backend.getStorage().getUserById(kUserId);
+        QVERIFY(author && post->author == author);
+        author->avatar = makeAvatarTestData(Qt::blue, 24);
+        author->avatar_picture_update = author->last_picture_update;
+        emit author->onAvatarChanged();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        QVERIFY(!avatar->pixmap().isNull());
+#else
+        QVERIFY(!avatar->pixmap(Qt::ReturnByValue).isNull());
+#endif
+    }
+
     void chatHeaderTracksInterfaceFont()
     {
         SingleAccountTestSession fixture(QStringLiteral("header-font"));
@@ -712,6 +888,59 @@ private slots:
         QCOMPARE(avatarImage(), away);
     }
 
+    void statusQueueResetDropsOldWaiters()
+    {
+        Test::FakeMattermostServer server("self");
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        Backend backend;
+        backend.networkSession().setHost(server.origin());
+        auto* user = backend.getStorage().addUser(userJson());
+        QVERIFY(user);
+        auto& profiles = UserProfileService::instance(backend);
+        int completed = 0;
+        profiles.ensureStatuses({user->id}, [&] { ++completed; });
+        profiles.clear();
+        profiles.ensureStatuses({user->id}, [&] { ++completed; });
+        QTRY_COMPARE(completed, 1);
+        QCOMPARE(server.statusRequests, 1);
+    }
+
+    void statusBurstsSharePagesAndCoolDownMissingIds()
+    {
+        Test::FakeMattermostServer server("self");
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        Backend backend;
+        backend.networkSession().setHost(server.origin());
+        auto& profiles = UserProfileService::instance(backend);
+        QStringList ids;
+        for (int i = 0; i < 201; ++i) {
+            const auto id = QStringLiteral("peer-%1").arg(i);
+            ids.append(id);
+            QVERIFY(backend.getStorage().addUser({{"id", id}, {"username", id}}));
+            if (i)
+                server.presenceRows.append(QJsonObject{{"user_id", id}, {"status", "online"}});
+        }
+        int completed = 0;
+        for (int i = 0; i < 20; ++i)
+            profiles.ensureStatuses({ids[0], ids[0]}, [&] { ++completed; });
+        profiles.ensureStatuses(ids, [&] { ++completed; });
+        for (const auto& id : ids)
+            profiles.ensureStatuses({id});
+
+        QTRY_COMPARE(completed, 21);
+        QCOMPARE(server.statusRequests, 2);
+        for (int i = 1; i < ids.size(); ++i)
+            QCOMPARE(backend.getStorage().getUserById(ids[i])->status, QStringLiteral("online"));
+
+        profiles.ensureStatuses({ids[0]}, [&] { ++completed; });
+        QCOMPARE(completed, 22);
+        // A successful peer remains refreshable during the failed peer's pause.
+        profiles.ensureStatuses({ids[0], ids[1]}, [&] { ++completed; });
+        QTRY_COMPARE(completed, 23);
+        QCOMPARE(server.statusRequests, 3);
+        QCOMPARE(backend.getStorage().getUserById(ids[0])->statusRevision, quint64(1));
+    }
+
     void lateStatusResponseDoesNotOverrideRealtimePresence()
     {
         QTcpServer server;
@@ -733,6 +962,12 @@ private slots:
         QTRY_VERIFY(socket->bytesAvailable() > 0);
         QVERIFY(socket->readAll().startsWith("POST /api/v4/users/status/ids"));
 
+        bool joined = false;
+        const auto revision = peer->statusRevision;
+        UserProfileService::instance(backend).ensureStatuses({peer->id}, [&] { joined = true; });
+        QCOMPARE(peer->statusRevision, revision);
+        QVERIFY(!joined);
+
         WebSocketEventHandler handler(backend);
         handler.handleEvent(StatusChangeEvent({{QStringLiteral("user_id"), peer->id},
                                                 {QStringLiteral("status"), QStringLiteral("online")}}, {}));
@@ -747,6 +982,7 @@ private slots:
                       + "\r\n\r\n" + body);
         socket->disconnectFromHost();
         QTRY_VERIFY(statusFetched);
+        QVERIFY(joined);
         QCOMPARE(peer->status, QStringLiteral("online"));
     }
 

@@ -4,6 +4,17 @@ Post bodies can be rendered before their authors exist in `Storage`. `PostWidget
 
 Profiles are not guaranteed to resolve in the first request: network errors, temporary backend failures and late cache population can leave a widget visible while a user is still unknown. The widget listens to `UserProfileService::profileResolved(userId)` for its author ID and updates the author label and avatar on later arrival, including profile renames. `resolveReferences()` updates `BackendPost::author` as well; changing that pointer alone is not enough to redraw an existing widget.
 
+The widget tracks the profile it actually observes independently of the post's
+author pointer. A WebSocket sender label can already equal the resolved name
+before avatar and presence signals are connected. Account startup and realtime
+recovery recheck unresolved authors. A click on an unresolved avatar joins or
+starts a lookup and opens one profile dialog if the same row is still visible
+in the original session when the request completes.
+
+When the first successful HTTP response omits requested IDs, the batch loader
+retries those missing IDs once after 500 ms. Returned profiles are available
+immediately. A subsequent click can retry after the bounded lookup has ended.
+
 A transient unsuccessful `/users/ids` request must not immediately complete all waiters with null; the service retries the *same batch* with bounded backoff before completing callbacks. All IDs in a request stay in the in-flight set until a successful response or final failure. Avatar GET requests also retry with a bounded backoff and retain their in-flight key across retries to prevent a flood when many visible messages share an author.
 
 The backend service's generation invalidates delayed startup, batch flushes and retries at `Backend::sessionEnding` as well as on explicit profile reset. Deferred startup also checks whether the login user still exists. Do not let stale profile or avatar work mutate another account's storage or restart requests after logout.
@@ -18,6 +29,30 @@ an older status response for the same user.
 temporary HTTP failure, and ordering when presence changes during a fetch.
 
 - A late or renamed DM peer updates the canonical normalized channel display name in `Storage::addUser()` and emits the existing channel update signal. A header waiting for `profileResolved` also refreshes its label even when the peer object was already bound. The existing late-peer recovery test covers both name resolution and rename (#508).
+
+## Shared presence requests and failure cooldowns
+
+Each session collects status demand for 50 ms and sends at most 200 unique
+IDs per request. Overlapping callers share queued and in-flight IDs. A caller
+finishes once all of its IDs have completed, including missing results. Status
+revisions are reserved when queued so a subsequent WebSocket event wins even
+during the batching delay. Retiring the session cancels pending completions.
+
+After the final failed lookup, passive demand for the same profile ID, missing
+status or avatar revision waits 15 seconds before it can trigger another request.
+The bounded failure caches expire on demand. Clicking an unresolved author can
+retry the profile immediately. A new avatar revision has an independent key.
+
+Thread summaries request missing participants without a completion callback.
+They observe `profileResolved` for the missing IDs so a later lookup by another
+view can fill the row. A lookup can finish synchronously with no user during
+cooldown. Refreshing the same unresolved row on completion would recurse.
+
+The thread footer reuses participant labels by user ID. A picture update only
+repaints that label, and a late profile is inserted using the existing participant
+order. When there are no known local reply IDs the footer uses the server
+sample directly. Otherwise the channel list supplies reply order because the
+reply ID set is unordered and may include evicted bodies.
 
 ## Profile attributes
 
