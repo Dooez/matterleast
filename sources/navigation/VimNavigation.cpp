@@ -341,16 +341,6 @@ class VimNavigation final : public QObject {
         auto* area = contains(right, zone) ? right : contains(main, zone) ? main : nullptr;
         auto* input = area ? area->composer() : nullptr;
         auto* page = collection(main);
-        if (page && page->searchEdit && contains(page->searchEdit, w)) {
-            if (type == QEvent::KeyRelease) return false;
-            if (key->key() != Qt::Key_Escape && bindings[VimOptions::Cancel] != QKeySequence(VimOptions::eventStroke(*key)))
-                return false;
-            if (type == QEvent::KeyPress && !key->isAutoRepeat()) focus(page->vimList());
-            key->accept();
-            return true;
-        }
-        if (qobject_cast<QLineEdit*>(w) || (w->testAttribute(Qt::WA_InputMethodEnabled)
-            && !contains(input, w) && !qobject_cast<SidebarTreeView*>(w))) return false;
         using namespace VimOptions;
         const int stroke = eventStroke(*key);
         const int code = stroke & ~int(Qt::KeyboardModifierMask);
@@ -362,6 +352,23 @@ class VimNavigation final : public QObject {
             key->accept();
             return true;
         }
+        if (page && page->searchEdit && contains(page->searchEdit, w)) {
+            if (key->key() != Qt::Key_Escape && bindings[Cancel] != QKeySequence(stroke))
+                return false;
+            if (page->searchEdit->completionPopupVisible() && key->key() == Qt::Key_Escape) {
+                // The window also handles Escape. Let the editor consume it first.
+                if (type == QEvent::ShortcutOverride) {
+                    key->accept();
+                    return true;
+                }
+                return false;
+            }
+            if (type == QEvent::KeyPress && !key->isAutoRepeat()) focus(page->vimList());
+            key->accept();
+            return true;
+        }
+        if (qobject_cast<QLineEdit*>(w) || (w->testAttribute(Qt::WA_InputMethodEnabled)
+            && !contains(input, w) && !qobject_cast<SidebarTreeView*>(w))) return false;
         const bool shift = key->modifiers() == Qt::ShiftModifier;
         const bool plain = !key->modifiers();
         const bool editor = zone == input;
@@ -429,7 +436,7 @@ class VimNavigation final : public QObject {
         }
         if (pending) cancel();
         if (command == Pinned) {
-            if (area && area->pinnedPostsView) {
+            if (area && !area->isThread) {
                 area->showPinnedPosts(true);
                 timeline(area);
             }
@@ -441,8 +448,8 @@ class VimNavigation final : public QObject {
                 focus(input, true);
             }
         } else if (command == Insert || command == AlternateInsert) {
-            if (page && page->searchEdit) focus(page->searchEdit, true);
-            else if (input) { insertKey = code; focus(input, true); }
+            insertKey = code;
+            focus(page ? static_cast<QWidget*>(page->searchEdit) : input, true);
         } else if (command == Newest) {
             if (tree) {
                 tree->clearHighlight();

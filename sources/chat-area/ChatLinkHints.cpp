@@ -18,6 +18,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollBar>
+#include <QSet>
 #include <QScopedValueRollback>
 #include <QTimer>
 #include <QTextBlock>
@@ -67,9 +68,11 @@ QVector<Target> visibleTargets(PostListWidget& log, bool menus, bool vim)
             add(entry->title, Target::Title);
             add(entry->thread, Target::Balloon);
         }
+        const auto browsers = menus ? QList<QTextBrowser*>{}
+            : row->findChildren<QTextBrowser*>(QStringLiteral("messageRichText"));
         if (post) {
             if (vim && post->menuHintAnchor()) {
-                QWidget* header = post->headerHintAnchor();
+                QWidget* header = post->headerHintAnchor(browsers);
                 const auto bounds = header->visibleRegion().boundingRect();
                 QPoint point(bounds.left(), bounds.center().y());
                 int lineHeight = header->height();
@@ -104,8 +107,7 @@ QVector<Target> visibleTargets(PostListWidget& log, bool menus, bool vim)
                 }
             }
         }
-        if (menus) continue;
-        for (auto* browser : row->findChildren<QTextBrowser*>(QStringLiteral("messageRichText"))) {
+        for (auto* browser : browsers) {
             auto* view = browser->viewport();
             const auto clip = view->visibleRegion();
             if (clip.isEmpty()) continue;
@@ -218,9 +220,12 @@ private:
         const char excluded = vim && !qobject_cast<ChatArea*>(window())
             ? VimOptions::reservedHintLetter(Shortcuts::sequence(Shortcuts::Switch)) : 0;
         hints = LinkHints(int(targets.size()), excluded);
+        QSet<QTextDocument*> watched;
         for (const auto& target : targets) {
-            if (target.browser) {
-                documentConnections.push_back(connect(target.browser->document(),
+            auto* document = target.browser ? target.browser->document() : nullptr;
+            if (document && !watched.contains(document)) {
+                watched.insert(document);
+                documentConnections.push_back(connect(document,
                     &QTextDocument::contentsChanged, this, &HintOverlay::invalidate));
             }
         }

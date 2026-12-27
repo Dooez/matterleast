@@ -323,6 +323,9 @@ public:
         , _owner(collectionOwner)
     {
         setDefaultItemHeight(132);
+        starterTimer.setSingleShot(true);
+        connect(&starterTimer, &QTimer::timeout, this, &CollectionList::loadVisibleStarters);
+        connect(this, &LongListWidget::visibleRangeChanged, this, [this] { starterTimer.start(); });
 
         // Collection pagination is deliberately driven only by an actual user
         // viewport gesture. LongListWidget prefetch/materialization must never
@@ -350,14 +353,71 @@ public:
 
     void step(int direction) { scrollToUserBottom(adjacentBottomIndex(direction), direction); }
 
+    void sessionChanged()
+    {
+        ++starterSession;
+        loading.clear();
+        starterTimer.start();
+    }
+
 protected:
+    void showEvent(QShowEvent* event) override
+    {
+        PostListWidget::showEvent(event);
+        starterTimer.start();
+    }
+
     QWidget* createItemWidget(int index) override
     {
+        // Replacing a row need not change the visible range.
+        starterTimer.start();
         return _owner.createRow(index, viewport());
     }
 
 private:
+    // Recompute demand instead of queuing work for rows scrolled out of view.
+    void loadVisibleStarters()
+    {
+        if (!isVisible() || !_owner._account) return;
+        const auto visible = visibleRange();
+        if (!visible.isValid()) return;
+        for (int i = visible.first; i <= visible.last; ++i) {
+            auto* row = static_cast<CollectionRow*>(itemWidget(i));
+            if (!row || !row->excerpt || !row->excerpt->needsStarter()
+                || row->starterSession == starterSession) continue;
+            const auto& post = row->message->post;
+            const auto key = qMakePair(post.channel_id, post.root_id);
+            auto* channel = _owner._account->storage()->getChannelById(key.first);
+            if (!channel || channel->postIdToPost.contains(key.second)) {
+                row->excerpt->refresh();
+                continue;
+            }
+            const bool join = loading.contains(key);
+            if (!join && loading.size() >= 4) continue;
+            row->starterSession = starterSession;
+            loading[key].append(row->excerpt);
+            if (join) continue;
+
+            const QPointer<CollectionList> guard(this);
+            const unsigned generation = starterSession;
+            _owner._account->posts().loadPost(key.second,
+                [guard, generation, key](const PostRepository::PostResult&) {
+                    if (!guard || guard->starterSession != generation) return;
+                    const auto waiting = guard->loading.value(key);
+                    for (const auto& excerpt : waiting)
+                        if (excerpt) excerpt->refresh();
+                }, false, [guard, generation, key] {
+                    if (!guard || guard->starterSession != generation) return;
+                    guard->loading.remove(key);
+                    guard->starterTimer.start();
+                });
+        }
+    }
+
     PostCollectionView& _owner;
+    QTimer starterTimer;
+    unsigned starterSession = 1;
+    QHash<QPair<QString, QString>, QList<QPointer<InlineThreadExcerpt>>> loading;
 };
 
 PostCollectionView::PostCollectionView(Account& account, Mode viewMode, QWidget* parent)
@@ -423,6 +483,7 @@ void PostCollectionView::bindSession(Backend* session)
             connect(session, &Backend::scheduledPostsAvailabilityChanged, sessionConnections_, update);
         update();
     }
+    list->sessionChanged();
     _pager.sessionChanged(session != nullptr);
     updateStatus();
     if (session && (_pager.retryPending() || (mode == Mode::Search && !activeTerms.isEmpty() && posts.empty())))
@@ -923,10 +984,8 @@ void PostCollectionView::activatePinned(BackendChannel& channel)
     if (list) {
         const int count = static_cast<int>(posts.size());
         list->setItemCount(count);
-        for (int index = 0; index < count; ++index) {
-            list->setRangeAvailable(index, index, true);
-        }
         if (count > 0) {
+            list->setRangeAvailable(0, count - 1, true);
             list->scrollToIndex(0, LongListWidget::Alignment::Top);
         }
     }
@@ -1166,8 +1225,7 @@ void PostCollectionView::appendPosts(const QVector<QJsonObject>& rawPosts)
 
     if (mode != Mode::Search) {
         list->setItemCount(newCount);
-        for (int index = oldCount; index < newCount; ++index)
-            list->setRangeAvailable(index, index, true);
+        list->setRangeAvailable(oldCount, newCount - 1, true);
     }
 
     // Result collections have a meaningful server-defined origin. The first
@@ -1243,26 +1301,18 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
     metadata->addWidget(jump);
     row->title = jump;
 
-    bool hasExcerpt = false;
     if (!post.root_id.isEmpty()) {
-        auto* balloon = new ThemeIconButton(row);
+        auto* balloon = PostWidget::createThreadButton(row);
         row->thread = balloon;
-        balloon->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/message-balloon"));
-        balloon->setProperty(ThemeIconToolbarProperty, true);
-        balloon->setToolTip(PostWidget::tr("Open thread"));
-        balloon->setAccessibleName(balloon->toolTip());
-        balloon->setCursor(Qt::PointingHandCursor);
-        sizeInterfaceAction(balloon, 16, {22, 22});
         connect(balloon, &QPushButton::clicked, this,
                 [this, channelId = post.channel_id, rootId = post.root_id] {
             if (_account) _account->navigation().openThread(channelId, rootId, false);
         });
         metadata->addWidget(balloon);
         if (auto* channel = _account->storage()->getChannelById(post.channel_id)) {
-            metadata->addWidget(createInlineThreadExcerpt(
-                *_account, *channel, post.root_id,
-                mode == Mode::Drafts ? ThreadExcerptMode::Full : ThreadExcerptMode::Compact, row), 1);
-            hasExcerpt = true;
+            row->excerpt = new InlineThreadExcerpt(*_account, *channel, post.root_id,
+                mode == Mode::Drafts ? ThreadExcerptMode::Full : ThreadExcerptMode::Collection, row);
+            metadata->addWidget(row->excerpt, 1);
         }
     }
     if (mode == Mode::Drafts && recoveredDraftPostIds.contains(post.id)) {
@@ -1274,7 +1324,7 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
             tr("Recovered after MatterLeast closed before the send was confirmed"));
         metadata->addWidget(recovered);
     }
-    if (!hasExcerpt) metadata->addStretch();
+    if (!row->excerpt) metadata->addStretch();
 
     if (mode == Mode::Drafts) {
         jump->setToolTip(tr("Open draft"));
@@ -1303,15 +1353,15 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
     row->message = postWidget;
     if (mode == Mode::Drafts) {
         const QString key = draftKeyByPostId.value(postId);
-        postWidget->enableCollectionMenu(false, [this, postId, key, row] {
+        postWidget->setCollection(PostWidget::Collection::Draft, [this, postId, key, row] {
             const int index = indexOfPost(postId);
             if (_account && !key.isEmpty() && index >= 0 && list->itemWidget(index) == row
                 && draftKeyByPostId.value(postId) == key)
                 _account->drafts().removeDraftByKey(key);
         });
     } else {
-        postWidget->enableCollectionMenu(mode == Mode::Saved);
-        if (mode == Mode::Pinned) postWidget->enablePinnedPreview();
+        postWidget->setCollection(mode == Mode::Pinned ? PostWidget::Collection::Pinned
+            : mode == Mode::Saved ? PostWidget::Collection::Saved : PostWidget::Collection::Standard);
     }
     // Collections mix messages from unrelated dates and conversations; the
     // clock-only channel display requires a hover for every item's date.

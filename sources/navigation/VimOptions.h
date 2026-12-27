@@ -36,7 +36,7 @@ inline constexpr Binding commands[] = {
     {"nextRow", QT_TRANSLATE_NOOP("VimOptions", "Next message or conversation"), "Down", Lists, Binding::Movement},
     {"back", QT_TRANSLATE_NOOP("VimOptions", "Back in history"), "Ctrl+O", Everywhere},
     {"forward", QT_TRANSLATE_NOOP("VimOptions", "Forward in history"), "Ctrl+I", Everywhere},
-    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of sidebar"), "Shift+G", Lists, Binding::Local},
+    {"newest", QT_TRANSLATE_NOOP("VimOptions", "Newest message or end of list"), "Shift+G", Lists, Binding::Local},
     {"nextTab", QT_TRANSLATE_NOOP("VimOptions", "Next tab"), "G, T", Everywhere},
     {"previousTab", QT_TRANSLATE_NOOP("VimOptions", "Previous tab"), "G, Shift+T", Everywhere},
     {"channels", QT_TRANSLATE_NOOP("VimOptions", "Focus Channels"), "G, C", Everywhere},

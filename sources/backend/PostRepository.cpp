@@ -53,6 +53,7 @@ struct AroundState {
 
 struct DirectPostState {
     PostRepository::PostCallback callback;
+    std::function<void()> settled;
     bool cacheDone = false;
     bool httpDone = false;
     bool delivered = false;
@@ -586,12 +587,14 @@ void PostRepository::activityWindow(const QString& channelId, QJsonObject write,
         });
 }
 
-void PostRepository::loadPost(const QString& postId, PostCallback callback, bool cacheOnly)
+void PostRepository::loadPost(const QString& postId, PostCallback callback, bool cacheOnly,
+                              std::function<void()> settled)
 {
     if (postId.isEmpty()) {
         if (callback) {
             callback(PostResult {});
         }
+        if (settled) settled();
         return;
     }
 
@@ -599,6 +602,7 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback, bool
     const quint64 cacheReadObservation = nextObservationSequence();
     auto state = std::make_shared<DirectPostState>();
     state->callback = std::move(callback);
+    state->settled = std::move(settled);
     QPointer<PostRepository> guard(this);
 
     const auto deliverSuccess = [state](const PostResult& result) {
@@ -607,8 +611,9 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback, bool
             state->callback(result);
         }
     };
-    const auto deliverFailureIfDone = [state, postId] {
-        if (!state->delivered && state->cacheDone && state->httpDone) {
+    const auto finishIfReady = [state, postId] {
+        if (!state->cacheDone || !state->httpDone) return;
+        if (!state->delivered) {
             state->delivered = true;
             if (state->callback) {
                 PostResult result;
@@ -616,6 +621,7 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback, bool
                 state->callback(result);
             }
         }
+        if (auto finish = std::move(state->settled)) finish();
     };
 
     state->httpDone = cacheOnly;
@@ -623,10 +629,10 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback, bool
         postCache.loadPost(
             cacheAccount.server, cacheAccount.userId, postId,
             [guard, state, postId, cacheReadObservation, generation = sessionGeneration,
-             deliverSuccess, deliverFailureIfDone](QJsonObject postObject) mutable {
+             deliverSuccess, finishIfReady](QJsonObject postObject) mutable {
                 state->cacheDone = true;
                 if (!guard || guard->sessionGeneration != generation || postObject.isEmpty()) {
-                    deliverFailureIfDone();
+                    finishIfReady();
                     return;
                 }
 
@@ -653,27 +659,27 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback, bool
                     result.success = channel->postIdToPost.contains(postId);
                 }
                 deliverSuccess(result);
-                deliverFailureIfDone();
+                finishIfReady();
             });
     } else {
         state->cacheDone = true;
     }
 
     if (cacheOnly) {
-        deliverFailureIfDone();
+        finishIfReady();
         return;
     }
     // Normal direct lookups validate even after a fast cache hit. This keeps
     // request coalescing and carries the physical request's observation sequence.
     coalescedGet(QStringLiteral("posts/") + postId,
-        [guard, state, postId, deliverSuccess, deliverFailureIfDone](
+        [guard, state, postId, deliverSuccess, finishIfReady](
             QVariant status, const QJsonDocument& doc,
             const RequestContext& requestContext) mutable {
             state->httpDone = true;
             PostResult result;
             result.postId = postId;
             if (!guard || status.toInt() != QNetworkReply::NoError || !doc.isObject()) {
-                deliverFailureIfDone();
+                finishIfReady();
                 return;
             }
 
@@ -693,7 +699,7 @@ void PostRepository::loadPost(const QString& postId, PostCallback callback, bool
             }
 
             deliverSuccess(result);
-            deliverFailureIfDone();
+            finishIfReady();
         });
 }
 

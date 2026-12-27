@@ -69,6 +69,7 @@ public:
                         const QString& presetTerms = QString(), bool submit = false,
                         bool exactScope = false);
     void activatePinned(BackendChannel& channel);
+    void clearPinned() { if (mode == Mode::Pinned && !posts.empty()) resetCollection(); }
 
     // Feed the logged-in user's realtime flagged_post preference changes into
     // an already open Saved collection. Other collection modes ignore them.

@@ -13,6 +13,10 @@
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QMenu>
+#include <QMessageBox>
+#include "widgets/InteractiveTextEdit.h"
+#include "chat-area/InlineThreadExcerpt.h"
+#include "post-collection/CollectionRow.h"
 #include <QPushButton>
 #include <QJsonDocument>
 #include <QDateTime>
@@ -200,6 +204,7 @@ public:
     int publicSearchResponses = 0;
     QStringList postActionRequests;
     bool rejectPin = false;
+    bool rejectPinRefresh = false;
     int replyCount = 3;
     int returnedReplies = 0;
     bool failPost = false;
@@ -344,6 +349,7 @@ public:
                         failed = rejectPin && (url.path().endsWith("/pin") || url.path().endsWith("/unpin"));
                         body = "{}";
                     } else if (url.path().endsWith("/pinned")) {
+                        failed = rejectPinRefresh;
                         body = R"({"order":[],"posts":{}})";
                     } else if (sidebarPut) {
                         sidebarMutations.append(sidebarPayload);
@@ -751,6 +757,55 @@ private slots:
         QVERIFY(!directory.channelAt(0));
     }
 
+    void hiddenPinnedRepliesDoNotLoadStarters()
+    {
+        Server server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("pin-previews"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        AccountTestSession::seedLoginUser(backend, QJsonObject{{"id", "user"}, {"username", "tester"}});
+        auto* channel = backend.getStorage().addGroupChannel(
+            QJsonObject{{"id", "channel"}, {"type", "G"}, {"display_name", "Group A"}});
+        QVERIFY(channel);
+        QJsonArray order;
+        QJsonObject pins;
+        for (int i = 1; i <= 100; ++i) {
+            order.append(replyId(i, 1));
+            pins.insert(replyId(i, 1), post(i, 1));
+        }
+        channel->addPinnedPosts(order, pins);
+        ChatArea area(&fixture.account, *channel, QString(), false);
+        area.resize(800, 640);
+        area.show();
+        QTest::qWait(250);
+        QVERIFY(!area.findChild<PostCollectionView*>());
+        QVERIFY(server.postLookups.isEmpty());
+
+        // Two visible replies share a missing starter. Scroll while the
+        // first batch is outstanding and leave the middle off screen.
+        order.prepend(replyId(1, 2));
+        pins.insert(replyId(1, 2), post(1, 2));
+        channel->addPinnedPosts(order, pins);
+        PostCollectionView preview(fixture.account, PostCollectionView::Mode::Pinned);
+        preview.resize(760, 1100);
+        preview.activatePinned(*channel);
+        server.delayMs = 250;
+        preview.show();
+        auto* list = preview.vimList();
+        QTRY_COMPARE(server.postLookups.size(), 4);
+        QCOMPARE(server.postLookups.count(rootId(1)), 1);
+        server.failPost = true;
+        list->scrollToEnd();
+        QTRY_VERIFY(server.postLookups.contains(rootId(100)));
+        QVERIFY(!server.postLookups.contains(rootId(50)));
+        auto* row = static_cast<CollectionRow*>(list->itemWidget(100));
+        QVERIFY(row && row->excerpt);
+        QTRY_COMPARE(row->excerpt->accessibleName(), QStringLiteral("Thread starter unavailable"));
+        QTest::qWait(300);
+        QCOMPARE(server.postLookups.count(rootId(100)), 1);
+    }
+
     void sharedPostActionsUseAccountStateAndWireIdentity()
     {
         Server server;
@@ -786,7 +841,7 @@ private slots:
         server.rejectPin = true;
         backend.setPostPinned(item->id, channel->id, true);
         QTRY_VERIFY(server.postActionRequests.contains(QStringLiteral("POST /api/v4/posts/") + item->id + "/pin"));
-        QTest::qWait(100);
+        QTRY_VERIFY(!backend.pinChangePending(item->id));
         QVERIFY(!item->is_pinned);
 
         auto pinned = post(2);
@@ -805,12 +860,36 @@ private slots:
         unpin->click();
         QVERIFY(!unpin->isEnabled());
         unpin->click();
+        QTRY_VERIFY(preview.findChild<QMessageBox*>());
+        preview.findChild<QMessageBox*>()->accept();
         QTRY_VERIFY(unpin->isEnabled());
         QCOMPARE(server.postActionRequests.count(request), 1);
         server.rejectPin = false;
+        server.rejectPinRefresh = true;
+        server.delayMs = 150;
         unpin->click();
+        backend.setPostPinned(id, channel->id, false);
+        preview.activatePinned(*channel);
+        QTRY_VERIFY(preview.vimList()->itemWidget(0));
+        auto* recreated = preview.vimList()->itemWidget(0)->findChild<PostWidget*>();
+        QVERIFY(recreated);
+        recreated->setHovered(true, true);
+        QVERIFY(!unpin->isEnabled());
+        bool disabled = false;
+        QTimer::singleShot(0, recreated, [&] {
+            for (auto* menu : recreated->findChildren<QMenu*>()) {
+                for (auto* action : menu->actions())
+                    if (action->property("contextEntry").toString() == "pin")
+                        disabled = !action->isEnabled();
+                menu->close();
+            }
+        });
+        recreated->openHintMenu(recreated->mapToGlobal(recreated->rect().center()));
+        QVERIFY(disabled);
         QTRY_COMPARE(server.postActionRequests.count(request), 2);
         QTRY_VERIFY(channel->pinnedPosts.empty());
+        QVERIFY(!backend.pinChangePending(id));
+        QCOMPARE(server.postActionRequests.count(request), 2);
     }
 
     void pollSubmissionIsConfirmedByServiceWithoutComposer()
@@ -3730,6 +3809,7 @@ private slots:
             press(Qt::Key_Escape);
             QTRY_VERIFY(log->hasFocus());
             QVERIFY(!preview->isVisible());
+            QCOMPARE(list->itemCount(), 0);
             auto* pinButton = channelArea->findChild<QToolButton*>("pinnedPostsButton");
             QVERIFY(pinButton && pinButton->isVisible());
             QTest::mouseClick(pinButton, Qt::LeftButton);
@@ -4569,8 +4649,21 @@ private slots:
         auto* results = search->vimList();
         QVERIFY(results && results->hasFocus());
         QCOMPARE(input->toPlainText(), QStringLiteral("find"));
-        QTest::keyClick(results, Qt::Key_I);
+        QTest::keyPress(results, Qt::Key_I);
         QVERIFY(input->hasFocus());
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_I, Qt::NoModifier, QStringLiteral("i"), true);
+        QApplication::sendEvent(input, &repeat);
+        QTest::keyRelease(input, Qt::Key_I);
+        QCOMPARE(input->toPlainText(), QStringLiteral("find"));
+        auto* editor = dynamic_cast<InteractiveTextEdit*>(input);
+        QVERIFY(editor);
+        input->selectAll();
+        QTest::keyClicks(input, "in:");
+        QTRY_VERIFY(editor->completionPopupVisible());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(!editor->completionPopupVisible());
+        QVERIFY(input->hasFocus());
+        input->setPlainText(QStringLiteral("find"));
         QTest::keyClick(input, Qt::Key_Return);
         QTRY_COMPARE(results->itemCount(), 1);
         QTRY_VERIFY(results->itemWidget(0));

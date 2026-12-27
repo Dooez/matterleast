@@ -653,7 +653,6 @@ void ChatArea::bindSession(Backend* transport)
     if (composerKTalkAction_) composerKTalkAction_->setVisible(false);
     ui->usersButton->setEnabled(transport);
     ui->pinnedPostsButton->setEnabled(true);
-    if (!isThread) setupPinnedPostsView();
     if (!transport) {
         setTypingOverlayVisible(false, true);
         refreshCallButton();
@@ -703,19 +702,11 @@ void ChatArea::bindSession(Backend* transport)
 
 void ChatArea::setupPinnedPostsView()
 {
-    if (isThread || pinnedPostsView || !ui || !ui->listWidget) {
-        return;
-    }
-
-    if (!contentStack) {
-        const int listIndex = ui->verticalLayout->indexOf(ui->listWidget);
-        if (listIndex < 0) return;
-        contentStack = new QStackedWidget(this);
-        ui->verticalLayout->removeWidget(ui->listWidget);
-        contentStack->addWidget(ui->listWidget);
-        ui->verticalLayout->insertWidget(listIndex, contentStack, 1);
-    }
-
+    const int listIndex = ui->verticalLayout->indexOf(ui->listWidget);
+    contentStack = new QStackedWidget(this);
+    ui->verticalLayout->removeWidget(ui->listWidget);
+    contentStack->addWidget(ui->listWidget);
+    ui->verticalLayout->insertWidget(listIndex, contentStack, 1);
     pinnedPostsView = new PostCollectionView(
         account_, PostCollectionView::Mode::Pinned, contentStack);
     contentStack->addWidget(pinnedPostsView);
@@ -726,18 +717,15 @@ void ChatArea::setupPinnedPostsView()
         showPinnedPosts(false);
         navigation().openPost(postId);
     });
-    pinnedPostsView->activatePinned(channel);
 }
 
 void ChatArea::showPinnedPosts(bool show)
 {
-    if (!contentStack || !pinnedPostsView || !ui || !ui->listWidget) {
-        return;
-    }
-
-    if (show && channel.pinnedPosts.empty()) {
-        show = false;
-    }
+    if (isThread) return;
+    show = show && !channel.pinnedPosts.empty();
+    if (show && !pinnedPostsView) setupPinnedPostsView();
+    if (!pinnedPostsView) return;
+    if (show) pinnedPostsView->activatePinned(channel);
     const bool restoreTimeline = !show && pinnedPostsView->isVisible()
         && pinnedPostsView->isAncestorOf(QApplication::focusWidget())
         && VimOptions::enabled()->value().toBool();
@@ -745,6 +733,7 @@ void ChatArea::showPinnedPosts(bool show)
     contentStack->setCurrentWidget(show
         ? static_cast<QWidget*>(pinnedPostsView)
         : static_cast<QWidget*>(ui->listWidget));
+    if (!show) pinnedPostsView->clearPinned();
     if (restoreTimeline) ui->listWidget->setFocus(Qt::ShortcutFocusReason);
 }
 
@@ -919,7 +908,7 @@ void ChatArea::replyInline(const QString& root)
     auto* layout = new QHBoxLayout(inlinePreview);
     layout->setContentsMargins(2, 2, 2, 1);
     layout->setSpacing(4);
-    layout->addWidget(createInlineThreadExcerpt(account_, channel, root, ThreadExcerptMode::Composer, inlinePreview));
+    layout->addWidget(new InlineThreadExcerpt(account_, channel, root, ThreadExcerptMode::Composer, inlinePreview));
     auto* cancel = QuotedReplyController::addCloseButton(*layout);
     cancel->setAccessibleName(tr("Cancel thread reply"));
     cancel->setToolTip(cancel->accessibleName());
@@ -1235,15 +1224,14 @@ void ChatArea::updatePinnedPostsButton()
         return;
     }
 
-    if (pinnedPostsView) {
-        pinnedPostsView->activatePinned(channel);
-    }
-
     if (channel.pinnedPosts.empty()) {
         showPinnedPosts(false);
         ui->pinnedPostsButton->hide();
         return;
     }
+
+    if (pinnedPostsView && contentStack->currentWidget() == pinnedPostsView)
+        pinnedPostsView->activatePinned(channel);
 
     const qulonglong pinnedPostCount =
         static_cast<qulonglong>(channel.pinnedPosts.size());

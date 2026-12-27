@@ -153,6 +153,8 @@ private slots:
         auto* open = widget.findChild<QPushButton*>(QStringLiteral("inlineThreadButton"));
         QVERIFY(open);
         QVERIFY(open->isEnabled());
+        widget.show();
+        QTRY_COMPARE(widget.threadHintAnchor(), open);
         QSignalSpy requested(&area, &ChatArea::threadToggleRequested);
         QTest::mouseClick(open, Qt::LeftButton);
         QCOMPARE(requested.size(), 1);

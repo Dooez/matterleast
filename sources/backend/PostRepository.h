@@ -117,7 +117,10 @@ public:
                                     ChannelHistoryMode mode = ChannelHistoryMode::Collapsed);
 
     /** Fetch one post by id and quietly merge it into its known channel cache. */
-    void loadPost(const QString& postId, PostCallback callback, bool cacheOnly = false);
+    // A cache hit can deliver the body before HTTP validation finishes.
+    // Bounded callers release their slot only when both paths settle.
+    void loadPost(const QString& postId, PostCallback callback, bool cacheOnly = false,
+                  std::function<void()> settled = {});
     void storeConfirmedTail(const QString& channelId, const QString& rootId,
                             const QStringList& ids, ChannelHistoryMode mode);
     void activityWindow(const QString& channelId, QJsonObject write,

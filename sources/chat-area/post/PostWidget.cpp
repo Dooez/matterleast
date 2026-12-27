@@ -241,19 +241,13 @@ PostWidget::PostWidget(Account& account,
     if (chatArea && chatArea->inlineThreads() && !post.root_id.isEmpty()) {
         ui->postRootLayout->setContentsMargins(12, 0, 0, 0);
         const int index = ui->horizontalLayout->indexOf(ui->time) + 1;
-        inlineThreadButton_ = new ThemeIconButton(this);
+        inlineThreadButton_ = createThreadButton(this);
         inlineThreadButton_->setObjectName(QStringLiteral("inlineThreadButton"));
-        inlineThreadButton_->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/message-balloon"));
-        inlineThreadButton_->setProperty(ThemeIconToolbarProperty, true);
-        inlineThreadButton_->setAccessibleName(tr("Open thread"));
-        inlineThreadButton_->setToolTip(tr("Open thread"));
-        inlineThreadButton_->setCursor(Qt::PointingHandCursor);
-        sizeInterfaceAction(inlineThreadButton_, 16, {22, 22});
         refreshInlineThreadButton();
         connect(inlineThreadButton_, &QPushButton::clicked, this, &PostWidget::openThreadWindow);
         ui->horizontalLayout->insertWidget(index, inlineThreadButton_, 0, Qt::AlignVCenter);
         ui->horizontalLayout->insertWidget(index + 1,
-            createInlineThreadExcerpt(account, chatArea->getChannel(), post.root_id, ThreadExcerptMode::Compact, this), 1);
+            new InlineThreadExcerpt(account, chatArea->getChannel(), post.root_id, ThreadExcerptMode::Compact, this), 1);
     }
     ui->time->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     ui->time->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -717,7 +711,6 @@ void PostWidget::bindSession(Backend* transport)
     sessionConnections_ = nullptr;
     session_ = transport;
     authorDialogPending_ = false;
-    unpinPending_ = false;
     if (postThreadFollow_) postThreadFollow_->clear();
     if (!transport) setThreadFollowed(false);
     updateReceiptIndicator();
@@ -872,6 +865,18 @@ PostWidget::~PostWidget()
     }
     hoverActions_ = nullptr;
 	delete ui;
+}
+
+QPushButton* PostWidget::createThreadButton(QWidget* parent)
+{
+    auto* button = new ThemeIconButton(parent);
+    button->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/message-balloon"));
+    button->setProperty(ThemeIconToolbarProperty, true);
+    button->setToolTip(tr("Open thread"));
+    button->setAccessibleName(button->toolTip());
+    button->setCursor(Qt::PointingHandCursor);
+    sizeInterfaceAction(button, 16, {22, 22});
+    return button;
 }
 
 void PostWidget::refreshInlineThreadButton()
@@ -1606,7 +1611,7 @@ bool PostWidget::refreshHoverVisibility()
         show(replyAffordance_, ContextMenus::Id::Reply, bool(parentChatArea)),
         show(followAffordance_, ContextMenus::Id::Follow, root && !postThreadFollowTeam().isEmpty()),
         show(saveAffordance_, ContextMenus::Id::Save),
-        show(unpinAffordance_, ContextMenus::Id::Unpin, pinnedPreview_),
+        show(unpinAffordance_, ContextMenus::Id::Unpin, collection_ == Collection::Pinned),
         show(moreAffordance_, ContextMenus::Id::More)
     };
     if (deleteDraft_) return ContextMenus::hoverPosition(ContextMenus::Id::DeleteDraft) >= 0;
@@ -2118,10 +2123,31 @@ void PostWidget::updateTimestampPalette()
     }
 }
 
+void PostWidget::setCollection(Collection collection, std::function<void()> deleteDraft)
+{
+    collection_ = collection;
+    deleteDraft_ = std::move(deleteDraft);
+}
+
+void PostWidget::requestPin(bool pinned)
+{
+    QPointer<Backend> origin = session();
+    if (!origin || !presentationActive() || post.isDeleted || origin->pinChangePending(post.id)) return;
+    origin->setPostPinnedChecked(post.id, post.channel_id, pinned,
+        [guard = QPointer<PostWidget>(this), origin, pinned](bool ok) {
+            if (ok || !guard || !origin || guard->session() != origin || !guard->presentationActive()) return;
+            auto* warning = new QMessageBox(QMessageBox::Warning,
+                pinned ? tr("Pin message") : tr("Unpin message"),
+                tr("Could not update pinned messages. Please try again."), QMessageBox::Ok, guard);
+            warning->setAttribute(Qt::WA_DeleteOnClose);
+            warning->open();
+        });
+}
+
 bool PostWidget::isSavedMessage() const
 {
     // Flagged results can arrive before the preference snapshot.
-    return savedCollection_ || (session() && session()->isPostFlagged(post.id));
+    return collection_ == Collection::Saved || (session() && session()->isPostFlagged(post.id));
 }
 
 void PostWidget::refreshSaveAffordance()
@@ -2703,16 +2729,13 @@ void PostWidget::showPostContextMenu(const QPoint& globalPos, bool resolveHit)
         });
     }
 
-    const bool pinned = post.is_pinned;
+    const bool pinned = collection_ == Collection::Pinned || post.is_pinned;
     QAction* pinAction = menu.addAction(
         icon(QStringLiteral(":/icons/pin")),
         pinned ? tr("Unpin message") : tr("Pin message"));
     pinAction->setProperty("contextEntry", ContextMenus::Id::Pin);
-    connect(pinAction, &QAction::triggered, this, [this, pinned] {
-        if (session() && !post.isDeleted) {
-            session()->setPostPinned(post.id, post.channel_id, !pinned);
-        }
-    });
+    pinAction->setEnabled(!session()->pinChangePending(post.id));
+    connect(pinAction, &QAction::triggered, this, [this, pinned] { requestPin(!pinned); });
 
     if (post.author) {
         menu.addSeparator();
@@ -3669,11 +3692,12 @@ void PostWidget::activateDefault()
         openThreadWindow();
 }
 
-QWidget* PostWidget::headerHintAnchor() const
+QWidget* PostWidget::headerHintAnchor(const QList<QTextBrowser*>& browsers) const
 {
     if (ui->authorName->isVisible() && !ui->authorName->visibleRegion().isEmpty())
         return ui->authorName;
-    for (auto* browser : messageContent->findChildren<QTextBrowser*>(QStringLiteral("messageRichText"))) {
+    for (auto* browser : browsers) {
+        if (!messageContent->isAncestorOf(browser)) continue;
         auto* view = browser->viewport();
         if (view->isVisible() && !view->visibleRegion().isEmpty())
             return view;
@@ -3684,7 +3708,7 @@ QWidget* PostWidget::headerHintAnchor() const
 QWidget* PostWidget::menuHintAnchor() const
 {
     if (post.id.isEmpty() || post.isDeleted || !presentationActive() || wholeMessageSelectionMode_
-        || (!collectionMenu_ && (!parentChatArea || presentationMode_ != PresentationMode::Interactive)))
+        || (collection_ == Collection::None && (!parentChatArea || presentationMode_ != PresentationMode::Interactive)))
         return nullptr;
     return ui->postBody;
 }
@@ -3692,6 +3716,9 @@ QWidget* PostWidget::menuHintAnchor() const
 QWidget* PostWidget::threadHintAnchor() const
 {
     if (!parentChatArea || !menuHintAnchor() || parentChatArea->isThread) return nullptr;
+
+    if (inlineThreadButton_ && inlineThreadButton_->isEnabled() && inlineThreadButton_->isVisible()
+        && !inlineThreadButton_->visibleRegion().isEmpty()) return inlineThreadButton_;
 
     // The keyboard shortcut can target the body even when mouse clicks
     // on messages are disabled.

@@ -52,6 +52,7 @@ class QPropertyAnimation;
 class QResizeEvent;
 class QTimer;
 class QSpacerItem;
+class QTextBrowser;
 
 namespace Ui {
 class PostWidget;
@@ -121,15 +122,10 @@ public:
     void activateDefault();
     QWidget* threadHintAnchor() const;
     QWidget* menuHintAnchor() const;
-    QWidget* headerHintAnchor() const;
-    void enablePinnedPreview() { pinnedPreview_ = true; }
-    void enableCollectionMenu(bool saved, std::function<void()> deleteDraft = {})
-    {
-        collectionMenu_ = true;
-        savedCollection_ = saved;
-        refreshSaveAffordance();
-        deleteDraft_ = std::move(deleteDraft);
-    }
+    QWidget* headerHintAnchor(const QList<QTextBrowser*>& browsers) const;
+    static QPushButton* createThreadButton(QWidget* parent);
+    enum class Collection { None, Standard, Saved, Pinned, Draft };
+    void setCollection(Collection collection, std::function<void()> deleteDraft = {});
     void openHintMenu(const QPoint& globalPos);
     bool scheduledActionsEnabled() const { return scheduledActions_; }
     bool containsDefaultClick(const QPoint& position) const;
@@ -358,11 +354,9 @@ private:
     QPushButton*                       pendingRetryButton_ = nullptr;
     QPushButton*                       pendingCancelButton_ = nullptr;
     std::function<void()>              pendingRetry_;
-    bool pinnedPreview_ = false;
-    bool unpinPending_ = false;
+    Collection collection_ = Collection::None;
     QPushButton* unpinAffordance_ = nullptr;
-    bool collectionMenu_ = false;
-    bool savedCollection_ = false;
+    void requestPin(bool pinned);
     bool isSavedMessage() const;
     std::function<void()> deleteDraft_;
     std::function<void()>              pendingCancel_;

@@ -57,6 +57,7 @@
 #include "navigation/ThreadSidebarContextPolicy.h"
 #include "Settings.h"
 #include "post-collection/PostCollectionView.h"
+#include "widgets/InteractiveTextEdit.h"
 #include "ui/IconUtils.h"
 #include "ui/ThinSplitter.h"
 
@@ -1759,10 +1760,7 @@ void NavigationUiController::navigateTo(const Location& location)
         if (!page || !mainStack) {
             return;
         }
-        if (navigationSurfaceStack) {
-            navigationSurfaceStack->setCurrentWidget(mainStack);
-        }
-        mainStack->setCurrentWidget(page);
+        presentCollection(page);
         mainStack->show();
         currentLocation = location;
         activeArea = nullptr;
@@ -2823,6 +2821,8 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
                 ? qobject_cast<PostCollectionView*>(mainStack->currentWidget()) : nullptr;
             if (collection && collection->isVisible() && target && target->window() == collection->window()
                 && collection->viewMode() == PostCollectionView::Mode::Search) {
+                auto* editor = dynamic_cast<InteractiveTextEdit*>(target);
+                if (editor && editor->completionPopupVisible()) return false;
                 if (!key->isAutoRepeat()) {
                     if (historySession()->canGoBack()) goBack();
                     else showEmptyConversation();

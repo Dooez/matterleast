@@ -7714,16 +7714,6 @@ Channel: %3</source>
         <translation>Восстановлено после закрытия MatterLeast до подтверждения отправки</translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1218"/>
-        <source>Unpin message</source>
-        <translation>Открепить сообщение</translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1222"/>
-        <source>Remove from saved</source>
-        <translation>Убрать из сохранённых</translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1252"/>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1253"/>
         <source>Open draft</source>
@@ -7950,6 +7940,10 @@ Channel: %3</source>
 </context>
 <context>
     <name>Mattermost::PostWidget</name>
+    <message>
+        <source>Could not update pinned messages. Please try again.</source>
+        <translation>Не удалось обновить закреплённые сообщения. Попробуйте ещё раз.</translation>
+    </message>
     <message>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="257"/>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="258"/>
@@ -12942,8 +12936,8 @@ Failed to change plugin state.</source>
         <translation>Вперёд по истории</translation>
     </message>
     <message>
-        <source>Newest message or end of sidebar</source>
-        <translation>Последнее сообщение или конец боковой панели</translation>
+        <source>Newest message or end of list</source>
+        <translation>Последнее сообщение или конец списка</translation>
     </message>
     <message>
         <source>Next tab</source>

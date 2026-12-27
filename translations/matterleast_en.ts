@@ -7490,21 +7490,6 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1218"/>
-        <source>Unpin message</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1220"/>
-        <source>Delete draft</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1222"/>
-        <source>Remove from saved</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1252"/>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1253"/>
         <source>Open draft</source>
@@ -7723,6 +7708,10 @@ Channel: %3</source>
 </context>
 <context>
     <name>Mattermost::PostWidget</name>
+    <message>
+        <source>Could not update pinned messages. Please try again.</source>
+        <translation>Could not update pinned messages. Please try again.</translation>
+    </message>
     <message>
         <source>Thread subscription</source>
         <translation>Thread subscription</translation>
@@ -12643,8 +12632,8 @@ Failed to change plugin state.</source>
         <translation>Forward in history</translation>
     </message>
     <message>
-        <source>Newest message or end of sidebar</source>
-        <translation>Newest message or end of sidebar</translation>
+        <source>Newest message or end of list</source>
+        <translation>Newest message or end of list</translation>
     </message>
     <message>
         <source>Next tab</source>
@@ -12729,6 +12718,10 @@ Failed to change plugin state.</source>
 </context>
 <context>
     <name>ContextMenus</name>
+    <message>
+        <source>Delete draft</source>
+        <translation>Delete draft</translation>
+    </message>
     <message>
         <source>Show hidden actions</source>
         <translation>Show hidden actions</translation>

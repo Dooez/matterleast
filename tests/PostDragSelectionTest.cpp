@@ -704,7 +704,7 @@ private slots:
         QVERIFY(browser);
         auto* view = browser->viewport();
         QTRY_VERIFY(view->visibleRegion().boundingRect().top() > 0);
-        QCOMPARE(thread.secondPost->headerHintAnchor(), view);
+        QCOMPARE(thread.secondPost->headerHintAnchor({browser}), view);
 
         thread.area->openLinkHints();
         const auto overlay = [&] {

@@ -1925,25 +1925,39 @@ void Backend::setPostPinned(const QString& postId, const QString& channelId, boo
 void Backend::setPostPinnedChecked(const QString& postId, const QString& channelId, bool pinned, std::function<void(bool)> done)
 {
     if (_sessionEndingNotified || _networkSession.retired() || postId.isEmpty()
-        || !storage.getChannelById(channelId)) {
+        || !storage.getChannelById(channelId) || pinChangePending(postId)) {
         if (done) done(false);
         return;
     }
+    _pendingPins.insert(postId);
+    emit pinPendingChanged(postId);
     NetworkRequest request(_networkSession, QStringLiteral("posts/") + postId
         + (pinned ? QStringLiteral("/pin") : QStringLiteral("/unpin")));
     httpConnector.post(request, QByteArray(), HttpResponseCallback(
         [this, postId, channelId, pinned, done](const QJsonDocument&, const QNetworkReply& reply) {
             const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (_sessionEndingNotified || _networkSession.retired()
-                || reply.error() != QNetworkReply::NoError || status < 200 || status >= 300) {
-                if (done) done(false);
-                return;
-            }
-            if (auto* channel = storage.getChannelById(channelId)) {
+            const bool success = !_sessionEndingNotified && !_networkSession.retired()
+                && reply.error() == QNetworkReply::NoError && status >= 200 && status < 300;
+            auto* channel = success ? storage.getChannelById(channelId) : nullptr;
+            if (!channel) {
+                _pendingPins.remove(postId);
+                emit pinPendingChanged(postId);
+            } else {
                 channel->setPostPinned(postId, pinned);
-                retrieveChannelPinnedPosts(*channel);
+                retrieveChannelPinnedPosts(*channel, [this, postId, pinned, target = QPointer<BackendChannel>(channel)](bool refreshed) {
+                    // Pinned snapshots are separate from resident posts. A failed
+                    // refresh must not resurrect a confirmed unpin.
+                    if (!refreshed && !pinned && target && !_sessionEndingNotified) {
+                        auto& posts = target->pinnedPosts;
+                        const auto count = posts.size();
+                        posts.remove_if([&postId](const auto& item) { return item && item->id == postId; });
+                        if (posts.size() != count) emit target->onPinnedPostsReceived();
+                    }
+                    _pendingPins.remove(postId);
+                    emit pinPendingChanged(postId);
+                });
             }
-            if (done) done(true);
+            if (done) done(success);
         }));
 }
 

@@ -88,6 +88,7 @@ private:
     QTimer* toolbarIdleTimer_ = nullptr;
     QMetaObject::Connection toolbarPostDestroyed_;
     QMetaObject::Connection toolbarFlaggedChanged_;
+    QMetaObject::Connection toolbarPinChanged_;
     bool toolbarWanted_ = false;
 
     bool bubbleTheme_ = false;
