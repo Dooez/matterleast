@@ -311,6 +311,10 @@
         <translation>Открывать тред по щелчку на сообщении</translation>
     </message>
     <message>
+        <source>Open threads when following channel-level message links</source>
+        <translation>Открывать треды при переходе по ссылкам на сообщения верхнего уровня в канале</translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="348"/>
         <source>Open threads in the current tab</source>
         <translation>Открывать ветки в текущей вкладке</translation>
@@ -7700,12 +7704,6 @@ Channel: %3</source>
         <translation>Все команды</translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1163"/>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1332"/>
-        <source> • thread</source>
-        <translation> • ветка</translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1196"/>
         <source>Recovered unsent</source>
         <translation>Восстановленное неотправленное сообщение</translation>
@@ -7735,11 +7733,6 @@ Channel: %3</source>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1262"/>
         <source>Show this message in its conversation</source>
         <translation>Показать это сообщение в разговоре</translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1263"/>
-        <source>Jump to message</source>
-        <translation>Перейти к сообщению</translation>
     </message>
     <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1314"/>
@@ -12909,6 +12902,10 @@ Failed to change plugin state.</source>
         <translation>Открыть сохранённые сообщения</translation>
     </message>
     <message>
+        <source>Open pinned messages</source>
+        <translation>Открыть закреплённые сообщения</translation>
+    </message>
+    <message>
         <source>Open Recent Mentions</source>
         <translation>Открыть недавние упоминания</translation>
     </message>
@@ -13126,6 +13123,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Remind me</source>
         <translation>Напомнить</translation>
+    </message>
+    <message>
+        <source>Unpin message</source>
+        <translation>Открепить сообщение</translation>
     </message>
     <message>
         <source>Pin / unpin message</source>

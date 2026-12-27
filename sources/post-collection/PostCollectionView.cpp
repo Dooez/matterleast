@@ -54,6 +54,7 @@
 #include "navigation/AppNavigationService.h"
 #include "ui/ThemeIconWidgets.h"
 #include "widgets/InteractiveTextEdit.h"
+#include "navigation/VimOptions.h"
 
 namespace Mattermost {
 namespace {
@@ -423,7 +424,6 @@ void PostCollectionView::bindSession(Backend* session)
         update();
     }
     _pager.sessionChanged(session != nullptr);
-    emit networkAvailabilityChanged(session != nullptr);
     updateStatus();
     if (session && (_pager.retryPending() || (mode == Mode::Search && !activeTerms.isEmpty() && posts.empty())))
         loadNextPage();
@@ -702,12 +702,12 @@ void PostCollectionView::buildUi()
 
 PostListWidget* PostCollectionView::vimList() const
 {
-    return mode == Mode::Saved || mode == Mode::Drafts || mode == Mode::RecentMentions ? list : nullptr;
+    return list;
 }
 
 void PostCollectionView::stepRow(int direction)
 {
-    if (vimList()) list->step(direction);
+    list->step(direction);
 }
 
 void PostCollectionView::activateSaved()
@@ -910,7 +910,6 @@ void PostCollectionView::activatePinned(BackendChannel& channel)
         return;
     }
 
-    pinnedChannel = &channel;
     resetCollection();
 
     for (const auto& post : channel.pinnedPosts) {
@@ -1098,6 +1097,9 @@ void PostCollectionView::startSearch()
         return;
     }
 
+    if (VimOptions::enabled()->value().toBool() && isVisible())
+        list->setFocus(Qt::ShortcutFocusReason);
+
     const QString terms = searchEdit->toPlainText().trimmed();
     if (terms.isEmpty()) {
         activeTerms.clear();
@@ -1203,79 +1205,65 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
 
     auto* metadata = new QHBoxLayout;
     metadata->setContentsMargins(0, 0, 0, 0);
-    auto initializeOrigin = [&](auto* origin) {
-        const QString rootSuffix =
-            mode == Mode::Search && !post.root_id.isEmpty() ? tr(" • thread") : QString();
-        origin->setText(originLabel(post) + rootSuffix);
-        QFont originFont = origin->font();
-        originFont.setBold(true);
-        origin->setFont(originFont);
+    auto* jump = new CollectionTitle(row);
+    jump->setText(originLabel(post));
+    QFont originFont = jump->font();
+    originFont.setBold(true);
+    jump->setFont(originFont);
 
-        if (BackendChannel* channel =
-                _account->storage()->getChannelById(post.channel_id)) {
-            if (session_ && channel->type == BackendChannel::directChannel
-                && !_account->storage()->getUserById(channel->name)) {
-                const QString userId = channel->name;
-                const auto originGuard = QPointer(origin);
-                UserProfileService::instance(*session_).ensureUser(
-                    userId,
-                    [originGuard, rootSuffix](const BackendUser* user) {
-                        if (!originGuard || !user) {
-                            return;
-                        }
-                        originGuard->setText(
-                            user->getDisplayName() + rootSuffix);
-                    });
-            } else if (session_ && channel->type == BackendChannel::groupChannel
-                       && channel->display_name.isEmpty()) {
-                const auto originGuard = QPointer(origin);
-                QPointer<BackendChannel> channelGuard(channel);
-                UserProfileService::instance(*session_).ensureGroupChannelMembers(
-                    *channel,
-                    [originGuard, channelGuard, rootSuffix] {
-                        if (!originGuard || !channelGuard
-                            || channelGuard->display_name.isEmpty()) {
-                            return;
-                        }
-                        originGuard->setText(
-                            channelGuard->display_name + rootSuffix);
-                    });
-            }
+    if (BackendChannel* channel =
+            _account->storage()->getChannelById(post.channel_id)) {
+        if (session_ && channel->type == BackendChannel::directChannel
+            && !_account->storage()->getUserById(channel->name)) {
+            const QString userId = channel->name;
+            const auto originGuard = QPointer(jump);
+            UserProfileService::instance(*session_).ensureUser(
+                userId,
+                [originGuard](const BackendUser* user) {
+                    if (!originGuard || !user) {
+                        return;
+                    }
+                    originGuard->setText(user->getDisplayName());
+                });
+        } else if (session_ && channel->type == BackendChannel::groupChannel
+                   && channel->display_name.isEmpty()) {
+            const auto originGuard = QPointer(jump);
+            QPointer<BackendChannel> channelGuard(channel);
+            UserProfileService::instance(*session_).ensureGroupChannelMembers(
+                *channel,
+                [originGuard, channelGuard] {
+                    if (!originGuard || !channelGuard
+                        || channelGuard->display_name.isEmpty()) {
+                        return;
+                    }
+                    originGuard->setText(channelGuard->display_name);
+                });
         }
-    };
-    const bool linkedTitle = mode == Mode::Saved || mode == Mode::RecentMentions || mode == Mode::Drafts;
-    QAbstractButton* jump = nullptr;
+    }
+    metadata->addWidget(jump);
+    row->title = jump;
+
     bool hasExcerpt = false;
-    if (linkedTitle) {
-        auto* title = new CollectionTitle(row);
-        initializeOrigin(title);
-        metadata->addWidget(title);
-        row->title = jump = title;
-        if (!post.root_id.isEmpty()) {
-            auto* balloon = new ThemeIconButton(row);
-            row->thread = balloon;
-            balloon->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/message-balloon"));
-            balloon->setProperty(ThemeIconToolbarProperty, true);
-            balloon->setToolTip(PostWidget::tr("Open thread"));
-            balloon->setAccessibleName(balloon->toolTip());
-            balloon->setCursor(Qt::PointingHandCursor);
-            sizeInterfaceAction(balloon, 16, {22, 22});
-            connect(balloon, &QPushButton::clicked, this,
-                    [this, channelId = post.channel_id, rootId = post.root_id] {
-                if (_account) _account->navigation().openThread(channelId, rootId, false);
-            });
-            metadata->addWidget(balloon);
-            if (auto* channel = _account->storage()->getChannelById(post.channel_id)) {
-                metadata->addWidget(createInlineThreadExcerpt(
-                    *_account, *channel, post.root_id,
-                    mode == Mode::Drafts ? ThreadExcerptMode::Full : ThreadExcerptMode::Compact, row), 1);
-                hasExcerpt = true;
-            }
+    if (!post.root_id.isEmpty()) {
+        auto* balloon = new ThemeIconButton(row);
+        row->thread = balloon;
+        balloon->setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/message-balloon"));
+        balloon->setProperty(ThemeIconToolbarProperty, true);
+        balloon->setToolTip(PostWidget::tr("Open thread"));
+        balloon->setAccessibleName(balloon->toolTip());
+        balloon->setCursor(Qt::PointingHandCursor);
+        sizeInterfaceAction(balloon, 16, {22, 22});
+        connect(balloon, &QPushButton::clicked, this,
+                [this, channelId = post.channel_id, rootId = post.root_id] {
+            if (_account) _account->navigation().openThread(channelId, rootId, false);
+        });
+        metadata->addWidget(balloon);
+        if (auto* channel = _account->storage()->getChannelById(post.channel_id)) {
+            metadata->addWidget(createInlineThreadExcerpt(
+                *_account, *channel, post.root_id,
+                mode == Mode::Drafts ? ThreadExcerptMode::Full : ThreadExcerptMode::Compact, row), 1);
+            hasExcerpt = true;
         }
-    } else if (mode == Mode::Search) {
-        auto* origin = new QLabel(row);
-        initializeOrigin(origin);
-        metadata->addWidget(origin);
     }
     if (mode == Mode::Drafts && recoveredDraftPostIds.contains(post.id)) {
         auto* recovered = new QLabel(tr("Recovered unsent"), row);
@@ -1288,31 +1276,6 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
     }
     if (!hasExcerpt) metadata->addStretch();
 
-    auto configureActionButton = [](ThemeIconButton* button, const QString& resource) {
-        button->setText(QString());
-        button->setFixedSize(26, 24);
-        button->setIconSize(QSize(16, 16));
-        button->setProperty(ThemeIconResourceProperty, resource);
-    };
-
-    if (mode == Mode::Pinned) {
-        auto* remove = new ThemeIconButton(row);
-        configureActionButton(remove, QStringLiteral(":/icons/trash"));
-        remove->setToolTip(tr("Unpin message"));
-        remove->setAccessibleName(remove->toolTip());
-        remove->setEnabled(session_ != nullptr);
-        connect(this, &PostCollectionView::networkAvailabilityChanged, remove, &QWidget::setEnabled);
-        connect(remove, &QPushButton::clicked, this,
-                [this, postId, remove] { unpinPost(postId, remove); });
-        metadata->addWidget(remove);
-    }
-
-    if (!jump) {
-        auto* button = new ThemeIconButton(row);
-        configureActionButton(button, QStringLiteral(":/icons/jump"));
-        metadata->addWidget(button);
-        jump = button;
-    }
     if (mode == Mode::Drafts) {
         jump->setToolTip(tr("Open draft"));
         const QString channelId = post.channel_id;
@@ -1323,9 +1286,8 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
         };
     } else {
         jump->setToolTip(tr("Show this message in its conversation"));
-        if (!linkedTitle) jump->setAccessibleName(tr("Jump to message"));
         row->jump = [this, postId](bool newTab) {
-            if (mode == Mode::Pinned) emit postActivated(postId);
+            if (mode == Mode::Pinned && !newTab) emit postActivated(postId);
             else if (_account && newTab) _account->navigation().openPostInTab(postId);
             else if (_account) _account->navigation().openPost(postId);
         };
@@ -1347,8 +1309,9 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
                 && draftKeyByPostId.value(postId) == key)
                 _account->drafts().removeDraftByKey(key);
         });
-    } else if (linkedTitle) {
+    } else {
         postWidget->enableCollectionMenu(mode == Mode::Saved);
+        if (mode == Mode::Pinned) postWidget->enablePinnedPreview();
     }
     // Collections mix messages from unrelated dates and conversations; the
     // clock-only channel display requires a hover for every item's date.
@@ -1438,18 +1401,6 @@ void PostCollectionView::handleFlaggedPostChanged(const QString& postId, bool fl
     if (!postIds.contains(postId) && !_pager.loading()) {
         QTimer::singleShot(0, this, &PostCollectionView::activateSaved);
     }
-}
-
-void PostCollectionView::unpinPost(const QString& postId, QAbstractButton* button)
-{
-    if (mode != Mode::Pinned || !session_ || !pinnedChannel || postId.isEmpty()) {
-        return;
-    }
-    if (button) {
-        button->setEnabled(false);
-    }
-
-    session_->setPostPinned(postId, pinnedChannel->id, false);
 }
 
 void PostCollectionView::updateStatus()

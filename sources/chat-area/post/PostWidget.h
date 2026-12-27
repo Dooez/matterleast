@@ -122,6 +122,7 @@ public:
     QWidget* threadHintAnchor() const;
     QWidget* menuHintAnchor() const;
     QWidget* headerHintAnchor() const;
+    void enablePinnedPreview() { pinnedPreview_ = true; }
     void enableCollectionMenu(bool saved, std::function<void()> deleteDraft = {})
     {
         collectionMenu_ = true;
@@ -357,6 +358,9 @@ private:
     QPushButton*                       pendingRetryButton_ = nullptr;
     QPushButton*                       pendingCancelButton_ = nullptr;
     std::function<void()>              pendingRetry_;
+    bool pinnedPreview_ = false;
+    bool unpinPending_ = false;
+    QPushButton* unpinAffordance_ = nullptr;
     bool collectionMenu_ = false;
     bool savedCollection_ = false;
     bool isSavedMessage() const;

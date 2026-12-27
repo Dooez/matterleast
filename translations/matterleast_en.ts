@@ -327,6 +327,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Open threads when following channel-level message links</source>
+        <translation>Open threads when following channel-level message links</translation>
+    </message>
+    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="348"/>
         <source>Open threads in the current tab</source>
         <translation type="unfinished"></translation>
@@ -7476,12 +7480,6 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1163"/>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1332"/>
-        <source> • thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1196"/>
         <source>Recovered unsent</source>
         <translation type="unfinished"></translation>
@@ -7515,11 +7513,6 @@ Channel: %3</source>
     <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1262"/>
         <source>Show this message in its conversation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1263"/>
-        <source>Jump to message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12610,6 +12603,10 @@ Failed to change plugin state.</source>
         <translation>Open Saved</translation>
     </message>
     <message>
+        <source>Open pinned messages</source>
+        <translation>Open pinned messages</translation>
+    </message>
+    <message>
         <source>Open Recent Mentions</source>
         <translation>Open Recent Mentions</translation>
     </message>
@@ -12823,6 +12820,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Remind me</source>
         <translation>Remind me</translation>
+    </message>
+    <message>
+        <source>Unpin message</source>
+        <translation>Unpin message</translation>
     </message>
     <message>
         <source>Pin / unpin message</source>

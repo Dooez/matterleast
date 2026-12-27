@@ -100,10 +100,12 @@ channelId
 rootId      optional; non-empty means the origin is a thread
 ```
 
-In desktop Saved, Recent Mentions and Drafts, the leading jump icon and channel title
+In all desktop message collections, the leading jump icon and channel title
 form one link to the exact message or draft. For replies, a separate neutral balloon opens
 the thread. Drafts wrap the full thread starter beside the title and balloon.
-Saved and Recent Mentions keep a compact, single-line excerpt.
+Search, Saved, Recent Mentions and pinned previews keep a compact, single-line excerpt.
+Only pinned previews offer Unpin message on the configurable hover toolbar.
+The action stays disabled for the target message while its request is pending.
 
 Drafts and Saved have no separate trash button. Delete draft is a configurable
 message menu action and the only hover action on Drafts rows. It immediately removes the

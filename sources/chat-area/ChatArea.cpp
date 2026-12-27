@@ -31,6 +31,7 @@
 #include <memory>
 
 #include <QAction>
+#include "navigation/VimOptions.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QIcon>
@@ -737,10 +738,14 @@ void ChatArea::showPinnedPosts(bool show)
     if (show && channel.pinnedPosts.empty()) {
         show = false;
     }
+    const bool restoreTimeline = !show && pinnedPostsView->isVisible()
+        && pinnedPostsView->isAncestorOf(QApplication::focusWidget())
+        && VimOptions::enabled()->value().toBool();
     ui->pinnedPostsButton->setChecked(show);
     contentStack->setCurrentWidget(show
         ? static_cast<QWidget*>(pinnedPostsView)
         : static_cast<QWidget*>(ui->listWidget));
+    if (restoreTimeline) ui->listWidget->setFocus(Qt::ShortcutFocusReason);
 }
 
 void ChatArea::refreshCallButton()

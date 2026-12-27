@@ -341,7 +341,7 @@ public:
                                    && !input.startsWith("GET "))) {
                         postActionRequests.push_back(QString::fromUtf8(input.split(' ').value(0))
                                                      + QLatin1Char(' ') + url.path());
-                        failed = rejectPin && url.path().endsWith("/pin");
+                        failed = rejectPin && (url.path().endsWith("/pin") || url.path().endsWith("/unpin"));
                         body = "{}";
                     } else if (url.path().endsWith("/pinned")) {
                         body = R"({"order":[],"posts":{}})";
@@ -788,6 +788,29 @@ private slots:
         QTRY_VERIFY(server.postActionRequests.contains(QStringLiteral("POST /api/v4/posts/") + item->id + "/pin"));
         QTest::qWait(100);
         QVERIFY(!item->is_pinned);
+
+        auto pinned = post(2);
+        pinned.insert("is_pinned", true);
+        const auto id = pinned.value("id").toString();
+        channel->addPinnedPosts(QJsonArray{id}, QJsonObject{{id, pinned}});
+        PostCollectionView preview(fixture.account, PostCollectionView::Mode::Pinned);
+        preview.resize(480, 320);
+        preview.show();
+        preview.activatePinned(*channel);
+        QTRY_VERIFY(preview.findChild<PostWidget*>());
+        preview.findChild<PostWidget*>()->setHovered(true, true);
+        auto* unpin = preview.findChild<QPushButton*>("postUnpinButton");
+        QVERIFY(unpin && unpin->isEnabled());
+        const auto request = QStringLiteral("POST /api/v4/posts/") + id + "/unpin";
+        unpin->click();
+        QVERIFY(!unpin->isEnabled());
+        unpin->click();
+        QTRY_VERIFY(unpin->isEnabled());
+        QCOMPARE(server.postActionRequests.count(request), 1);
+        server.rejectPin = false;
+        unpin->click();
+        QTRY_COMPARE(server.postActionRequests.count(request), 2);
+        QTRY_VERIFY(channel->pinnedPosts.empty());
     }
 
     void pollSubmissionIsConfirmedByServiceWithoutComposer()
@@ -3679,6 +3702,42 @@ private slots:
         QVERIFY(log->hasFocus());
         const auto press = [](Qt::Key key) { QTest::keyClick(QApplication::focusWidget(), key); };
         if (!editPrevious) {
+            QJsonArray order;
+            QJsonObject pins;
+            for (int i = 1; i <= 30; ++i) {
+                auto pinned = post(i);
+                pinned.insert("is_pinned", true);
+                order.append(rootId(i));
+                pins.insert(rootId(i), pinned);
+            }
+            channel->addPinnedPosts(order, pins);
+            press(Qt::Key_G);
+            press(Qt::Key_P);
+            auto* preview = channelArea->findChild<PostCollectionView*>();
+            QVERIFY(preview && preview->isVisible());
+            auto* list = preview->vimList();
+            QTRY_VERIFY(list->hasFocus());
+            QTRY_VERIFY(list->verticalScrollBar()->maximum() > 0);
+            QTest::keyClick(list, Qt::Key_G, Qt::ShiftModifier);
+            QTRY_VERIFY(list->isAtEnd());
+            press(Qt::Key_Up);
+            QTRY_VERIFY(!list->isAtEnd());
+            press(Qt::Key_F);
+            auto* hints = list->findChild<QWidget*>("linkHintOverlay");
+            QVERIFY(hints && hints->isVisible());
+            press(Qt::Key_Escape);
+            QVERIFY(preview->isVisible());
+            press(Qt::Key_Escape);
+            QTRY_VERIFY(log->hasFocus());
+            QVERIFY(!preview->isVisible());
+            auto* pinButton = channelArea->findChild<QToolButton*>("pinnedPostsButton");
+            QVERIFY(pinButton && pinButton->isVisible());
+            QTest::mouseClick(pinButton, Qt::LeftButton);
+            QTRY_VERIFY(list->hasFocus());
+            channel->addPinnedPosts({}, {});
+            QTRY_VERIFY(log->hasFocus());
+            QVERIFY(log->isAtEnd());
+
             log->setSmoothScrollingEnabled(false);
             auto* pixels = VimOptions::scrollDistance();
             const auto oldDistance = pixels->value();
@@ -4195,6 +4254,7 @@ private slots:
                 message->setHovered(true, true);
                 auto* bookmark = collection->vimList()->findChild<QPushButton*>("postSaveButton");
                 QVERIFY(bookmark);
+                QVERIFY(!collection->findChild<QPushButton*>("postUnpinButton"));
                 QCOMPARE(bookmark->toolTip(), key == Qt::Key_S ? QStringLiteral("Remove from saved")
                                                               : QStringLiteral("Save message"));
                 if (key == Qt::Key_S) {
@@ -4492,6 +4552,44 @@ private slots:
         // DM is hidden and currentWidget() correctly reports Search.
         for (int i = 0; i < stack->count(); ++i)
             QCOMPARE(stack->widget(i)->isVisible(), stack->widget(i) == search);
+
+        auto* vim = VimOptions::enabled();
+        const auto previous = vim->value();
+        const auto restoreVim = qScopeGuard([&] { vim->setValue(previous); });
+        vim->setValue(false);
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(input->hasFocus());
+        vim->setValue(true);
+        QTest::mouseClick(button, Qt::LeftButton);
+        QTRY_VERIFY(input->hasFocus());
+        QTRY_VERIFY(input->findChild<QWidget*>("vimZone"));
+        server.collectionFixture = true;
+        QTest::keyClicks(input, "find");
+        QTest::keyClick(input, Qt::Key_Escape);
+        auto* results = search->vimList();
+        QVERIFY(results && results->hasFocus());
+        QCOMPARE(input->toPlainText(), QStringLiteral("find"));
+        QTest::keyClick(results, Qt::Key_I);
+        QVERIFY(input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Return);
+        QTRY_COMPARE(results->itemCount(), 1);
+        QTRY_VERIFY(results->itemWidget(0));
+        QVERIFY(results->hasFocus());
+        auto* result = results->itemWidget(0);
+        auto* title = result->findChild<QAbstractButton*>("collectionTitle");
+        QVERIFY(title && title->isVisible() && !title->text().isEmpty());
+        auto* message = result->findChild<PostWidget*>();
+        QVERIFY(message && message->menuHintAnchor());
+        const auto buttons = result->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
+        QCOMPARE(buttons.size(), 1);
+        QCOMPARE(buttons.first()->property(ThemeIconResourceProperty).toString(),
+                 QStringLiteral(":/icons/message-balloon"));
+        QTest::keyClick(results, Qt::Key_F);
+        QTRY_VERIFY(results->findChild<QWidget*>("linkHintOverlay"));
+        QTest::keyClick(results, Qt::Key_Escape);
+        QCOMPARE(stack->currentWidget(), search);
+        QTest::keyClick(results, Qt::Key_Escape);
+        QTRY_VERIFY(stack->currentWidget() != search);
     }
 
     void findShortcutUsesFocusedConversationAndSearchesOlderReplies()
@@ -5761,6 +5859,10 @@ private slots:
         QSignalSpy requests(&navigation, &AppNavigationService::channelRequested);
         QSignalSpy tabs(&navigation, &AppNavigationService::tabRequested);
 
+        auto* links = MLOptions::instance()->optionObject<bool>(ThreadNavigation::messageLinkKey, true);
+        const auto previous = links->value();
+        const auto restoreLinks = qScopeGuard([&] { links->setValue(previous); });
+        links->setValue(true);
         // A regular permalink to the same root still opens its thread.
         navigation.openPost(id);
         QTRY_COMPARE(requests.size(), 1);
@@ -5781,10 +5883,32 @@ private slots:
         QCOMPARE(tabs.first().at(2).toString(), id);
 
         requests.clear();
+        tabs.clear();
+        SettingsWindow settings;
+        auto* toggle = settings.findChild<QCheckBox*>("openThreadsOnChannelMessageLinks");
+        QVERIFY(toggle && toggle->isChecked());
+        toggle->click();
+        settings.applyNewSettings();
+        QVERIFY(!links->value().toBool());
+        server.unreadRootTarget = id;
+        navigation.openPost(id);
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.first().at(1).toString(), id);
+        QVERIFY(requests.first().at(2).toString().isEmpty());
+        QVERIFY(requests.takeFirst().at(3).toStringList().contains(channelPostId(5)));
+        QVERIFY(navigation.openPostInTab(channelPostId(8)));
+        QTRY_COMPARE(tabs.size(), 1);
+        QVERIFY(tabs.first().at(1).toString().isEmpty());
+        QCOMPARE(tabs.first().at(2).toString(), channelPostId(8));
+
         auto reply = channelPost(13);
         reply.insert("root_id", id);
         auto* cachedReply = channel->addPost(reply);
         QVERIFY(cachedReply && cachedReply->root_id == id);
+        navigation.openPost(channelPostId(13));
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.first().at(1).toString(), channelPostId(13));
+        QCOMPARE(requests.takeFirst().at(2).toString(), id);
         account.setThreadMode(channel->id, ThreadDisplayMode::Inline);
         navigation.openPost(channelPostId(13));
         QTRY_COMPARE(requests.size(), 1);

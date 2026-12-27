@@ -25,6 +25,7 @@ inline constexpr char OpenCurrentTab[] = "openCurrentTab";
 inline constexpr char OpenTab[] = "openTab";
 inline constexpr char OpenCombo[] = "openCombo";
 inline constexpr char Edit[] = "edit";
+inline constexpr char Unpin[] = "unpin";
 inline constexpr char DeleteDraft[] = "deleteDraft";
 inline constexpr char Delete[] = "delete";
 inline constexpr char Forward[] = "forward";

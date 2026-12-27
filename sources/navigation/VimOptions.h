@@ -10,13 +10,13 @@
 namespace Mattermost::VimOptions {
 enum Command {
     Down, Up, HalfDown, HalfUp, PreviousRow, NextRow, Back, Forward, Newest, NextTab, PreviousTab,
-    Channels, Activity, Sidebar, SidebarTop, Personal, Drafts, Saved, Mentions,
+    Channels, Activity, Sidebar, SidebarTop, Personal, Drafts, Saved, Mentions, Pinned,
     Main, Left, Right, Composer, EditPrevious, Insert, AlternateInsert,
     Find, Follow, FollowTab, Cancel, HintBackspace, Count
 };
 
 enum Scope { Timeline = 1, SidebarList = 2, Editor = 4, OtherPane = 8,
-             Collection = 16, Lists = Timeline | SidebarList | Collection,
+             Collection = 16, Search = 32, Lists = Timeline | SidebarList | Collection | Search,
              Panes = Lists | OtherPane, Everywhere = Panes | Editor };
 struct Binding {
     const char* name;
@@ -47,13 +47,14 @@ inline constexpr Binding commands[] = {
     {"drafts", QT_TRANSLATE_NOOP("VimOptions", "Open Drafts"), "G, Shift+D", Everywhere},
     {"saved", QT_TRANSLATE_NOOP("VimOptions", "Open Saved"), "G, Shift+S", Everywhere},
     {"mentions", QT_TRANSLATE_NOOP("VimOptions", "Open Recent Mentions"), "G, Shift+M", Everywhere},
+    {"pinned", QT_TRANSLATE_NOOP("VimOptions", "Open pinned messages"), "G, P", Timeline, Binding::Local},
     {"main", QT_TRANSLATE_NOOP("VimOptions", "Focus main pane"), "G, M", Everywhere},
     {"left", QT_TRANSLATE_NOOP("VimOptions", "Move focus left"), "G, H", Everywhere},
     {"right", QT_TRANSLATE_NOOP("VimOptions", "Move focus right"), "G, L", Everywhere},
     {"composer", QT_TRANSLATE_NOOP("VimOptions", "Focus composer"), "G, I", Timeline | Editor, Binding::Local},
     {"editPrevious", QT_TRANSLATE_NOOP("VimOptions", "Edit previous message"), "Up", Editor, Binding::Local},
-    {"insert", QT_TRANSLATE_NOOP("VimOptions", "Start typing"), "I", Timeline | Editor, Binding::Local},
-    {"alternateInsert", QT_TRANSLATE_NOOP("VimOptions", "Start typing (alternate)"), "Shift+I", Timeline | Editor, Binding::Local},
+    {"insert", QT_TRANSLATE_NOOP("VimOptions", "Start typing"), "I", Timeline | Editor | Search, Binding::Local},
+    {"alternateInsert", QT_TRANSLATE_NOOP("VimOptions", "Start typing (alternate)"), "Shift+I", Timeline | Editor | Search, Binding::Local},
     {"find", QT_TRANSLATE_NOOP("VimOptions", "Find"), "/", Timeline | SidebarList, Binding::Local},
     {"follow", QT_TRANSLATE_NOOP("VimOptions", "Follow"), "F", Panes, Binding::Local},
     {"followTab", QT_TRANSLATE_NOOP("VimOptions", "Follow in new tab"), "Shift+F", Panes, Binding::Local},

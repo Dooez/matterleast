@@ -80,6 +80,7 @@ private:
     QPushButton* followButton_ = nullptr;
     QPushButton* saveButton_ = nullptr;
     QPushButton* moreButton_ = nullptr;
+    QPushButton* unpinButton_ = nullptr;
     QPushButton* deleteDraftButton_ = nullptr;
     QGraphicsOpacityEffect* toolbarOpacity_ = nullptr;
     QPropertyAnimation* toolbarAnimation_ = nullptr;

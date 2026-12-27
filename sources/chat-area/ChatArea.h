@@ -205,6 +205,7 @@ private:
     friend class ChannelPageHost;
     friend class NavigationUiController;
     friend class ThreadFindBar;
+    friend class VimNavigation;
     void retireThreadSource();
     bool eventFilter(QObject* watched, QEvent* event) override;
 	void changeEvent(QEvent* event) override;

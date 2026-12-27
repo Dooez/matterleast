@@ -43,6 +43,7 @@ constexpr Entry entries[] = {
     {Hover, Id::Reply, QT_TRANSLATE_NOOP("ContextMenus", "Reply")},
     {Hover, Id::Follow, QT_TRANSLATE_NOOP("ContextMenus", "Follow / unfollow thread")},
     {Hover, Id::Save, QT_TRANSLATE_NOOP("ContextMenus", "Save / unsave message")},
+    {Hover, Id::Unpin, QT_TRANSLATE_NOOP("ContextMenus", "Unpin message")},
     {Hover, Id::More, QT_TRANSLATE_NOOP("ContextMenus", "More actions")},
     {Message, Id::CopyLink, QT_TRANSLATE_NOOP("ContextMenus", "Copy link to clipboard")},
     {Message, Id::Selection, QT_TRANSLATE_NOOP("ContextMenus", "Copy selected text")},

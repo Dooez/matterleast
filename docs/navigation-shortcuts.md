@@ -177,6 +177,7 @@ one key at a time. Escape cancels an unfinished sequence.
 | gt / gT | Cycle tabs forward / backward and focus main |
 | gc / ga / gs | Focus Channels / Activity / current sidebar tab |
 | gg | Focus the current sidebar list and scroll to the top |
+| gp | Open pinned messages in the focused channel when pins are available |
 | gP / gD / gS / gM | Open Personal / Drafts / Saved / Recent Mentions using the sidebar footer account and focus the main pane |
 | gm / gh / gl | Focus main / move left / move right |
 | gi | Focus the composer in normal mode |
@@ -208,6 +209,12 @@ Clicking the composer starts typing. Escape leaves typing, then returns from
 the composer to its timeline. Idle Escape retains the ordinary thread-close
 behavior. Ctrl+U retains its attachment action while typing.
 
+Message Search opens with a dashed outline around the query editor. Escape
+keeps the query and focuses the results. Enter submits the search and focuses
+the results after any completion is accepted. From results, use Follow or
+Follow in new tab for visible jumps, message menus and links. Insert or
+Alternate Insert returns to the query. Idle Escape goes back.
+
 Vim Follow uses the Alt+F alphabet. If the channel switch shortcut uses a
 hint letter with the reverse-tab modifier, main-window labels omit that
 letter. Changing either binding dismisses active Vim hints.
@@ -225,7 +232,8 @@ the configured presentation or press
 Shift+T for a new tab. Shift+F toggles the subscription. These are the
 default menu shortcuts and can be customized independently of Vim mode.
 
-Drafts, Saved and Recent Mentions support the same scrolling, row stepping
+Cancel (Escape by default) leaves pinned messages and returns to the channel timeline.
+Drafts, Saved, Recent Mentions, Search and pinned messages support the same scrolling, row stepping
 and pane navigation as the timeline. G moves to the bottom of the loaded list.
 Follow gives separate hints to the title jump, message menu, thread balloon
 and inline links. Follow Tab on a draft title opens its conversation in a tab,

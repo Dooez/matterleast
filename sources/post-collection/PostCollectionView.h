@@ -12,8 +12,6 @@
 #include <QWidget>
 #include "backend/PostCollectionPager.h"
 
-
-class QAbstractButton;
 class QComboBox;
 class QLabel;
 
@@ -80,13 +78,13 @@ public:
     }
 
 signals:
-    void networkAvailabilityChanged(bool available);
     void postActivated(const QString& postId);
     void draftActivated(const QString& channelId,
                         const QString& rootId,
                         const QString& draftKey, bool newTab);
 
 private:
+    friend class VimNavigation;
     class CollectionList;
 
     void bindSession(Backend* session);
@@ -106,7 +104,6 @@ private:
     QString originLabel(const BackendPost& post) const;
     void removeSavedPostLocally(const QString& postId);
     void handleFlaggedPostChanged(const QString& postId, bool flagged);
-    void unpinPost(const QString& postId, QAbstractButton* button);
     void updateStatus();
 
     QPointer<Account> _account;
@@ -119,7 +116,6 @@ private:
     QComboBox* scopeCombo = nullptr;
     ThemeIconButton* searchAction = nullptr;
     ThemeIconButton* favoriteSearchAction = nullptr;
-    BackendChannel* pinnedChannel = nullptr;
 
     QLabel* _titleLabel = nullptr;
     ThemeIconButton* _refreshButton = nullptr;

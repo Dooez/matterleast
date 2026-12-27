@@ -1529,6 +1529,17 @@ private slots:
         QTRY_VERIFY(collection.findChild<PostWidget*>());
         QPointer<PostWidget> row(collection.findChild<PostWidget*>());
         QCOMPARE(&row->post, channel->pinnedPosts.front().get());
+        auto* title = collection.findChild<QAbstractButton*>("collectionTitle");
+        QVERIFY(title && title->isVisible());
+        QSignalSpy activated(&collection, &PostCollectionView::postActivated);
+        title->click();
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().first().toString(), id);
+        QVERIFY(row->parentWidget()->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly).isEmpty());
+        row->setHovered(true, true);
+        auto* unpin = collection.findChild<QPushButton*>("postUnpinButton");
+        QVERIFY(unpin && !unpin->isHidden());
+        QCOMPARE(unpin->toolTip(), PostWidget::tr("Unpin message"));
 
         channel->addPinnedPosts({}, {});
         QVERIFY(!weak.expired());

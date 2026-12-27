@@ -717,6 +717,7 @@ void PostWidget::bindSession(Backend* transport)
     sessionConnections_ = nullptr;
     session_ = transport;
     authorDialogPending_ = false;
+    unpinPending_ = false;
     if (postThreadFollow_) postThreadFollow_->clear();
     if (!transport) setThreadFollowed(false);
     updateReceiptIndicator();
@@ -1605,6 +1606,7 @@ bool PostWidget::refreshHoverVisibility()
         show(replyAffordance_, ContextMenus::Id::Reply, bool(parentChatArea)),
         show(followAffordance_, ContextMenus::Id::Follow, root && !postThreadFollowTeam().isEmpty()),
         show(saveAffordance_, ContextMenus::Id::Save),
+        show(unpinAffordance_, ContextMenus::Id::Unpin, pinnedPreview_),
         show(moreAffordance_, ContextMenus::Id::More)
     };
     if (deleteDraft_) return ContextMenus::hoverPosition(ContextMenus::Id::DeleteDraft) >= 0;

@@ -471,6 +471,7 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         old->replyAffordance_ = nullptr;
         old->bindFollowAffordance(nullptr);
         old->saveAffordance_ = nullptr;
+        old->unpinAffordance_ = nullptr;
         old->moreAffordance_ = nullptr;
     }
     toolbarPost_ = post;
@@ -483,6 +484,28 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         return;
     }
 
+    if (post->pinnedPreview_ && !unpinButton_) {
+        unpinButton_ = PostWidget::createHoverButton(toolbar_, QStringLiteral(":/icons/pin"),
+                                                     PostWidget::tr("Unpin message"));
+        unpinButton_->setObjectName(QStringLiteral("postUnpinButton"));
+        unpinButton_->installEventFilter(this);
+        toolbar_->layout()->addWidget(unpinButton_);
+        connect(unpinButton_, &QPushButton::clicked, this, [this] {
+            QPointer<PostWidget> target = toolbarPost_;
+            if (!target || !target->pinnedPreview_ || target->unpinPending_
+                || !target->presentationActive() || !target->session()) return;
+            target->unpinPending_ = true;
+            unpinButton_->setEnabled(false);
+            const QPointer<Backend> session = target->session();
+            session->setPostPinnedChecked(target->post.id, target->post.channel_id, false,
+                [target, session](bool success) {
+                    if (!target || success || !session || target->session() != session) return;
+                    target->unpinPending_ = false;
+                    emit target->networkActionsChanged();
+                });
+        });
+    }
+    post->unpinAffordance_ = unpinButton_;
     if (post->deleteDraft_ && !deleteDraftButton_) {
         deleteDraftButton_ = PostWidget::createHoverButton(toolbar_, QStringLiteral(":/icons/trash"),
             QCoreApplication::translate("ContextMenus", "Delete draft"));
@@ -527,6 +550,7 @@ void PostListWidget::updateToolbarActions()
     const bool mixed = post.parentChatArea && post.parentChatArea->inlineThreads();
     threadButton_->setToolTip(mixed ? tr("Reply in thread") : tr("Open thread"));
     threadButton_->setAccessibleName(threadButton_->toolTip());
+    if (unpinButton_) unpinButton_->setEnabled(post.session() && !post.unpinPending_);
     reactionButton_->setEnabled(post.session() != nullptr);
     post.refreshSaveAffordance();
 }
@@ -689,7 +713,7 @@ bool PostListWidget::eventFilter(QObject* watched, QEvent* event)
             toolbarHideTimer_->stop();
         } else if (type == QEvent::Enter
                    && (watched == reactionButton_ || watched == threadButton_
-                       || watched == saveButton_ || watched == moreButton_ || watched == deleteDraftButton_)
+                       || watched == saveButton_ || watched == moreButton_ || watched == unpinButton_ || watched == deleteDraftButton_)
                    && toolbarHideTimer_) {
             toolbarHideTimer_->stop();
         }

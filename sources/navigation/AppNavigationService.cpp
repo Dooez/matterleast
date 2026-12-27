@@ -22,6 +22,7 @@
 #include "backend/types/BackendUser.h"
 #include "navigation/MattermostUrlRouter.h"
 #include "navigation/HashtagLink.h"
+#include "navigation/ThreadNavigationOptions.h"
 #include "options/MLOptions.h"
 #include "Settings.h"
 
@@ -690,6 +691,9 @@ void AppNavigationService::openThreadRootInChannel(QString channelId, QString ro
 bool AppNavigationService::openPostImpl(const QString& postId, bool inTab,
                                         PostTarget destination, bool targetAlreadyFetched)
 {
+    if (destination == PostTarget::MessageLink
+        && MLOptions::instance()->value<bool>(ThreadNavigation::messageLinkKey, true))
+        destination = PostTarget::Automatic;
     const quint64 navigationGeneration = beginNavigation();
     if (postId.isEmpty()) {
         qCWarning(lcNavigationResolve) << "Ignoring navigation to an empty post id";
@@ -896,7 +900,8 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
     }
     const bool mixed = inlineThreadsEnabled && inlineThreadsEnabled(channel.id);
     const bool latest = latestResponseEnabled && latestResponseEnabled(channel.id);
-    const bool inlineTarget = mixed && destination == PostTarget::Automatic;
+    const bool inlineTarget = mixed && (destination == PostTarget::Automatic
+                                        || destination == PostTarget::MessageLink);
     if (BackendPost* cached = channel.postIdToPost.value(postId, nullptr)) {
         if (unreadContextRequired && cached->root_id.isEmpty()
             && (destination == PostTarget::UnreadAutomatic || destination == PostTarget::ReplyThreadOnly)) {
@@ -978,7 +983,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
     const QString channelId = channel.id;
     repository.loadChannelAround(
         channel, postId,
-        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed, latest](
+        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed, latest, inlineTarget](
             const PostRepository::Context& context) {
             if (!guard || !guard->navigationRequests.isCurrent(navigationGeneration))
                 return;
@@ -990,7 +995,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
             if (latest != (guard->latestResponseEnabled && guard->latestResponseEnabled(channelId))
                 || mixed != (guard->inlineThreadsEnabled && guard->inlineThreadsEnabled(channelId)))
                 return;
-            if (destination == PostTarget::ParentChannel || (mixed && destination == PostTarget::Automatic)) {
+            if (destination == PostTarget::ParentChannel || inlineTarget) {
                 guard->presentPost(channelId, postId, {}, context.postIds,
                                    context.reachedOldest, context.reachedNewest, inTab);
                 return;
