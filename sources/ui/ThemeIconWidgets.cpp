@@ -489,7 +489,9 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
                 const QFontMetrics metrics(badgeFont);
                 const QString label = count > 99 ? QStringLiteral("99+") : QString::number(count);
                 const int h = metrics.height() + 2;
-                const int w = qMax(h, metrics.horizontalAdvance(label) + 6);
+                const int textWidth = metrics.horizontalAdvance(label);
+                // Leave room for the pencil even with a wide interface font.
+                const int w = qMin(qMin(width(), 34), qMax(h, textWidth + 6));
                 // Overlap the empty corner below the pencil, keeping long labels inside the button.
                 const QRect badge(qMin(width() - w, width() / 2 + 5),
                                   qMin(height() - h, height() / 2 + 4), w, h);
@@ -499,7 +501,13 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
                 painter.drawRoundedRect(badge, h / 2., h / 2.);
                 painter.setPen(currentPalette.color(checkedToolbarAction
                     ? QPalette::Highlight : QPalette::HighlightedText));
-                painter.drawText(badge, Qt::AlignCenter, label);
+                if (textWidth > w - 6 && textWidth > 0) {
+                    painter.translate(badge.x() + w / 2., badge.y());
+                    painter.scale(qreal(qMax(1, w - 6)) / textWidth, 1);
+                    painter.drawText(QRectF(-textWidth / 2., 0, textWidth, h), Qt::AlignCenter, label);
+                } else {
+                    painter.drawText(badge, Qt::AlignCenter, label);
+                }
             }
         }
         return;

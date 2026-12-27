@@ -738,6 +738,9 @@ private slots:
         button.setPalette(palette);
         const QRgb fill = palette.color(QPalette::Highlight).rgba();
         for (int extent : {26, 34}) {
+            auto font = QApplication::font();
+            if (extent == 34) font.setStretch(200);
+            button.setFont(font);
             button.setIconSize(QSize(extent, extent));
             for (int count : {1, 12, 99, 100}) {
                 QSize fullBadge;
