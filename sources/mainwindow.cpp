@@ -1017,14 +1017,24 @@ void MainWindow::openSidebarResult(SidebarTreeView* tree, const QModelIndex& ind
 {
     auto* item = tree->itemFromIndex(index);
     if (!item) return;
+    const QPersistentModelIndex target(index);
     const bool opened = tree == recentChannels
         ? (newTab ? recentChannels->openItemInTab(item) : recentChannels->activateItem(item))
         : tree == ui->channelList && (newTab ? ui->channelList->openItemInTab(item)
                                              : ui->channelList->activateChannelItem(item));
-    if (opened) {
-        tree->clearHighlight();
-        clearSidebarSearch();
+    if (!opened) return;
+    // Update unread retention before clearing the filter can hide the row.
+    if (!newTab && target.isValid()) {
+        auto* row = tree->itemFromIndex(target);
+        if (tree == recentChannels)
+            tree->setCurrentItem(row);
+        else
+            ui->channelList->projectSelection(row);
     }
+    tree->clearHighlight();
+    clearSidebarSearch();
+    if (!newTab && tree == ui->channelList && !target.isValid())
+        ui->channelList->projectOpenConversation();
 }
 
 bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)

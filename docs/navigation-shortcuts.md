@@ -199,7 +199,8 @@ available in both scopes still conflict with either binding.
 In Channels and Activity, arrow navigation starts at the active row or falls
 back to the first visible conversation. The hover-style keyboard highlight
 is independent of the active selection and is shared by search in both modes.
-Enter opens the highlighted destination. Escape clears the highlight outside
+Enter and Follow select the row when it opens in the current tab. A rejected
+open preserves the selection, highlight and filter. Escape clears the highlight outside
 search. Moving to another pane or sidebar tab also clears it.
 
 In Channels and Activity, unused keys no longer select rows by name or

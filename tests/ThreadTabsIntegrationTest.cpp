@@ -1587,9 +1587,13 @@ private slots:
                         sawTail = true;
                 });
         });
-        list->setCurrentItem(list->topLevelItem(0));
+        list->setFocus();
+        list->moveHighlight();
+        QVERIFY(list->highlightedIndex().isValid());
         QTest::keyClick(list, Qt::Key_Return);
         QTRY_VERIFY(log);
+        QCOMPARE(list->currentItem(), list->topLevelItem(0));
+        QVERIFY(list->selectionModel()->isSelected(list->currentIndex()));
         auto& navigation = NavigationUiController::instance(window);
         if (openThread)
             QTRY_VERIFY(navigation.findThread(channel->id, server.unreadRootTarget));
@@ -4271,6 +4275,7 @@ private slots:
         QTest::keyClicks(filter, "other");
         press(Qt::Key_Escape);
         {
+            const auto selection = tree->selectionModel()->selectedIndexes();
             const QPersistentModelIndex result = tree->highlightedIndex();
             auto* stale = tree->itemFromIndex(result);
             QVERIFY(stale);
@@ -4285,6 +4290,7 @@ private slots:
                 }
                 QCOMPARE(filter->text(), QStringLiteral("other"));
                 QCOMPARE(tree->highlightedIndex(), QModelIndex(result));
+                QCOMPARE(tree->selectionModel()->selectedIndexes(), selection);
                 QCOMPARE(tree->getCurrentPage(), channelArea);
             }
             QTest::keyClick(tree, Qt::Key_F, Qt::ShiftModifier);
@@ -4317,14 +4323,21 @@ private slots:
         }
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         QVERIFY(filter->text().isEmpty());
+        QCOMPARE(tree->currentIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel_other"));
+        QVERIFY(tree->selectionModel()->isSelected(tree->currentIndex()));
         tree->setFocus();
         press(Qt::Key_Down);
         if (!tree->highlightedIndex().isValid()) press(Qt::Key_Up);
         QVERIFY(tree->highlightedIndex().isValid());
-        const auto chosen = tree->highlightedIndex().data(SidebarItem::IdRole).toString();
+        const QPersistentModelIndex highlighted = tree->highlightedIndex();
+        const auto chosen = highlighted.data(SidebarItem::IdRole).toString();
+        QSignalSpy activations(tree, &ChannelTree::channelActivated);
         QCOMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         press(Qt::Key_Return);
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, chosen);
+        QCOMPARE(activations.count(), 1);
+        QCOMPARE(tree->currentIndex(), QModelIndex(highlighted));
+        QVERIFY(tree->selectionModel()->isSelected(highlighted));
         QVERIFY(!tree->highlightedIndex().isValid());
         routes.openChannel(QStringLiteral("channel_other"));
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));

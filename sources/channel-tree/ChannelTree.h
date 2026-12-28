@@ -70,6 +70,7 @@ class ChannelTree: public SidebarTreeView {
 	Q_OBJECT
 public:
     bool activateChannelItem(SidebarTreeNode* item);
+    void projectSelection(SidebarTreeNode* item);
     bool openItemInTab(SidebarTreeNode* item);
     using ItemKind = SidebarItem::Kind;
     using ItemRole = SidebarItem::Role;
