@@ -689,6 +689,7 @@ void MainWindow::setupChannelTabs()
     // stylesheet prevents it from inheriting the new palette correctly.
     teamToolbar->installEventFilter(this);
     channelsLayout->addWidget(teamToolbar);
+    ui->channelList->setFrameShape(QFrame::NoFrame);
     channelsLayout->addWidget(ui->channelList, 1);
 
     // Reuse the existing Following projection inside the Activity tab. The
@@ -752,6 +753,7 @@ void MainWindow::setupChannelTabs()
     _unreadMutedButton->setChecked(savedFilters.muted);
 
     recentChannels = new ChannelQuickList(_unreadPage);
+    recentChannels->setFrameShape(QFrame::NoFrame);
     recentChannels->setObjectName(QStringLiteral("unreadSidebarList"));
     unreadLayout->addWidget(recentChannels, 1);
     connect(recentChannels, &ChannelQuickList::unreadCountChanged, markActivityRead,

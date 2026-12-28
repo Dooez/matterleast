@@ -698,6 +698,30 @@ bool attachSnapshotFixture(MainWindow& window, Account& account)
 class ThreadTabsIntegrationTest : public QObject
 {
     Q_OBJECT
+    static void checkPaneEdges(QWidget* frame)
+    {
+        QVERIFY(frame && frame->isVisible());
+        QCOMPARE(frame->geometry().left(), 0);
+        QCOMPARE(frame->width(), frame->parentWidget()->width());
+        QImage pixels(frame->size(), QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::transparent);
+        frame->render(&pixels, QPoint(), QRegion(), QWidget::DrawChildren);
+        const QRgb stroke = frame->palette().color(QPalette::Highlight).rgba();
+        // Sample across a dash period so insert mode is covered too.
+        for (int line : {0, pixels.height() - 1}) {
+            bool painted = false;
+            for (int x = 4; x < 20; ++x)
+                painted |= pixels.pixel(x, line) == stroke;
+            QVERIFY(painted);
+        }
+        for (int x : {0, pixels.width() - 1}) {
+            bool painted = false;
+            for (int y = 4; y < 20; ++y)
+                painted |= pixels.pixel(x, y) == stroke;
+            QVERIFY(painted);
+        }
+    }
+
 private slots:
     void publicChannelDirectoryOwnsRangeAndSearchWithoutWidgets()
     {
@@ -3794,24 +3818,6 @@ private slots:
         auto* replies = thread->chatLog();
         QVERIFY(log && replies);
         QTRY_VERIFY(log->hasFocus());
-        const auto checkPaneGap = [](QWidget* frame) {
-            QVERIFY(frame && frame->isVisible());
-            QCOMPARE(frame->geometry().left(), 0);
-            QCOMPARE(frame->width(), frame->parentWidget()->width());
-            QImage pixels(frame->size(), QImage::Format_ARGB32_Premultiplied);
-            pixels.fill(Qt::transparent);
-            frame->render(&pixels, QPoint(), QRegion(), QWidget::DrawChildren);
-            const auto center = frame->rect().center();
-            for (const QPoint step : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
-                const QPoint edge(step.x() ? (step.x() > 0 ? 0 : pixels.width() - 1) : center.x(),
-                                  step.y() ? (step.y() > 0 ? 0 : pixels.height() - 1) : center.y());
-                const bool separator = step.y() < 0 && frame->geometry().bottom() < frame->parentWidget()->rect().bottom();
-                const QRgb expected = separator ? frame->palette().color(QPalette::Window).rgba() : 0;
-                QCOMPARE(pixels.pixel(edge), expected);
-                QCOMPARE(pixels.pixel(edge + step), expected);
-                QVERIFY(qAlpha(pixels.pixel(edge + 2 * step)) > 0);
-            }
-        };
         const auto checkOutline = [&](ChatArea* area, ChatLogWidget* timeline) {
             auto* frame = area->findChild<QWidget*>(QStringLiteral("vimZone"));
             auto* title = area->findChild<QWidget*>(QStringLiteral("titleLabel"));
@@ -3821,7 +3827,7 @@ private slots:
             const QRect logBounds(timeline->mapTo(area, QPoint()), timeline->size());
             QVERIFY(frame->geometry().contains(logBounds));
             QCOMPARE(frame->geometry().bottom(), logBounds.bottom() + area->layout()->spacing());
-            checkPaneGap(frame);
+            checkPaneEdges(frame);
         };
         checkOutline(channelArea, log);
         QTRY_VERIFY(log->verticalScrollBar()->maximum() > 0 && log->isAtEnd());
@@ -3847,7 +3853,7 @@ private slots:
             QVERIFY(preview && preview->isVisible());
             auto* list = preview->vimList();
             QTRY_VERIFY(list->hasFocus());
-            checkPaneGap(channelArea->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly));
+            checkPaneEdges(channelArea->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly));
             QTRY_VERIFY(list->verticalScrollBar()->maximum() > 0);
             QTest::keyClick(list, Qt::Key_G, Qt::ShiftModifier);
             QTRY_VERIFY(list->isAtEnd());
@@ -3897,6 +3903,7 @@ private slots:
             QTRY_VERIFY(border->geometry().contains(panel->geometry()));
             QCOMPARE(border->geometry().left(), 0);
             QCOMPARE(border->geometry().bottomRight(), area->rect().bottomRight());
+            checkPaneEdges(border);
             QTRY_VERIFY(border->geometry().contains(bounds(input)));
             for (auto name : {"attachButton", "addEmojiButton", "sendButton"}) {
                 auto* button = area->findChild<QWidget*>(QString::fromLatin1(name));
@@ -4079,7 +4086,7 @@ private slots:
                 QVERIFY(border->geometry().contains(QRect(widget->mapTo(parent, QPoint()), widget->size())));
             }
             QCOMPARE(border->geometry().bottom(), list->mapTo(parent, list->rect().bottomLeft()).y());
-            checkPaneGap(border);
+            checkPaneEdges(border);
         };
         checkSidebarOutline(tree);
         const auto checkSearchBindings = [&] {
@@ -4379,7 +4386,7 @@ private slots:
             QVERIFY(collection->vimList());
             QTRY_VERIFY(collection->vimList()->hasFocus());
             auto* outline = collection->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly);
-            checkPaneGap(outline);
+            checkPaneEdges(outline);
             QVERIFY(outline);
             QCOMPARE(outline->geometry().bottom(), collection->rect().bottom());
             if (key != Qt::Key_D) {
@@ -4710,6 +4717,7 @@ private slots:
         QTest::keyClick(input, Qt::Key_Escape);
         auto* results = search->vimList();
         QVERIFY(results && results->hasFocus());
+        checkPaneEdges(search->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly));
         QCOMPARE(input->toPlainText(), QStringLiteral("find"));
         QTest::keyPress(results, Qt::Key_I);
         QVERIFY(input->hasFocus());
@@ -7404,7 +7412,9 @@ private slots:
             window.setPalette(palette);
             const auto expected = scheme == QStringLiteral("light") || scheme == QStringLiteral("default")
                     || scheme == QStringLiteral("nordic") ? palette.color(QPalette::Base) : colors.chat.background;
-            for (auto* viewport : {tree->viewport(), activity->viewport()}) {
+            for (QTreeView* list : {static_cast<QTreeView*>(tree), static_cast<QTreeView*>(activity)}) {
+                QCOMPARE(list->frameWidth(), 0);
+                auto* viewport = list->viewport();
                 QCOMPARE(viewport->backgroundRole(), QPalette::Base);
                 QTRY_VERIFY(viewport->autoFillBackground());
                 QTRY_COMPARE(viewport->palette().color(QPalette::Base), expected);
@@ -7416,8 +7426,10 @@ private slots:
                     tabs->setCurrentWidget(activityPage);
                 QTRY_VERIFY(viewport->isVisible());
                 const auto image = window.grab().toImage();
-                const auto point = viewport->mapTo(&window, viewport->rect().center());
-                QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
+                for (int x : {0, list->width() / 2, list->width() - 1}) {
+                    const auto point = list->mapTo(&window, QPoint(x, list->height() / 2));
+                    QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
+                }
             }
             int buttonWidth = 0;
             for (auto* shortcut : bar->findChildren<QPushButton*>())

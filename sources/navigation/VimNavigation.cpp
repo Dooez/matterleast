@@ -133,16 +133,12 @@ public:
     {
         QPainter p(this);
         p.setPen(QPen(palette().highlight(), 2, typing ? Qt::DashLine : Qt::SolidLine));
-        constexpr int gap = 2;
-        constexpr int inset = gap + 1; // Include half the two-pixel stroke.
-        if (geometry().bottom() < parentWidget()->rect().bottom())
-            p.fillRect(0, height() - gap, width(), gap, palette().window());
-        p.drawRect(rect().adjusted(inset, inset, -inset, -inset));
+        p.drawRect(rect().adjusted(1, 1, -1, -1));
         if (!composerBadge && (!pending.isEmpty() || (typing && qobject_cast<OutgoingPostCreator*>(zone.data())))) {
             const int top = zone && zone != parentWidget() ? zone->mapTo(parentWidget(), QPoint()).y() - y() : 0;
             const auto text = modeText();
             const int w = qMin(width(), fontMetrics().horizontalAdvance(text) + 12);
-            QRect badge(width() - w - 2 - gap, top + 2 + gap, w, fontMetrics().height() + 2);
+            QRect badge(width() - w - 2, top + 2, w, fontMetrics().height() + 2);
             p.fillRect(badge, palette().highlight());
             p.setPen(palette().highlightedText().color());
             p.drawText(badge, Qt::AlignCenter, text);
