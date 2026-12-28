@@ -440,9 +440,9 @@
         <translation>Треды</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="361"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="385"/>
         <source>Automatically open threads when navigating to a root message</source>
-        <translation>Автоматически открывать треды при переходе к корневому сообщению</translation>
+        <translation>Автоматически открывать ветки при переходе к корневому сообщению</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="367"/>
@@ -5225,6 +5225,7 @@
 <context>
     <name>Mattermost::InlineThreadExcerpt</name>
     <message>
+        <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="170"/>
         <source>Thread starter</source>
         <translation>Первое сообщение ветки</translation>
     </message>
@@ -7941,6 +7942,7 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2141"/>
         <source>Could not update pinned messages. Please try again.</source>
         <translation>Не удалось обновить закреплённые сообщения. Попробуйте ещё раз.</translation>
     </message>
@@ -8179,7 +8181,9 @@ Channel: %3</source>
         <translation>Не удалось установить напоминание</translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2431"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="491"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2140"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2735"/>
         <source>Unpin message</source>
         <translation>Открепить сообщение</translation>
     </message>
@@ -12896,6 +12900,7 @@ Failed to change plugin state.</source>
         <translation>Открыть сохранённые сообщения</translation>
     </message>
     <message>
+        <location filename="../sources/navigation/VimOptions.h" line="50"/>
         <source>Open pinned messages</source>
         <translation>Открыть закреплённые сообщения</translation>
     </message>
@@ -12936,6 +12941,7 @@ Failed to change plugin state.</source>
         <translation>Вперёд по истории</translation>
     </message>
     <message>
+        <location filename="../sources/navigation/VimOptions.h" line="39"/>
         <source>Newest message or end of list</source>
         <translation>Последнее сообщение или конец списка</translation>
     </message>
@@ -13023,6 +13029,9 @@ Failed to change plugin state.</source>
 <context>
     <name>ContextMenus</name>
     <message>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="503"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2539"/>
+        <location filename="../sources/ui/ContextMenus.cpp" line="61"/>
         <source>Delete draft</source>
         <translation>Удалить черновик</translation>
     </message>
@@ -13119,6 +13128,7 @@ Failed to change plugin state.</source>
         <translation>Напомнить</translation>
     </message>
     <message>
+        <location filename="../sources/ui/ContextMenus.cpp" line="46"/>
         <source>Unpin message</source>
         <translation>Открепить сообщение</translation>
     </message>

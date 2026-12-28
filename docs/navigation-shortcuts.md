@@ -171,7 +171,7 @@ one key at a time. Escape cancels an unfinished sequence.
 | Keys | Action |
 | --- | --- |
 | j / k | Scroll down / up by the configured distance (1–1000 logical pixels, default 60, rounded to at least one row in item-based trees) |
-| Up / Down | Align the nearest message bottom above / below the viewport bottom, or browse sidebar conversations |
+| Up / Down | Align the nearest message bottom above / below the viewport bottom, step through collection rows, or browse sidebar conversations |
 | Ctrl+D / Ctrl+U | Scroll down / up half a viewport |
 | Ctrl+O / Ctrl+I | Go back / forward in the window’s navigation history |
 | G (Shift+G) | Jump to the newest message in the focused channel or thread, or the end of the loaded collection or sidebar list |
@@ -183,7 +183,7 @@ one key at a time. Escape cancels an unfinished sequence.
 | gm / gh / gl | Focus main / move left / move right |
 | gi | Focus the composer in normal mode |
 | Up | From an empty normal-mode composer, edit your latest loaded message in that conversation and start typing |
-| i / I | Start typing in the composer |
+| i / I | Start typing in the composer or return from Search results to the query editor |
 | / | Find in the focused conversation or select the filter text in the current sidebar tab |
 | f / F | Follow a visible target / prefer a new tab |
 
@@ -215,7 +215,7 @@ Message Search opens with a dashed outline around the query editor. Escape
 dismisses an open completion popup first. With the popup closed, Escape
 keeps the query and focuses the results. Enter accepts a completion or,
 when no completion is active, submits the query and focuses the results.
-From results, Insert or Alternate Insert returns to the query. Holding
+From results, `i` or `I` returns to the query by default. Holding
 either key leaves the text intact. Idle Escape in the results goes back.
 
 Vim Follow uses the Alt+F alphabet. If the channel switch shortcut uses a
@@ -226,9 +226,8 @@ Vim Follow places the message menu hint just left of the author name or,
 for grouped messages, the first visible line of text.
 Message hints fit the line height and stay aligned with their own row even when the interface font is larger than the chat font.
 Link, mention and thread button hints sit to the right of their targets. At the viewport edge they move below or above the target.
-The thread button hint opens the thread directly, including the balloon on an inline reply. Follow (f) uses the
-configured presentation and Follow Tab (F) opens a new tab. The reverse-tab
-modifier on the completing letter swaps these actions.
+The thread button hint opens the thread directly, including the balloon on an inline reply. **Follow** (f) uses the
+configured presentation. **Follow in new tab** (F) opens a new tab.
 
 Message header hints open the message menu. Select Open thread (T) for
 the configured presentation or press
@@ -239,13 +238,14 @@ Cancel (Escape by default) leaves pinned messages and returns to the channel tim
 Drafts, Saved, Recent Mentions, Search and pinned messages support the same scrolling, row stepping
 and pane navigation as the timeline. G moves to the bottom of the loaded list.
 Follow gives separate hints to the title jump, message menu, thread balloon
-and inline links. Follow Tab on a draft title opens its conversation in a tab,
+and inline links. **Follow in new tab** on a draft title opens its conversation in a tab,
 restores the exact draft and focuses the composer for typing. Composer and
 Find bindings do not apply while browsing these lists.
 
-Sidebar rows and body links open directly. Shift on the completing letter
-reverses the tab choice. Usernames open profiles and external links retain
-normal browser handling.
+Sidebar rows and body links open directly. For targets that support tabs,
+hold the **Reverse tab choice** modifier (Shift by default) on the final
+hint letter to swap the tab behavior. Usernames open profiles and external
+links retain normal browser handling.
 
 The navigation controller owns modal routing. Hints only inspect visible
 widgets and rows. Revalidate position and destination identity before dispatch

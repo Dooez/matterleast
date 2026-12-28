@@ -456,7 +456,7 @@
         <translation>Threads</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="361"/>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="385"/>
         <source>Automatically open threads when navigating to a root message</source>
         <translation>Automatically open threads when navigating to a root message</translation>
     </message>
@@ -5098,6 +5098,7 @@
 <context>
     <name>Mattermost::InlineThreadExcerpt</name>
     <message>
+        <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="170"/>
         <source>Thread starter</source>
         <translation>Thread starter</translation>
     </message>
@@ -7709,6 +7710,7 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2141"/>
         <source>Could not update pinned messages. Please try again.</source>
         <translation>Could not update pinned messages. Please try again.</translation>
     </message>
@@ -7940,7 +7942,9 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2431"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="491"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2140"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2735"/>
         <source>Unpin message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12556,6 +12560,7 @@ Failed to change plugin state.</source>
         <translation>Open Saved</translation>
     </message>
     <message>
+        <location filename="../sources/navigation/VimOptions.h" line="50"/>
         <source>Open pinned messages</source>
         <translation>Open pinned messages</translation>
     </message>
@@ -12596,6 +12601,7 @@ Failed to change plugin state.</source>
         <translation>Forward in history</translation>
     </message>
     <message>
+        <location filename="../sources/navigation/VimOptions.h" line="39"/>
         <source>Newest message or end of list</source>
         <translation>Newest message or end of list</translation>
     </message>
@@ -12683,6 +12689,9 @@ Failed to change plugin state.</source>
 <context>
     <name>ContextMenus</name>
     <message>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="503"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2539"/>
+        <location filename="../sources/ui/ContextMenus.cpp" line="61"/>
         <source>Delete draft</source>
         <translation>Delete draft</translation>
     </message>
@@ -12779,6 +12788,7 @@ Failed to change plugin state.</source>
         <translation>Remind me</translation>
     </message>
     <message>
+        <location filename="../sources/ui/ContextMenus.cpp" line="46"/>
         <source>Unpin message</source>
         <translation>Unpin message</translation>
     </message>

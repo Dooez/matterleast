@@ -103,7 +103,7 @@ rootId      optional; non-empty means the origin is a thread
 In all desktop message collections, the leading jump icon and channel title
 form one link to the exact message or draft. For replies, a separate neutral balloon opens
 the thread. Thread drafts show a **Thread starter** preview below the title.
-It uses the two-line `QuotedPostPreview` with Show more and Show less.
+It uses the two-line `QuotedPostPreview` with **Show more…** and **Show less**.
 This identifies the discussion without implying that the draft quotes the root.
 Search, Saved, Recent Mentions and pinned previews keep a compact, single-line excerpt.
 

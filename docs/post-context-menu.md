@@ -114,6 +114,9 @@ menu and as their only hover action. It removes the exact local draft key.
 
 Only Pinned offers Unpin message on the hover toolbar. The toolbar and menu
 share the session's pending state for that post across row replacement.
+Resetting the session clears pending pin changes because transport reset
+discards their completion callbacks. If the hovered row survives a reconnect,
+the toolbar tracks the replacement session.
 A rejected mutation leaves the pin intact and allows a retry. After a
 successful unpin, a failed refresh removes the confirmed target from the
 local pinned snapshot and preserves the other pins.
