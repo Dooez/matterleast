@@ -1,3 +1,5 @@
+#include <QTextDocument>
+#include <QTextBlock>
 #include <QtTest>
 
 #include <QAction>
@@ -264,13 +266,53 @@ private slots:
         auto* bar = chat.findChild<QWidget*>(QStringLiteral("inlineThreadBar"));
         QVERIFY(preview && bar);
         QTRY_VERIFY(preview->isVisible() && quote->isVisible() && bar->isVisible());
-        const auto* excerpt = preview->layout()->itemAt(0)->widget();
+        auto* excerpt = preview->layout()->itemAt(0)->widget();
         QVERIFY(excerpt);
         QCOMPARE(excerpt->accessibleName(), QStringLiteral("Replying in thread Starter A"));
         auto* link = preview->findChild<QToolButton*>(QStringLiteral("threadPreviewLink"));
         QVERIFY(link);
         QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
         const auto original = root->message;
+        root->message = QStringLiteral("[A :wave:](https://example.invalid/a)");
+        emit channel->onPostEdited(*root);
+        QVERIFY(excerpt->accessibleName().endsWith(QStringLiteral("A 👋")));
+        QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
+        QSignalSpy opened(&account.navigation(), &AppNavigationService::externalUrlRequested);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.first().first().toUrl(), QUrl(QStringLiteral("https://example.invalid/a")));
+        root->message = QStringLiteral("https://example.invalid/") + QString(300, QLatin1Char('a'));
+        emit channel->onPostEdited(*root);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 1);
+        root->message = QStringLiteral("https://example.invalid/a**b**c") + QString(300, QLatin1Char('d'));
+        emit channel->onPostEdited(*root);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 1);
+        // The compact preview retains 255 source characters before its ellipsis.
+        const QString prefix = QStringLiteral("[A](https://example.invalid/");
+        const QString complete = prefix + QString(254 - int(prefix.size()), QLatin1Char('b')) + QLatin1Char(')');
+        QCOMPARE(complete.size(), 255);
+        root->message = complete + QStringLiteral(" more");
+        emit channel->onPostEdited(*root);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(opened.last().first().toUrl(), QUrl(complete.mid(4, 250)));
+        root->message = QStringLiteral(":wave:").repeated(8);
+        emit channel->onPostEdited(*root);
+        auto* document = excerpt->findChild<QTextDocument*>();
+        QVERIFY(document);
+        QCOMPARE(document->toPlainText(), QStringLiteral("👋").repeated(8));
+        const auto first = document->begin().begin().fragment().charFormat().fontPointSize();
+        for (auto it = document->begin().begin(); !it.atEnd(); ++it)
+            QCOMPARE(it.fragment().charFormat().fontPointSize(), first);
+        root->message = QStringLiteral("![A](https://example.invalid/image)");
+        emit channel->onPostEdited(*root);
+        QCOMPARE(document->toPlainText(), QStringLiteral("Attachment"));
         root->message = QStringLiteral("Long starter A ").repeated(80);
         emit channel->onPostEdited(*root);
         QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);

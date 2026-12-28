@@ -424,16 +424,12 @@ PostWidget::PostWidget(Account& account,
     updateAuthorNameColor(ui->authorName, post.isOwnPost(), palette());
 
 	messageContent = new MessageContentWidget(this);
-    messageContent->setEmojiRegistry(&emojiRegistry());
+    bindMessageContent(messageContent);
     messageContent->setExternalImageService(&attachmentService());
 	const int messageIndex = ui->verticalLayout->indexOf(ui->message);
 	ui->verticalLayout->removeWidget(ui->message);
 	ui->message->hide();
 	ui->verticalLayout->insertWidget(messageIndex, messageContent);
-	connect(messageContent, &MessageContentWidget::dimensionsChanged,
-	        this, &PostWidget::dimensionsChanged);
-	connect(messageContent, &MessageContentWidget::contentRebuilt,
-            this, [this] { connectMessageLinks(); updateBubbleWidth(); });
 	messageContent->setMessage(displayMessage(post, post.message));
     if (presentationMode_ == PresentationMode::Interactive
         && post.type == QLatin1String("custom_calls")
@@ -521,30 +517,6 @@ PostWidget::PostWidget(Account& account,
                 messageIndex + 1, ktalkMeeting_.get(), 0, Qt::AlignLeft);
         }
     }
-
-	connect(messageContent, &MessageContentWidget::linkHovered,
-	        this, [this](const QString& link) {
-		qDebug() << "Link hovered:" << link;
-		hoveredLink = link;
-	});
-    connect(messageContent, &MessageContentWidget::linkDragRequested,
-            this, [this](const QString& link) {
-        const QUrl url(link);
-        if (!url.isValid() || url.isEmpty()) {
-            return;
-        }
-
-        // text/uri-list is the interoperable payload browsers expect when a
-        // hyperlink is dragged from a page; text/plain keeps address-bar and
-        // text drop targets useful as well.
-        auto* mimeData = new QMimeData;
-        mimeData->setUrls({url});
-        mimeData->setText(url.toString());
-
-        QDrag drag(messageContent);
-        drag.setMimeData(mimeData);
-        drag.exec(Qt::CopyAction);
-    });
 
     if (post.author && !session())
         setAuthor(post.author);
@@ -3233,7 +3205,41 @@ void PostWidget::refreshMentionLinks()
     messageContent->setMessage(displayMessage(post, post.message));
 }
 
-void PostWidget::connectMessageLinks()
+void PostWidget::bindMessageContent(MessageContentWidget* content)
+{
+    if (!presentationActive()) return;
+    content->setEmojiRegistry(&emojiRegistry());
+    connect(content, &MessageContentWidget::dimensionsChanged, this, &PostWidget::dimensionsChanged);
+    connect(content, &MessageContentWidget::contentRebuilt, this, [this, content] {
+        connectMessageLinks(content);
+        updateBubbleWidth();
+    });
+	connect(content, &MessageContentWidget::linkHovered,
+	        this, [this](const QString& link) {
+		qDebug() << "Link hovered:" << link;
+		hoveredLink = link;
+	});
+    connect(content, &MessageContentWidget::linkDragRequested,
+            this, [content](const QString& link) {
+        const QUrl url(link);
+        if (!url.isValid() || url.isEmpty()) {
+            return;
+        }
+
+        // text/uri-list is the interoperable payload browsers expect when a
+        // hyperlink is dragged from a page; text/plain keeps address-bar and
+        // text drop targets useful as well.
+        auto* mimeData = new QMimeData;
+        mimeData->setUrls({url});
+        mimeData->setText(url.toString());
+
+        QDrag drag(content);
+        drag.setMimeData(mimeData);
+        drag.exec(Qt::CopyAction);
+    });
+}
+
+void PostWidget::connectMessageLinks(MessageContentWidget* content)
 {
     if (!presentationActive()) return;
     QHash<QString, QString> groupMentionIds;
@@ -3242,7 +3248,7 @@ void PostWidget::connectMessageLinks()
         groupMentionIds = MentionGroupService::instance(*session()).mentionIds(teamId);
     }
 
-	const auto browsers = messageContent->findChildren<QTextBrowser*>();
+	const auto browsers = content->findChildren<QTextBrowser*>();
 	for (QTextBrowser* browser : browsers) {
 		if (!browser) {
 			continue;
@@ -3299,7 +3305,7 @@ void PostWidget::connectMessageLinks()
 
 	}
 
-    const auto codeEditors = messageContent->findChildren<QPlainTextEdit*>();
+    const auto codeEditors = content->findChildren<QPlainTextEdit*>();
     for (QPlainTextEdit* editor : codeEditors) {
         if (!editor) {
             continue;

@@ -38,6 +38,7 @@
 #include "backend/emoji/EmojiRegistry.h"
 #include "chat-area/post/MessageContentWidget.h"
 #include "chat-area/post/MessageFormatter.h"
+#include "chat-area/post/UserMentionLinkifier.h"
 #include "options/MLOptions.h"
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
@@ -622,6 +623,41 @@ private slots:
                  "Wrapped text must expand the real message widget height");
         QVERIFY2(geometrySpy.count() > 0,
                  "A settled text reflow must notify the containing post about its new geometry");
+    }
+
+    void hoverUnderlinesOnlyThePointedLink()
+    {
+        MessageContentWidget widget;
+        widget.setMessage(QStringLiteral("[First **part**](https://example.invalid/a) plain "
+                                         "[Second](https://example.invalid/a) @user_a ~channel-a #topic"));
+        showAndSettle(widget, QSize(640, 120));
+        auto* browser = widget.findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
+        QVERIFY(browser);
+        UserMentionLinkifier::linkify(*browser->document(), {}, QStringLiteral("team-a"));
+        for (const auto& text : {QStringLiteral("First part"), QStringLiteral("Second"),
+                                 QStringLiteral("@user_a"), QStringLiteral("~channel-a"),
+                                 QStringLiteral("#topic"), QStringLiteral("plain")}) {
+            auto cursor = browser->document()->find(text);
+            QVERIFY2(!cursor.isNull(), qPrintable(text));
+            cursor.setPosition(cursor.selectionStart() + 1);
+            QVERIFY(!cursor.charFormat().fontUnderline());
+            const auto pos = browser->cursorRect(cursor).center();
+            QMouseEvent move(QEvent::MouseMove, pos, browser->viewport()->mapToGlobal(pos),
+                             Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(browser->viewport(), &move);
+            const auto selections = browser->extraSelections();
+            if (text == QStringLiteral("plain")) {
+                QVERIFY(selections.isEmpty());
+                continue;
+            }
+            QVERIFY2(selections.size() == 1, qPrintable(text));
+            QCOMPARE(selections.first().cursor.selectedText(), text);
+            QVERIFY(selections.first().format.fontUnderline());
+            QVERIFY(!cursor.charFormat().fontUnderline());
+            QEvent leave(QEvent::Leave);
+            QApplication::sendEvent(browser->viewport(), &leave);
+            QVERIFY(browser->extraSelections().isEmpty());
+        }
     }
 
     void draggingExternalLinkRequestsUriDrag()

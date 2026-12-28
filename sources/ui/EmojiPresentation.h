@@ -74,7 +74,7 @@ inline void applyUnicode(QTextDocument& document, Mode mode)
         const QString grapheme = text.mid(start, end - start);
         if (!EmojiInfo::builtInNameForUnicode(grapheme).isEmpty()) {
             QTextCursor cursor(&document);
-            cursor.setPosition(start);
+            cursor.setPosition(end); // charFormat reads the preceding character.
 
             qreal pointSize = cursor.charFormat().fontPointSize();
             if (pointSize <= 0.0) {
@@ -84,7 +84,7 @@ inline void applyUnicode(QTextDocument& document, Mode mode)
             const int pixelSize = cursor.charFormat().font().pixelSize() > 0
                 ? cursor.charFormat().font().pixelSize() : document.defaultFont().pixelSize();
             if (pointSize > 0.0 || pixelSize > 0) {
-                cursor.setPosition(end, QTextCursor::KeepAnchor);
+                cursor.setPosition(start, QTextCursor::KeepAnchor);
                 QTextCharFormat emojiFormat;
                 if (pointSize > 0.0)
                     emojiFormat.setFontPointSize(pointSize * scale);

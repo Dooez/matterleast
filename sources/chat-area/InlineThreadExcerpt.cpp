@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "InlineThreadExcerpt.h"
+#include "LinkHover.h"
 #include "QuotedPostPreview.h"
 #include <QVBoxLayout>
+#include <QAbstractTextDocumentLayout>
+#include <QMouseEvent>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTextLayout>
+#include "post/MessageFormatter.h"
+#include "backend/emoji/EmojiRegistry.h"
+#include "ui/EmojiPresentation.h"
 #include <QEvent>
 #include <QResizeEvent>
 
@@ -66,7 +76,7 @@ private:
 
 InlineThreadExcerpt::InlineThreadExcerpt(Account& account, BackendChannel& channel, const QString& root,
                                          ThreadExcerptMode mode, QWidget* parent)
-    : QWidget(parent), channel_(&channel), root_(root)
+    : QWidget(parent), channel_(&channel), account_(&account), root_(root)
 {
     const bool preview = mode == ThreadExcerptMode::Composer;
     if (mode == ThreadExcerptMode::Draft) {
@@ -79,8 +89,15 @@ InlineThreadExcerpt::InlineThreadExcerpt(Account& account, BackendChannel& chann
         });
     } else {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        setAttribute(Qt::WA_TransparentForMouseEvents, !preview);
+        document_ = new QTextDocument(this);
+        document_->setDocumentMargin(0);
+        document_->setUndoRedoEnabled(false);
+        setMouseTracking(true);
     }
+    connect(&account.emojiRegistry(), &EmojiRegistry::customEmojiAdded, this, [this](const QString& name) {
+        if (text_.contains(QLatin1Char(':') + name + QLatin1Char(':')))
+            refreshContext();
+    });
     if (preview) {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         link_ = new ThreadPreviewLink(root_, this);
@@ -129,19 +146,24 @@ void InlineThreadExcerpt::refresh()
     missing_ = channel_ && !post;
     constexpr int limit = 256;
     QString snippet;
-    if (post) snippet = draftPreview_ ? post->message : post->message.left(limit).simplified();
-    if (!draftPreview_ && post && post->message.size() > limit) {
+    if (post) snippet = draftPreview_ ? post->message : post->message.left(limit);
+    const bool wasTruncated = truncated_;
+    truncated_ = !draftPreview_ && post && !post->isDeleted && post->message.size() > limit;
+    if (truncated_) {
         snippet.truncate(limit - 1);
         if (!snippet.isEmpty() && snippet.at(snippet.size() - 1).isHighSurrogate())
             snippet.chop(1);
         snippet += QChar(0x2026);
     }
-    labelWidth_ = -1;
-    text_ = !post ? tr("Thread starter unavailable")
+    const QString next = !post ? tr("Thread starter unavailable")
         : post->isDeleted ? tr("Deleted message")
-        : snippet.isEmpty() ? tr("Attachment") : snippet;
-    refreshContext();
-    update();
+        : snippet.trimmed().isEmpty() ? tr("Attachment") : snippet;
+    if (text_ != next || wasTruncated != truncated_ || draftPreview_) {
+        text_ = next;
+        refreshContext();
+    } else if (link_) {
+        updateReplyLink();
+    }
 }
 
 bool InlineThreadExcerpt::hasReplies()
@@ -167,18 +189,25 @@ bool InlineThreadExcerpt::hasReplies()
 void InlineThreadExcerpt::refreshContext()
 {
     if (draftPreview_) {
-        draftPreview_->setPreview(tr("Thread starter"), text_);
+        draftPreview_->setPreview(tr("Thread starter"), text_, false,
+                                  account_ ? &account_->emojiRegistry() : nullptr);
         return;
     }
+    rebuildDocument();
     if (!link_) {
-        setAccessibleName(text_);
+        setAccessibleName(document_->toPlainText());
         return;
     }
+    updateReplyLink();
+}
+
+void InlineThreadExcerpt::updateReplyLink()
+{
     existing_ = hasReplies();
     link_->setText(existing_
         ? QCoreApplication::translate("InlineThreadExcerpt", "Replying in thread")
         : QCoreApplication::translate("InlineThreadExcerpt", "Starting a thread"));
-    setAccessibleName(link_->text() + QLatin1Char(' ') + text_);
+    setAccessibleName(link_->text() + QLatin1Char(' ') + document_->toPlainText());
     positionLink();
 }
 
@@ -194,34 +223,160 @@ void InlineThreadExcerpt::resizeEvent(QResizeEvent*) { positionLink(); }
 void InlineThreadExcerpt::changeEvent(QEvent* event)
 {
     QWidget::changeEvent(event);
-    if (event->type() == QEvent::FontChange) {
-        labelWidth_ = -1;
+    if (document_ && (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange)) {
+        rebuildDocument();
         positionLink();
     }
 }
 
-void InlineThreadExcerpt::paintEvent(QPaintEvent*)
+void InlineThreadExcerpt::rebuildDocument()
 {
-    if (draftPreview_) return;
-    QPainter painter(this);
-    const auto metrics = fontMetrics();
-    const QRect area = rect().adjusted(link_ ? link_->width() + 4 : 0, 0, 0, 0);
-    if (area.isEmpty()) return;
-    painter.setPen(palette().color(QPalette::PlaceholderText));
-    if (area.width() != labelWidth_) {
-        labelWidth_ = area.width();
-        label_ = metrics.elidedText(text_, Qt::ElideRight, area.width());
-        if (link_ && label_ != text_ && label_.endsWith(QChar(0x2026))) {
-            // Reserve the difference between Qt's ellipsis and three literal dots.
-            const auto dots = QStringLiteral("...");
-            const int extra = metrics.horizontalAdvance(dots) - metrics.horizontalAdvance(QChar(0x2026));
-            label_ = metrics.elidedText(text_, Qt::ElideRight, area.width() - qMax(0, extra));
-            if (label_.endsWith(QChar(0x2026))) {
-                label_.chop(1);
-                label_ += dots;
+    auto* registry = account_ ? &account_->emojiRegistry() : nullptr;
+    QTextDocument parsed;
+    parsed.setDefaultFont(font());
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+    MessageFormatter::buildMarkdownDocument(parsed, text_, registry, palette().color(QPalette::Text));
+#else
+    parsed.setHtml(MessageFormatter::formatMessageText(text_, registry));
+#endif
+    // Keep only inline text, anchors and trusted emoji. Never load embedded media here.
+    document_->clear();
+    document_->setDefaultFont(font());
+    // A single URL may span multiple Markdown formats. Drop the whole
+    // occurrence containing the synthetic ellipsis, including earlier runs.
+    QTextCursor tail(&parsed);
+    tail.movePosition(QTextCursor::End);
+    const auto partial = truncated_
+        ? hoveredAnchor(&parsed, tail.position() - 1, tail.charFormat().anchorHref())
+        : QTextCursor();
+    QTextCursor cursor(document_);
+    for (auto block = parsed.begin(); block.isValid(); block = block.next()) {
+        if (cursor.position() && !block.text().isEmpty())
+            cursor.insertText(QStringLiteral(" "), QTextCharFormat());
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            const auto source = fragment.charFormat();
+            QTextCharFormat format;
+            if (source.isImageFormat()) {
+                if (!source.hasProperty(MessageFormatter::RegistryEmojiSourceProperty)) continue;
+                format = source;
             }
+            // Never navigate to a partial URL at the source length limit.
+            const bool cut = !partial.isNull() && fragment.position() >= partial.selectionStart();
+            if (source.isAnchor() && !cut) {
+                format.setAnchor(true);
+                format.setAnchorHref(source.anchorHref());
+                format.setForeground(palette().color(QPalette::Link));
+                format.setFontUnderline(false);
+            }
+            if (cut && format.isAnchor()) {
+                format.setAnchor(false);
+                format.setAnchorHref(QString());
+            }
+            auto text = fragment.text();
+            text.replace(QChar::LineSeparator, QLatin1Char(' '));
+            cursor.insertText(text, format);
         }
     }
-    painter.drawText(area, Qt::AlignVCenter | Qt::TextSingleLine, label_);
+    if (document_->toPlainText().trimmed().isEmpty()) document_->setPlainText(tr("Attachment"));
+    EmojiPresentation::applyUnicode(*document_, EmojiPresentation::Mode::Inline);
+    EmojiPresentation::apply(*document_, EmojiPresentation::Mode::Inline, registry);
+    labelWidth_ = -1;
+    pressed_.clear();
+    hovered_ = {};
+    unsetCursor();
+    update();
+}
+
+void InlineThreadExcerpt::layoutExcerpt()
+{
+    const int left = link_ ? link_->width() + 4 : 0;
+    const int available = qMax(0, width() - left);
+    origin_ = QPoint(left, (height() - qRound(document_->size().height())) / 2);
+    if (available == labelWidth_) return;
+    labelWidth_ = available;
+    elided_ = document_->idealWidth() > available;
+    visibleWidth_ = available;
+    if (!elided_) return;
+    const int limit = qMax(0, available - fontMetrics().horizontalAdvance(
+        link_ ? QStringLiteral("...") : QString(QChar(0x2026))));
+    const auto line = document_->begin().layout()->lineAt(0);
+    const int pos = line.xToCursor(limit, QTextLine::CursorOnCharacter);
+    visibleWidth_ = qBound(0, qRound(line.cursorToX(pos)), limit);
+}
+
+void InlineThreadExcerpt::paintEvent(QPaintEvent*)
+{
+    if (!document_) return;
+    layoutExcerpt();
+    QPainter painter(this);
+    painter.translate(origin_);
+    QAbstractTextDocumentLayout::PaintContext context;
+    context.palette = palette();
+    context.palette.setColor(QPalette::Text, palette().color(QPalette::PlaceholderText));
+    if (!hovered_.isNull()) {
+        QAbstractTextDocumentLayout::Selection selection;
+        selection.cursor = hovered_;
+        selection.format.setFontUnderline(true);
+        context.selections.append(selection);
+    }
+    painter.save();
+    painter.setClipRect(0, 0, visibleWidth_, height());
+    document_->documentLayout()->draw(&painter, context);
+    painter.restore();
+    if (elided_) {
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        painter.drawText(QRect(visibleWidth_, -origin_.y(), labelWidth_ - visibleWidth_, height()),
+                         Qt::AlignVCenter, link_ ? QStringLiteral("...") : QString(QChar(0x2026)));
+    }
+}
+
+QString InlineThreadExcerpt::anchorAt(QPoint point)
+{
+    if (!document_) return {};
+    layoutExcerpt();
+    point -= origin_;
+    if (point.x() < 0 || point.x() >= visibleWidth_) return {};
+    return document_->documentLayout()->anchorAt(point);
+}
+
+void InlineThreadExcerpt::leaveEvent(QEvent*)
+{
+    if (hovered_.isNull()) return;
+    unsetCursor();
+    hovered_ = {};
+    update();
+}
+
+void InlineThreadExcerpt::mouseMoveEvent(QMouseEvent* event)
+{
+    const auto href = anchorAt(event->pos());
+    QTextCursor cursor;
+    if (!href.isEmpty()) {
+        const int pos = document_->documentLayout()->hitTest(event->pos() - origin_, Qt::ExactHit);
+        cursor = hoveredAnchor(document_, pos, href);
+    }
+    if (cursor != hovered_) {
+        hovered_ = cursor;
+        if (cursor.isNull()) unsetCursor();
+        else setCursor(Qt::PointingHandCursor);
+        update();
+    }
+    if (pressed_.isEmpty()) event->ignore();
+}
+
+void InlineThreadExcerpt::mousePressEvent(QMouseEvent* event)
+{
+    pressed_ = event->button() == Qt::LeftButton ? anchorAt(event->pos()) : QString();
+    if (pressed_.isEmpty()) event->ignore();
+}
+
+void InlineThreadExcerpt::mouseReleaseEvent(QMouseEvent* event)
+{
+    const auto href = pressed_;
+    pressed_.clear();
+    if (href.isEmpty()) event->ignore();
+    else if (account_ && channel_ && event->button() == Qt::LeftButton && href == anchorAt(event->pos()))
+        account_->navigation().openUrl(QUrl(href));
 }
 } // namespace Mattermost

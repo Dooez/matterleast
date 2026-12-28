@@ -101,6 +101,7 @@ public:
     // Stop observing model/session state at logical removal, not DeferredDelete.
     void retirePresentation();
     bool presentationActive() const;
+    void bindMessageContent(MessageContentWidget* content);
 public:
 
     enum FormatType {
@@ -191,10 +192,6 @@ public:
                 }
             }, showPreviews);
 
-        // setInlineAttachmentContext() rematerializes the QTextBrowser children
-        // when a message is already present. Reattach PostWidget-owned link,
-        // mention and context-menu behavior to those replacement browsers.
-        connectMessageLinks();
     }
 
     bool isAttachmentRenderedInline(const QString& fileId) const
@@ -303,7 +300,7 @@ private:
     void ensureEngagementRow();
     void updateEngagementRow();
     void updateEngagementRowMetrics();
-    void connectMessageLinks();
+    void connectMessageLinks(MessageContentWidget* content);
     void refreshMentionLinks();
     void refreshPermalinkPreviews();
     void refreshForwardedInfo();

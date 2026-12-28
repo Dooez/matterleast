@@ -463,7 +463,7 @@ void ChannelHeaderTextLabelTest::collapsedLabelShowsHoveredLinkTooltip()
     // hover implementation independently of their Markdown feature set.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     label.setText(QStringLiteral(
-        "[Documentation](https://example.com/docs?x=1&y=2) and plain text"));
+        "[Documentation](https://example.com/docs?x=1&y=2) and [Again](https://example.com/docs?x=1&y=2) and plain text"));
 #else
     label.QLabel::setText(
         QStringLiteral("<a href=\"https://example.com/docs?x=1&amp;y=2\" "
@@ -476,10 +476,32 @@ void ChannelHeaderTextLabelTest::collapsedLabelShowsHoveredLinkTooltip()
     host.show();
     QTest::qWait(10);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    const auto underlined = [&label] {
+        QTextDocument document;
+        document.setHtml(label.text());
+        return document.find(QStringLiteral("Documentation")).charFormat().fontUnderline();
+    };
+    QVERIFY(!underlined());
+#endif
     const QPoint linkPoint(18, label.height() / 2);
     hoverAt(label, linkPoint);
     QCOMPARE(label.toolTip(), url);
     QVERIFY(hoverSpy.count() >= 1);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    QVERIFY(underlined());
+    QTextDocument repeated;
+    repeated.setHtml(label.text());
+    const auto second = repeated.find(QStringLiteral("Again"));
+    QVERIFY(!second.isNull());
+    QVERIFY(!second.charFormat().fontUnderline());
+    const int secondX = label.fontMetrics().horizontalAdvance(QStringLiteral("Documentation and A"));
+    hoverAt(label, QPoint(secondX, label.height() / 2));
+    repeated.setHtml(label.text());
+    QVERIFY(repeated.find(QStringLiteral("Again")).charFormat().fontUnderline());
+    QVERIFY(!underlined());
+    hoverAt(label, linkPoint);
+#endif
 
     // Prove the actual widget tooltip path works, not just that the HTML
     // contains title attributes. A QLabel without the hover bridge fails.

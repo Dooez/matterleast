@@ -79,6 +79,9 @@ private slots:
     void cancelPopoverShow();
 
 private:
+    void displayTopic(int position = -1);
+    void mouseMoveEvent(QMouseEvent*) override;
+    int _hoveredStart = -1;
     bool isOverflowing() const;
     void ensurePopover();
     void updatePopoverGeometry(bool animate);

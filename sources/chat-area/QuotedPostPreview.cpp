@@ -5,7 +5,6 @@
 #include <utility>
 
 #include <QAbstractTextDocumentLayout>
-#include <QApplication>
 #include <QEvent>
 #include <QFont>
 #include <QHBoxLayout>
@@ -31,6 +30,8 @@
 #include "backend/types/BackendPost.h"
 #include "post/MessageFormatter.h"
 #include "post/attachments/PostAttachmentList.h"
+
+#include "LinkHover.h"
 
 namespace Mattermost {
 
@@ -85,89 +86,6 @@ private:
     bool hovered = false;
 };
 
-class FixedExcerptBrowser final : public QTextBrowser
-{
-public:
-    using QTextBrowser::QTextBrowser;
-
-    void setLinkDragHandler(std::function<void(const QString&)> handler)
-    {
-        _linkDragHandler = std::move(handler);
-    }
-
-protected:
-    void wheelEvent(QWheelEvent* event) override
-    {
-        verticalScrollBar()->setValue(0);
-        // Do not consume the wheel: let the enclosing chat viewport scroll.
-        event->ignore();
-    }
-
-    void mousePressEvent(QMouseEvent* event) override
-    {
-        _dragLink.clear();
-        _dragConsumed = false;
-        if (event && event->button() == Qt::LeftButton && _linkDragHandler) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-            const QPoint position = event->position().toPoint();
-#else
-            const QPoint position = event->pos();
-#endif
-            const QString candidate = anchorAt(position);
-            const QUrl url(candidate);
-            const QString scheme = url.scheme().toLower();
-            if (url.isValid() && !scheme.isEmpty()
-                && scheme != QStringLiteral("mattermost-user")
-                && scheme != QStringLiteral("mattermost-group")) {
-                _dragLink = candidate;
-                _dragStart = position;
-            }
-        }
-        QTextBrowser::mousePressEvent(event);
-    }
-
-    void mouseMoveEvent(QMouseEvent* event) override
-    {
-        if (!_dragLink.isEmpty() && event
-            && (event->buttons() & Qt::LeftButton)
-            && (event->pos() - _dragStart).manhattanLength()
-                >= QApplication::startDragDistance()) {
-            const QString link = std::exchange(_dragLink, QString());
-            _dragConsumed = true;
-            if (_linkDragHandler) {
-                _linkDragHandler(link);
-            }
-            event->accept();
-            return;
-        }
-        QTextBrowser::mouseMoveEvent(event);
-    }
-
-    void mouseReleaseEvent(QMouseEvent* event) override
-    {
-        _dragLink.clear();
-        if (_dragConsumed && event && event->button() == Qt::LeftButton) {
-            _dragConsumed = false;
-            event->accept();
-            return;
-        }
-        _dragConsumed = false;
-        const bool plainQuoteClick = event && event->button() == Qt::LeftButton
-            && objectName() == QStringLiteral("messageQuoteRichText")
-            && anchorAt(event->pos()).isEmpty();
-        QTextBrowser::mouseReleaseEvent(event);
-        if (plainQuoteClick && !textCursor().hasSelection()) {
-            event->ignore();
-        }
-    }
-
-private:
-    std::function<void(const QString&)> _linkDragHandler;
-    QString _dragLink;
-    QPoint _dragStart;
-    bool _dragConsumed = false;
-};
-
 } // namespace
 
 QuotedPostPreview::QuotedPostPreview(QWidget* parent, int maximumLinesValue)
@@ -202,7 +120,7 @@ QuotedPostPreview::QuotedPostPreview(QWidget* parent, int maximumLinesValue)
     authorLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     authorLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
 
-    messageBrowser = new FixedExcerptBrowser(this);
+    messageBrowser = new LinkHoverBrowser(this);
     messageBrowser->setObjectName(QStringLiteral("quotedPostExcerpt"));
     messageBrowser->setReadOnly(true);
     messageBrowser->setOpenLinks(false);
@@ -276,7 +194,7 @@ void QuotedPostPreview::setPost(const BackendPost& post)
 
 void QuotedPostPreview::setPreview(const QString& title,
                                    const QString& message,
-                                   bool hasAttachments)
+                                   bool hasAttachments, EmojiRegistry* registry)
 {
     if (attachmentList) {
         contentLayout->removeWidget(attachmentList);
@@ -284,7 +202,7 @@ void QuotedPostPreview::setPreview(const QString& title,
         attachmentList = nullptr;
     }
     _isMarkdownQuote = false;
-    _emojiRegistry = nullptr;
+    _emojiRegistry = registry;
     authorLabel->show();
     messageBrowser->setObjectName(QStringLiteral("quotedPostExcerpt"));
     messageBrowser->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
@@ -336,7 +254,7 @@ void QuotedPostPreview::setMarkdownQuote(const QString& markdown,
 void QuotedPostPreview::setLinkDragHandler(
     std::function<void(const QString&)> handler)
 {
-    static_cast<FixedExcerptBrowser*>(messageBrowser)->setLinkDragHandler(
+    static_cast<LinkHoverBrowser*>(messageBrowser)->setLinkDragHandler(
         std::move(handler));
 }
 

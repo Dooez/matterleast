@@ -82,23 +82,10 @@
 #include "qsourcehighliter.h"
 #endif
 
+#include "../LinkHover.h"
+
 namespace Mattermost {
 namespace {
-
-bool isDraggableMessageLink(const QString& link)
-{
-    if (link.isEmpty()) {
-        return false;
-    }
-
-    const QUrl url(link);
-    const QString scheme = url.scheme().toLower();
-    return url.isValid() && !scheme.isEmpty()
-        && scheme != QStringLiteral("mattermost-user")
-        && scheme != QStringLiteral("mattermost-group")
-        && scheme != QStringLiteral("mattermost-channel");
-}
-
 
 class InlineImageDecodeTask final : public QRunnable
 {
@@ -504,13 +491,13 @@ private:
     std::map<InteractiveTextFormat::ElementId, Entry> entries_;
 };
 
-class WrappedRichText final : public QTextBrowser
+class WrappedRichText final : public LinkHoverBrowser
 {
 public:
     explicit WrappedRichText(std::function<void()> heightChanged,
                              EmojiRegistry* emojiRegistry,
                              QWidget* parent = nullptr)
-        : QTextBrowser(parent)
+        : LinkHoverBrowser(parent)
         , heightChanged(std::move(heightChanged))
         , _emojiRegistry(emojiRegistry)
     {
@@ -543,11 +530,6 @@ public:
             naturalWidth_ = -1;
             scheduleHeightUpdate();
         });
-    }
-
-    void setLinkDragHandler(std::function<void(const QString&)> handler)
-    {
-        linkDragHandler = std::move(handler);
     }
 
     void setContentHtml(const QString& html, bool jumboEmoji = false)
@@ -631,62 +613,6 @@ public:
     }
 
 protected:
-    void wheelEvent(QWheelEvent* event) override
-    {
-        verticalScrollBar()->setValue(0);
-        event->ignore();
-    }
-
-    void mousePressEvent(QMouseEvent* event) override
-    {
-        dragLink.clear();
-        dragConsumed = false;
-        if (event && event->button() == Qt::LeftButton) {
-            const QString candidate = anchorAt(event->pos());
-            if (isDraggableMessageLink(candidate)) {
-                dragLink = candidate;
-                dragStartPosition = event->pos();
-            }
-        }
-        QTextBrowser::mousePressEvent(event);
-    }
-
-    void mouseMoveEvent(QMouseEvent* event) override
-    {
-        if (!dragLink.isEmpty() && event
-            && (event->buttons() & Qt::LeftButton)
-            && (event->pos() - dragStartPosition).manhattanLength()
-                >= QApplication::startDragDistance()) {
-            const QString link = std::exchange(dragLink, QString());
-            dragConsumed = true;
-            if (linkDragHandler) {
-                linkDragHandler(link);
-            }
-            event->accept();
-            return;
-        }
-        QTextBrowser::mouseMoveEvent(event);
-    }
-
-    void mouseReleaseEvent(QMouseEvent* event) override
-    {
-        dragLink.clear();
-        if (dragConsumed && event && event->button() == Qt::LeftButton) {
-            dragConsumed = false;
-            event->accept();
-            return;
-        }
-        dragConsumed = false;
-        const bool plainClick = event && event->button() == Qt::LeftButton
-            && anchorAt(event->pos()).isEmpty();
-        QTextBrowser::mouseReleaseEvent(event);
-        // QTextBrowser accepts even a plain click to place its text cursor.
-        // Let only an unselected, non-link release reach the parent post.
-        if (plainClick && !textCursor().hasSelection()) {
-            event->ignore();
-        }
-    }
-
     void resizeEvent(QResizeEvent* event) override
     {
         QTextBrowser::resizeEvent(event);
@@ -773,10 +699,6 @@ private:
     }
 
     std::function<void()> heightChanged;
-    std::function<void(const QString&)> linkDragHandler;
-    QString dragLink;
-    QPoint dragStartPosition;
-    bool dragConsumed = false;
     bool updatingHeight = false;
     bool heightUpdatePending_ = false;
     int naturalWidth_ = -1;
@@ -1936,7 +1858,7 @@ void replaceExternalImageWithLink(QTextBrowser* browser, const QUrl& source)
         format.setAnchor(true);
         format.setAnchorHref(source.toString(QUrl::FullyEncoded));
         format.setForeground(browser->palette().color(QPalette::Link));
-        format.setFontUnderline(true);
+        format.setFontUnderline(false);
         cursor.insertText(it->label, format);
     }
     if (auto* quote = qobject_cast<QuotedPostPreview*>(browser->parentWidget()))

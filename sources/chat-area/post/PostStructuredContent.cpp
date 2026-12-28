@@ -4,22 +4,16 @@
 #include <QColor>
 #include <QEvent>
 #include <QFrame>
-#include <QHBoxLayout>
+#include <QPainter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
 #include <QPalette>
-#include <QPointer>
-#include <QSet>
-#include <QTextBrowser>
 #include <QVBoxLayout>
 
 #include "MessageContentWidget.h"
 #include "PostWidget.h"
 #include "PostStructuredProjection.h"
-#include "backend/Account.h"
-#include "navigation/AppNavigationService.h"
 
 namespace Mattermost {
 namespace {
@@ -66,23 +60,26 @@ QColor visibleAccent(QColor accent, const QPalette& palette)
     return textColor;
 }
 
-void wireLinks(MessageContentWidget& content, PostWidget& postWidget)
-{
-    QPointer<PostWidget> guard(&postWidget);
-    for (QTextBrowser* browser : content.findChildren<QTextBrowser*>()) {
-        if (!browser) {
-            continue;
-        }
-
-        browser->setOpenLinks(false);
-        browser->setOpenExternalLinks(false);
-        QObject::connect(browser, &QTextBrowser::anchorClicked,
-                         browser, [guard](const QUrl& url) {
-            if (guard && guard->account())
-                guard->account()->navigation().openUrl(url);
-        });
+class AttachmentCard final : public QWidget {
+public:
+    AttachmentCard(QWidget* parent, const QColor& accent) : QWidget(parent), accent_(accent)
+    {
+        setObjectName(QStringLiteral("attachmentCard"));
     }
-}
+
+private:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        const auto divider = palette().color(QPalette::Mid);
+        painter.fillRect(0, 0, width(), 1, divider);
+        painter.fillRect(0, height() - 1, width(), 1, divider);
+        painter.fillRect(width() - 1, 0, 1, height(), divider);
+        painter.fillRect(0, 0, 3, height(), visibleAccent(accent_, palette()));
+    }
+
+    QColor accent_;
+};
 
 QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attachment)
 {
@@ -97,8 +94,8 @@ QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attac
     const QString pretext = attachment.value(QStringLiteral("pretext")).toString().trimmed();
     if (!pretext.isEmpty()) {
         auto* pretextWidget = new MessageContentWidget(container);
+        postWidget.bindMessageContent(pretextWidget);
         pretextWidget->setMessage(pretext);
-        wireLinks(*pretextWidget, postWidget);
         outerLayout->addWidget(pretextWidget);
     }
 
@@ -107,31 +104,14 @@ QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attac
         return container;
     }
 
-    auto* card = new QFrame(container);
-    card->setFrameShape(QFrame::StyledPanel);
+    auto* card = new AttachmentCard(container, QColor(attachment.value(QStringLiteral("color")).toString()));
     card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-
-    auto* cardLayout = new QHBoxLayout(card);
-    cardLayout->setContentsMargins(5, 4, 6, 4);
-    cardLayout->setSpacing(7);
-
-    auto* bar = new QFrame(card);
-    bar->setFixedWidth(3);
-    bar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    const QColor requestedColor(attachment.value(QStringLiteral("color")).toString());
-    const QColor accentColor = visibleAccent(requestedColor, card->palette());
-    // Do not rely on QFrame's inherited backgroundRole here. Child frames can
-    // keep NoRole/another role under some styles, making autoFillBackground
-    // ignore the Window colour we placed in a custom palette. A widget-local
-    // stylesheet makes the 3 px attachment accent deterministic on every Qt
-    // style while still using the theme-aware colour calculated above.
-    bar->setStyleSheet(QStringLiteral("border: none; background-color: %1;")
-                           .arg(accentColor.name(QColor::HexArgb)));
-    cardLayout->addWidget(bar);
+    auto* cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(10, 5, 7, 5);
 
     auto* content = new MessageContentWidget(card);
+    postWidget.bindMessageContent(content);
     content->setMessage(cardMarkdown);
-    wireLinks(*content, postWidget);
     cardLayout->addWidget(content, 1);
 
     outerLayout->addWidget(card);
@@ -150,8 +130,8 @@ QWidget* createBlocksFallback(PostWidget& postWidget, const QJsonValue& blocks)
     layout->setSpacing(2);
 
     auto* content = new MessageContentWidget(frame);
+    postWidget.bindMessageContent(content);
     content->setMessage(structuredBlocksMarkdown(blocks));
-    wireLinks(*content, postWidget);
     layout->addWidget(content);
     return frame;
 }
@@ -242,14 +222,8 @@ protected:
         }
 
         if (auto* postWidget = qobject_cast<PostWidget*>(watched)) {
-            if (event->type() == QEvent::PaletteChange
-                || event->type() == QEvent::ApplicationPaletteChange) {
-                // Accent visibility depends on the current palette; force a
-                // rebuild even though the structured JSON itself is unchanged.
-                postWidget->setProperty(structuredSignatureProperty, QByteArray());
-                refreshStructuredContent(*postWidget);
-            } else if (event->type() == QEvent::Show
-                       || event->type() == QEvent::LayoutRequest) {
+            if (event->type() == QEvent::Show
+                || event->type() == QEvent::LayoutRequest) {
                 refreshStructuredContent(*postWidget);
             }
         }

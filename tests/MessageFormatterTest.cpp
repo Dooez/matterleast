@@ -154,7 +154,7 @@ private slots:
                 const auto fragment = it.fragment();
                 if (fragment.isValid() && fragment.charFormat().isAnchor()) {
                     ++links;
-                    QVERIFY(fragment.charFormat().fontUnderline());
+                    QVERIFY(!fragment.charFormat().fontUnderline());
                     QCOMPARE(fragment.charFormat().foreground().color(),
                              QGuiApplication::palette().color(QPalette::Link));
                 }
@@ -541,6 +541,41 @@ private slots:
         QVERIFY(!document.toPlainText().contains(QStringLiteral(":wave:")));
 #else
         QSKIP("Qt Markdown renderer is enabled starting with Qt 6.10");
+#endif
+    }
+
+    void shortcodeCannotCrossLinkBoundaries()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+        QTextDocument document;
+        MessageFormatter::buildMarkdownDocument(document, QStringLiteral(
+            "[:wa](https://example.invalid/a)[ve:](https://example.invalid/b) "
+            "[:wave](https://example.invalid/a): :[wave:](https://example.invalid/b)"));
+        QCOMPARE(document.toPlainText(), QStringLiteral(":wave: :wave: :wave:"));
+#endif
+    }
+
+    void emojiLinkLabels()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+        EmojiRegistry registry;
+        registry.addCustomEmoji(QStringLiteral("custom_a"), QStringLiteral("/tmp/custom-emoji/a.png"));
+        QTextDocument document;
+        MessageFormatter::buildMarkdownDocument(document, QStringLiteral(
+            "[A :wave:](https://example.invalid/a) [:custom_a:](https://example.invalid/b) "
+            "https://example.invalid/:wave:/a `:wave:`"), &registry);
+        QCOMPARE(document.toPlainText().count(QStringLiteral(":wave:")), 2);
+        QString imageHref;
+        QString unicodeHref;
+        for (auto it = document.begin().begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            if (fragment.charFormat().isImageFormat())
+                imageHref = fragment.charFormat().anchorHref();
+            if (fragment.text().contains(QStringLiteral("👋")))
+                unicodeHref = fragment.charFormat().anchorHref();
+        }
+        QCOMPARE(imageHref, QStringLiteral("https://example.invalid/b"));
+        QCOMPARE(unicodeHref, QStringLiteral("https://example.invalid/a"));
 #endif
     }
 
