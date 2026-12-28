@@ -2613,6 +2613,14 @@
 <context>
     <name>LoginDialog</name>
     <message>
+        <source>Mirrors</source>
+        <translation>Mirrors</translation>
+    </message>
+    <message>
+        <source>One server URL per line</source>
+        <translation>One server URL per line</translation>
+    </message>
+    <message>
         <location filename="../sources/login/LoginDialog.ui" line="14"/>
         <source>MatterLeast — Sign in to server</source>
         <translation type="unfinished"></translation>
@@ -2728,6 +2736,14 @@
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>Mirrors</source>
+        <translation>Mirrors</translation>
+    </message>
+    <message>
+        <source>One server URL per line</source>
+        <translation>One server URL per line</translation>
+    </message>
     <message>
         <location filename="../sources/mobile/Main.qml" line="67"/>
         <location filename="../sources/mobile/Main.qml" line="443"/>
@@ -5268,6 +5284,14 @@
 <context>
     <name>Mattermost::LoginDialog</name>
     <message>
+        <source>Enter one HTTP or HTTPS mirror URL per line without credentials, query or fragment.</source>
+        <translation>Enter one HTTP or HTTPS mirror URL per line without credentials, query or fragment.</translation>
+    </message>
+    <message>
+        <source>Could not save server settings.</source>
+        <translation>Could not save server settings.</translation>
+    </message>
+    <message>
         <location filename="../sources/login/LoginDialog.cpp" line="44"/>
         <source>Signing in…</source>
         <translation type="unfinished"></translation>
@@ -6053,6 +6077,14 @@ Channel: %3</source>
 </context>
 <context>
     <name>Mattermost::MobileController</name>
+    <message>
+        <source>Enter one HTTP or HTTPS mirror URL per line without credentials, query or fragment.</source>
+        <translation>Enter one HTTP or HTTPS mirror URL per line without credentials, query or fragment.</translation>
+    </message>
+    <message>
+        <source>Could not save server settings.</source>
+        <translation>Could not save server settings.</translation>
+    </message>
     <message>
         <location filename="../sources/mobile/MobileController.cpp" line="124"/>
         <source>Could not change thread subscription.</source>

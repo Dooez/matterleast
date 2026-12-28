@@ -555,7 +555,7 @@ void MattermostApplication::openLoginWindow(const QString& recoveryAccountId,
         connect(dialog, &QDialog::accepted, this, [this, dialog] {
             const BackendLoginData credentials = dialog->submittedCredentials();
             if (loginDialog == dialog) loginDialog = nullptr;
-            runtime.accounts().beginNewServerLogin(credentials, dialog->displayName());
+            runtime.accounts().beginNewServerLogin(credentials, dialog->displayName(), dialog->mirrors());
         });
         dialog->open();
         return;
@@ -581,10 +581,8 @@ void MattermostApplication::openLoginWindow(const QString& recoveryAccountId,
     });
     connect(dialog, &QDialog::accepted, this, [this, dialog, recoveryAccountId] {
         loginDialog = nullptr;
-        if (!dialog->submittedNewCredentials()) {
-            runtime.accounts().saveAccountAlias(recoveryAccountId, dialog->displayName());
+        if (!dialog->submittedNewCredentials())
             return;
-        }
         selectAccount(recoveryAccountId);
         if (mainWindow) {
             trayWindow.setWindow(mainWindow.get());

@@ -43,6 +43,7 @@ public:
                 const QString& login = {}, Account* account = nullptr);
     BackendLoginData submittedCredentials() const { return _submittedCredentials; }
     void configureExistingAccount(const QString& name, const QString& userId);
+    QStringList mirrors() const { return _mirrors; }
     QString displayName() const;
     bool submittedNewCredentials() const { return _credentialsSubmitted; }
 	~LoginDialog ();
@@ -53,6 +54,7 @@ private slots:
 	void onHttpError (uint32_t errorNumber, const QString& errorText);
 
 private:
+    QStringList _mirrors;
 	void setError (const QString& errorStr);
     void showLoginProgress();
     void updateCredentialFields();

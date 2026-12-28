@@ -8,6 +8,20 @@ Widgets/QML presentation and profile-aware connection transitions remain
 separate stages. Full cache-backed offline browsing and non-modal sidebar
 authentication notices are also future work.
 
+## Server mirrors
+
+Desktop and mobile server forms accept one HTTP(S) base URL per line under
+**Mirrors**. The optional workspace account field `mirrors` defaults to an empty
+list. Editing mirrors alone takes effect immediately without reconnecting.
+Credential edits commit the submitted list only after identity verification.
+
+For links opened within an account, the router compares scheme, host, effective
+port and complete path segments against that account's primary URL and mirrors.
+The longest matching base path wins. Supported destinations use the source
+account's navigation. Browser fallback retains the original URL. Mirrors never
+supply connection endpoints, credential targets, generated permalinks, cache
+identities or push account matches.
+
 ## Personal access token creation
 
 The desktop server editor uses the selected account's live Backend. Availability
