@@ -26,6 +26,7 @@ class QTimer;
 class QEvent;
 
 namespace Mattermost {
+class Backend;
 class PostWidget;
 
 /**
@@ -67,6 +68,7 @@ private:
     void ensureHoverActions();
     void setToolbarTarget(PostWidget* post);
     void animateToolbar(bool visible, bool immediate = false);
+    void bindToolbarSession();
     void updateToolbarActions();
     void hideToolbar(bool immediate = false);
     bool cursorOverActivePost() const;
@@ -88,6 +90,7 @@ private:
     QTimer* toolbarIdleTimer_ = nullptr;
     QMetaObject::Connection toolbarPostDestroyed_;
     QMetaObject::Connection toolbarFlaggedChanged_;
+    QPointer<Backend> toolbarPinSession_;
     QMetaObject::Connection toolbarPinChanged_;
     bool toolbarWanted_ = false;
 

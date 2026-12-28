@@ -1354,7 +1354,7 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
     row->message = postWidget;
     if (mode == Mode::Drafts) {
         const QString key = draftKeyByPostId.value(postId);
-        postWidget->setCollection(PostWidget::Collection::Draft, [this, postId, key, row] {
+        postWidget->setCollection(PostWidget::Collection::Standard, [this, postId, key, row] {
             const int index = indexOfPost(postId);
             if (_account && !key.isEmpty() && index >= 0 && list->itemWidget(index) == row
                 && draftKeyByPostId.value(postId) == key)

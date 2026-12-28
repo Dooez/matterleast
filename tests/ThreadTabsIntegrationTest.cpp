@@ -943,6 +943,29 @@ private slots:
         QTRY_VERIFY(channel->pinnedPosts.empty());
         QVERIFY(!backend.pinChangePending(id));
         QCOMPARE(server.postActionRequests.count(request), 2);
+
+        // Keep the hovered snapshot while replacing its session mid-request.
+        channel->addPinnedPosts(QJsonArray{id}, QJsonObject{{id, pinned}});
+        preview.activatePinned(*channel);
+        QTRY_VERIFY(preview.vimList()->itemWidget(0));
+        auto* retained = preview.vimList()->itemWidget(0)->findChild<PostWidget*>();
+        QVERIFY(retained);
+        retained->setHovered(true, true);
+        QVERIFY(unpin->isEnabled());
+        QVERIFY(!preview.findChild<QPushButton*>("deleteDraftButton"));
+        backend.setPostPinned(id, channel->id, false);
+        QVERIFY(backend.pinChangePending(id));
+        QVERIFY(!unpin->isEnabled());
+        AccountTestSession::retire(fixture.account);
+        QVERIFY(!backend.pinChangePending(id));
+        QVERIFY(!unpin->isEnabled());
+        fixture.session.reset();
+        fixture.session = AccountTestSession::create(fixture.account);
+        fixture.session->networkSession().setHost(serverBaseUrl(server));
+        QVERIFY(unpin->isEnabled());
+        fixture.session->setPostPinned(id, channel->id, false);
+        QVERIFY(!unpin->isEnabled());
+        QTRY_VERIFY(unpin->isEnabled());
     }
 
     void pollSubmissionIsConfirmedByServiceWithoutComposer()

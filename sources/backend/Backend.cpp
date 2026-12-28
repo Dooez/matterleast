@@ -957,6 +957,8 @@ void Backend::resetSession(bool clearStorage)
 
     // Permanent protocol connections survive reset. Session consumers use
     // sessionEnding and their own receiver contexts for cancellation.
+    // Transport reset discards callbacks that normally release pending pins.
+    _pendingPins.clear();
     _flaggedPostIds.clear();
     _networkSession.clearToken();
 

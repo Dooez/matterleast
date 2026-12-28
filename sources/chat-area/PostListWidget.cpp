@@ -463,6 +463,7 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
     disconnect(toolbarPostDestroyed_);
     disconnect(toolbarFlaggedChanged_);
     disconnect(toolbarPinChanged_);
+    toolbarPinSession_.clear();
 
     if (auto* old = toolbarPost_.data()) {
         old->hoverActions_ = nullptr;
@@ -517,7 +518,7 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
     post->bindFollowAffordance(followButton_);
     post->saveAffordance_ = saveButton_;
     post->moreAffordance_ = moreButton_;
-    updateToolbarActions();
+    bindToolbarSession();
     updatePostHoverActionsPalette(*post);
 
     toolbarPostDestroyed_ = connect(post, &QObject::destroyed, this, [this] {
@@ -529,7 +530,23 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         hideToolbar(true);
     });
     toolbarFlaggedChanged_ = connect(post, &PostWidget::networkActionsChanged, this,
-                                     &PostListWidget::updateToolbarActions);
+                                     &PostListWidget::bindToolbarSession);
+}
+
+void PostListWidget::bindToolbarSession()
+{
+    auto* session = toolbarPost_ && toolbarPost_->collection_ == PostWidget::Collection::Pinned
+        ? toolbarPost_->session() : nullptr;
+    if (toolbarPinSession_ != session) {
+        disconnect(toolbarPinChanged_);
+        toolbarPinSession_ = session;
+        if (session) {
+            toolbarPinChanged_ = connect(session, &Backend::pinPendingChanged, this, [this](const QString& id) {
+                if (toolbarPost_ && toolbarPost_->post.id == id) updateToolbarActions();
+            });
+        }
+    }
+    updateToolbarActions();
 }
 
 void PostListWidget::updateToolbarActions()
@@ -541,15 +558,8 @@ void PostListWidget::updateToolbarActions()
     const bool mixed = post.parentChatArea && post.parentChatArea->inlineThreads();
     threadButton_->setToolTip(mixed ? tr("Reply in thread") : tr("Open thread"));
     threadButton_->setAccessibleName(threadButton_->toolTip());
-    if (unpinButton_) {
-        disconnect(toolbarPinChanged_);
-        auto* transport = post.session();
-        unpinButton_->setEnabled(transport && !transport->pinChangePending(post.post.id));
-        if (transport)
-            toolbarPinChanged_ = connect(transport, &Backend::pinPendingChanged, this, [this](const QString& id) {
-                if (toolbarPost_ && toolbarPost_->post.id == id) updateToolbarActions();
-            });
-    }
+    if (unpinButton_)
+        unpinButton_->setEnabled(toolbarPinSession_ && !toolbarPinSession_->pinChangePending(post.post.id));
     reactionButton_->setEnabled(post.session() != nullptr);
     post.refreshSaveAffordance();
 }

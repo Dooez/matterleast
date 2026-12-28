@@ -124,7 +124,7 @@ public:
     QWidget* menuHintAnchor() const;
     QWidget* headerHintAnchor(const QList<QTextBrowser*>& browsers) const;
     static QPushButton* createThreadButton(QWidget* parent);
-    enum class Collection { None, Standard, Saved, Pinned, Draft };
+    enum class Collection { None, Standard, Saved, Pinned };
     void setCollection(Collection collection, std::function<void()> deleteDraft = {});
     void openHintMenu(const QPoint& globalPos);
     bool scheduledActionsEnabled() const { return scheduledActions_; }
