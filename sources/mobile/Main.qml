@@ -734,6 +734,7 @@ ApplicationWindow {
                 return
             error = ""
             aliasField.text = String(details.alias || "")
+            editMirrors.text = String(details.mirrors || "")
             editServerField.text = String(details.server || "")
             editLoginField.text = String(details.login || "")
             editUserId.text = String(details.userId || "")
@@ -746,7 +747,7 @@ ApplicationWindow {
         function save() {
             error = ""
             window.controller.saveServerEdit(aliasField.text, editServerField.text,
-                                             editLoginField.text, editSecretField.text, editTokenMode.checked)
+                                             editLoginField.text, editSecretField.text, editTokenMode.checked, editMirrors.text)
         }
         onAboutToHide: {
             window.controller.cancelServerEdit()
@@ -795,6 +796,16 @@ ApplicationWindow {
                     onTextEdited: window.controller.clearLoginHint()
                     onEditingFinished: if (serverSettings.visible && serverSettings.credentialsEditable)
                         window.controller.requestLoginHint(text)
+                }
+                Label { text: qsTr("Mirrors") }
+                TextArea {
+                    id: editMirrors
+                    objectName: "editMirrors"
+                    width: parent.width
+                    enabled: !serverSettings.saving
+                    placeholderText: qsTr("One server URL per line")
+                    wrapMode: TextEdit.Wrap
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 }
                 Label {
                     text: window.controller.loginHint
@@ -2095,6 +2106,16 @@ ApplicationWindow {
                                       | Qt.ImhNoPredictiveText
                     enabled: !window.controller.busy
                 }
+                Label { text: qsTr("Mirrors") }
+                TextArea {
+                    id: loginMirrors
+                    objectName: "loginMirrors"
+                    width: loginForm.width - 2 * loginForm.padding
+                    enabled: !window.controller.busy
+                    placeholderText: qsTr("One server URL per line")
+                    wrapMode: TextEdit.Wrap
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                }
                 Label {
                     text: window.controller.loginHint
                     textFormat: Text.PlainText
@@ -2145,7 +2166,7 @@ ApplicationWindow {
                         // Keep the form mounted until the login callback completes.
                         window.showLogin = true
                         window.controller.login(serverField.text, userField.text,
-                                                passwordField.text, tokenMode.checked)
+                                                passwordField.text, tokenMode.checked, loginMirrors.text)
                     }
                 }
                 BusyIndicator {

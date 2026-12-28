@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QPlainTextEdit>
 
 #include <QApplication>
 #include <QJsonDocument>
@@ -106,7 +107,7 @@ private slots:
         QVERIFY(signIn);
         QVERIFY(signIn->isDefault());
         const QStringList names{
-            QStringLiteral("domain_lineEdit"), QStringLiteral("serverDisplayName"),
+            QStringLiteral("domain_lineEdit"), QStringLiteral("mirrorsEdit"), QStringLiteral("serverDisplayName"),
             QStringLiteral("personalAccessTokenCheck"), QStringLiteral("username_lineEdit"),
             QStringLiteral("password_lineEdit"), QStringLiteral("cancel_pushButton"),
             QStringLiteral("login_pushButton")
@@ -360,11 +361,18 @@ private slots:
         QCOMPARE(accepted.count(), 0);
         QCOMPARE(account->record()->loginName, QStringLiteral("alice@example.org"));
         user->setText(QStringLiteral("alice@example.org"));
+        auto* mirrors = editor.findChild<QPlainTextEdit*>(QStringLiteral("mirrorsEdit"));
+        QVERIFY(mirrors && mirrors->isVisible());
+        mirrors->setPlainText(QStringLiteral("invalid"));
+        save->click();
+        QCOMPARE(accepted.count(), 0);
+        QVERIFY(account->record()->mirrors.isEmpty());
+        mirrors->setPlainText(QStringLiteral("https://mirror.invalid/base/"));
         alias->setText(QStringLiteral("New name"));
         save->click();
         QCOMPARE(accepted.count(), 1);
         QVERIFY(!editor.submittedNewCredentials());
-        manager.saveAccountAlias(id, editor.displayName());
+        QCOMPARE(account->record()->mirrors, QStringList{QStringLiteral("https://mirror.invalid/base")});
         QCOMPARE(account->record()->name, QStringLiteral("New name"));
         QCOMPARE(account->state(), AccountConnectionState::Disconnected);
         QCOMPARE(changes.count(), 0);
