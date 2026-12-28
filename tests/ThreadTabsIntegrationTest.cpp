@@ -8,6 +8,7 @@
 #include <QSpinBox>
 #include <QCheckBox>
 #include "navigation/VimOptions.h"
+#include <QFocusEvent>
 #include <QKeyEvent>
 #include "ui/ShortcutBindings.h"
 #include <QTimer>
@@ -4025,6 +4026,7 @@ private slots:
                 press(Qt::Key_Up);
                 QVERIFY(editor->editingPost());
                 QCOMPARE(editor->editingPost()->id, expected);
+                QCOMPARE(editor->frameWidth(), 0);
                 const auto original = editor->toPlainText();
                 QVERIFY(editor->textCursor().atEnd());
                 press(Qt::Key_X);
@@ -4621,10 +4623,35 @@ private slots:
         QTRY_VERIFY(channel->postIdToPost.contains(root));
         composer->setPlainText(QStringLiteral("Thread draft"));
         composer->setProperty(PostProps::ReplyToPostId, root);
-        composer->setFocus();
+        thread->chatLog()->setFocus();
+        QTRY_VERIFY(thread->chatLog()->hasFocus());
+        struct FocusObserver final : QObject {
+            Qt::FocusReason reason = Qt::NoFocusReason;
+            bool eventFilter(QObject*, QEvent* event) override
+            {
+                if (event->type() == QEvent::FocusIn)
+                    reason = static_cast<QFocusEvent*>(event)->reason();
+                return false;
+            }
+        } observer;
+        composer->installEventFilter(&observer);
+        composer->focusForTyping();
         QTRY_VERIFY(composer->hasFocus());
+        QCOMPARE(observer.reason, Qt::OtherFocusReason);
+        composer->removeEventFilter(&observer);
+        auto* previewRow = thread->findChild<QWidget*>(QStringLiteral("composerContextPreviewRow"));
+        auto* composerLayout = thread->findChild<QLayout*>(QStringLiteral("composerLayout"));
+        auto* editorRow = thread->findChild<QLayout*>(QStringLiteral("composerEditorRow"));
+        auto* send = thread->findChild<QWidget*>(QStringLiteral("sendButton"));
+        QVERIFY(previewRow && composerLayout && editorRow && send);
+        QTRY_VERIFY(previewRow->isVisible());
+        QCOMPARE(composer->frameWidth(), 0);
+        QTRY_COMPARE(previewRow->geometry().right(), send->geometry().right());
+        QTRY_COMPARE(editorRow->geometry().top() - previewRow->geometry().bottom() - 1,
+                     composerLayout->contentsMargins().top());
         QTest::keyClick(composer, Qt::Key_Escape);
         QVERIFY(composer->property(PostProps::ReplyToPostId).toString().isEmpty());
+        QVERIFY(previewRow->isHidden());
         QCOMPARE(composer->toPlainText(), QStringLiteral("Thread draft"));
         QCOMPARE(navigation.findThread(channel->id, root), thread);
 

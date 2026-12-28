@@ -71,7 +71,7 @@ void QuotedReplyController::ensureUi()
     previewRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
 
     auto* rowLayout = new QHBoxLayout(previewRow);
-    rowLayout->setContentsMargins(2, 2, 2, 1);
+    rowLayout->setContentsMargins(2, 2, 2, 0);
     rowLayout->setSpacing(4);
 
     preview = new QuotedPostPreview(previewRow, 2);
@@ -139,7 +139,7 @@ void QuotedReplyController::cancel()
     }
 
     editor->setProperty(PostProps::ReplyToPostId, QString());
-    editor->setFocus(Qt::ShortcutFocusReason);
+    if (!editor->hasFocus()) editor->focusForTyping();
     quoteModel.clear();
     if (mode == Mode::Reply) {
         mode = Mode::None;
@@ -250,12 +250,12 @@ void QuotedReplyController::syncVisibility()
     }
 
     previewRow->setVisible(visible);
-    auto* layout = area.ui->composerLayout;
+    auto* layout = area.ui->composerEditorRow;
     auto* attach = area.ui->attachButton;
     const bool right = hasReply || !editor->inlineReplyRoot().isEmpty();
-    if ((layout->indexOf(attach) > layout->indexOf(wrapper)) != right) {
+    if ((layout->indexOf(attach) > layout->indexOf(editor)) != right) {
         layout->removeWidget(attach);
-        layout->insertWidget(layout->indexOf(wrapper) + (right ? 1 : 0), attach, 0, Qt::AlignBottom);
+        layout->insertWidget(layout->indexOf(editor) + (right ? 1 : 0), attach, 0, Qt::AlignBottom);
     }
     if (wrapper) {
         wrapper->updateGeometry();

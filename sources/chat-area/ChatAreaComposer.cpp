@@ -312,6 +312,7 @@ void ChatArea::setupComposerUi()
         ui->outgoingPostCreator->document()->setDefaultFont(selected);
         const int padding = ComposerMetrics::padding(selected);
         ui->composerLayout->setContentsMargins(3, padding, 0, padding);
+        ui->composerInputLayout->setSpacing(padding);
         ui->outgoingPostCreator->updateGeometry();
     };
     applyEditorFont(chatFontOption->value().toString());
