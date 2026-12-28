@@ -839,8 +839,8 @@ private slots:
             QStringLiteral("bot"), localMs(QDate(2026, 11, 4), QTime(13, 2))));
         bot->message.clear();
         bot->props = QJsonObject{{QStringLiteral("attachments"), QJsonArray{
-            QJsonObject{{QStringLiteral("text"), QStringLiteral(
-                "Merge request is ready, please take a look. You are listed as a reviewer.")}}
+            QJsonObject{{QStringLiteral("color"), QStringLiteral("#245196")},
+                        {QStringLiteral("text"), QStringLiteral("[A :wave:](https://example.invalid/a) :custom_a:")}}
         }}};
         PostWidget botWidget(account, *bot, nullptr, nullptr);
         botWidget.resize(1000, 200);
@@ -849,6 +849,18 @@ private slots:
         QVERIFY(botBody);
         const auto cardName = QStringLiteral("mattermostStructuredPostContent");
         QTRY_COMPARE(botWidget.findChildren<QWidget*>(cardName).size(), 1);
+        auto* card = botWidget.findChild<QWidget*>(QStringLiteral("attachmentCard"));
+        QVERIFY(card);
+        const auto pixels = card->grab().toImage();
+        QCOMPARE(pixels.pixelColor(0, 0), pixels.pixelColor(0, pixels.height() - 1));
+        QCOMPARE(pixels.pixelColor(0, 0), pixels.pixelColor(2, pixels.height() / 2));
+        QCOMPARE(pixels.pixelColor(pixels.width() - 1, pixels.height() / 2).rgba(),
+                 card->palette().color(QPalette::Mid).rgba());
+        auto* browser = card->findChild<QTextBrowser*>();
+        QVERIFY(browser);
+        QVERIFY(!browser->toPlainText().contains(QStringLiteral(":wave:")));
+        account.emojiRegistry().addCustomEmoji(QStringLiteral("custom_a"), QStringLiteral("/tmp/custom-emoji/a.png"));
+        QTRY_VERIFY(card->findChild<QTextBrowser*>()->toPlainText().contains(QChar::ObjectReplacementCharacter));
         // Rebuilding on palette changes must not accumulate old card widgets
         // after they were reparented into the body by the new layout.
         QPalette palette = botWidget.palette();

@@ -83,6 +83,14 @@ namespace {
 
 constexpr int HeaderActionIconExtent = 16;
 
+void setThreadTitleLink(QLabel* label, const QString& title, bool hovered)
+{
+    const auto color = QApplication::palette().color(QPalette::Link).name();
+    const auto decoration = hovered ? QStringLiteral("underline") : QStringLiteral("none");
+    label->setText(QStringLiteral("<a href=\"channel\" style=\"color:%1;text-decoration:%2\">%3</a>")
+                       .arg(color, decoration, title.toHtmlEscaped()));
+}
+
 QString conversationTeamName(const BackendChannel& channel, const QString& teamContextId)
 {
     if (channel.team) {
@@ -272,6 +280,9 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString rootId, Ch
     ui->titleLabel->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
     refreshHeaderAppearance();
     ui->titleLabel->installEventFilter(this);
+    connect(ui->titleLabel, &QLabel::linkHovered, this, [this](const QString& href) {
+        setThreadTitleLink(ui->titleLabel, this->channel.display_name, !href.isEmpty());
+    });
     connect(ui->titleLabel, &QLabel::linkActivated, this,
             [this](const QString&) {
         navigation().openThreadRootInChannel(this->channel.id, this->root_id, false);
@@ -380,6 +391,7 @@ bool ChatArea::eventFilter(QObject* watched, QEvent* event)
     }
     if (isThread && ui && watched == ui->titleLabel && event) {
         const auto type = event->type();
+        if (type == QEvent::Leave) setThreadTitleLink(ui->titleLabel, channel.display_name, false);
         if (type == QEvent::MouseButtonPress
             || type == QEvent::MouseButtonRelease
             || type == QEvent::MouseButtonDblClick) {
@@ -778,10 +790,7 @@ void ChatArea::refreshHeaderAppearance()
     if (auto* divider = findChild<QWidget*>(QStringLiteral("chatHeaderDivider"), Qt::FindDirectChildrenOnly))
         divider->setPalette(QApplication::palette());
     if (isThread) {
-        // Refresh the rich-text link itself rather than only its QWidget.
-        const QString color = QApplication::palette().color(QPalette::Link).name();
-        ui->titleLabel->setText(QStringLiteral("<a href=\"channel\" style=\"color:%1\">%2</a>")
-                                   .arg(color, channel.display_name.toHtmlEscaped()));
+        setThreadTitleLink(ui->titleLabel, channel.display_name, false);
     }
     ui->statusLabel->refreshPalette();
     refreshHeaderActionIcons();

@@ -82,6 +82,8 @@
 #include "qsourcehighliter.h"
 #endif
 
+#include "../LinkHover.h"
+
 namespace Mattermost {
 namespace {
 
@@ -504,13 +506,13 @@ private:
     std::map<InteractiveTextFormat::ElementId, Entry> entries_;
 };
 
-class WrappedRichText final : public QTextBrowser
+class WrappedRichText final : public LinkHoverBrowser
 {
 public:
     explicit WrappedRichText(std::function<void()> heightChanged,
                              EmojiRegistry* emojiRegistry,
                              QWidget* parent = nullptr)
-        : QTextBrowser(parent)
+        : LinkHoverBrowser(parent)
         , heightChanged(std::move(heightChanged))
         , _emojiRegistry(emojiRegistry)
     {
@@ -1936,7 +1938,7 @@ void replaceExternalImageWithLink(QTextBrowser* browser, const QUrl& source)
         format.setAnchor(true);
         format.setAnchorHref(source.toString(QUrl::FullyEncoded));
         format.setForeground(browser->palette().color(QPalette::Link));
-        format.setFontUnderline(true);
+        format.setFontUnderline(false);
         cursor.insertText(it->label, format);
     }
     if (auto* quote = qobject_cast<QuotedPostPreview*>(browser->parentWidget()))

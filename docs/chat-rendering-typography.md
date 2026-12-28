@@ -298,3 +298,23 @@ explicit links; no model reset or persistent external-image cache is introduced.
 Android uses a typed delegate instead of placing untrusted sources in rich-text HTML.
 Desktop direct previews verified with the setting enabled; proxy mode and Android
 physical-device acceptance pending.
+
+### Desktop attachment cards and thread starters
+
+Text attachment cards use the live divider role (`QPalette::Mid`) on three
+sides. The full-height 3 px accent is the left border. Structured message
+widgets must receive the post account's emoji registry before formatting
+and reconnect browser links on each content rebuild.
+
+Named emoji in Markdown labels retain the anchor on both Unicode and custom
+image replacements. Literal URLs and code stay intact. Compact thread
+starters reuse the formatted inline text and trusted emoji objects without
+loading Markdown media. Paint and hit testing share the same single-line
+clip. Only visible anchors handle clicks, leaving other clicks to the row.
+
+Desktop chat links use color at rest and an underline on hover. This applies
+to generated mention, channel and hashtag anchors as well as ordinary URLs.
+Message browsers use a temporary selection over the contiguous anchor so
+hover does not alter the message document, user selection or drag behavior.
+Compact starters use the equivalent paint selection. Header labels override
+Qt's default HTML anchor underline when displaying the exported text.

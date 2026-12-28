@@ -79,6 +79,7 @@ private slots:
     void cancelPopoverShow();
 
 private:
+    void displayTopic(const QString& hovered = {});
     bool isOverflowing() const;
     void ensurePopover();
     void updatePopoverGeometry(bool animate);

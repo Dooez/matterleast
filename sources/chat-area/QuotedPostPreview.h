@@ -35,7 +35,7 @@ public:
     void setPost(const BackendPost& post);
     void setPreview(const QString& title,
                     const QString& message,
-                    bool hasAttachments = false);
+                    bool hasAttachments = false, EmojiRegistry* registry = nullptr);
     // Ordinary Markdown blockquotes reuse the same measured Show more/less UI
     // without the quoted-post title, attachment summary or post navigation.
     void setMarkdownQuote(const QString& markdown, EmojiRegistry* registry);

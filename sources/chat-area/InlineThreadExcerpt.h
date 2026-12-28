@@ -4,8 +4,10 @@
 #include <QCoreApplication>
 #include <QPointer>
 #include <QWidget>
+#include <QTextCursor>
 
 class QToolButton;
+class QTextDocument;
 
 namespace Mattermost {
 class Account;
@@ -34,7 +36,22 @@ private:
     void paintEvent(QPaintEvent*) override;
 
     QPointer<BackendChannel> channel_;
-    QString root_, text_, label_, knownReply_;
+    void rebuildDocument();
+    void layoutExcerpt();
+    QString anchorAt(QPoint point);
+    void leaveEvent(QEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+
+    QPointer<Account> account_;
+    QTextDocument* document_ = nullptr;
+    QString root_, text_, pressed_, knownReply_;
+    QPoint origin_;
+    QTextCursor hovered_;
+    int visibleWidth_ = 0;
+    bool elided_ = false;
+    bool truncated_ = false;
     int labelWidth_ = -1;
     QToolButton* link_ = nullptr;
     bool existing_ = false;

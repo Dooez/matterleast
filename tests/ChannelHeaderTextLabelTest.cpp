@@ -476,10 +476,21 @@ void ChannelHeaderTextLabelTest::collapsedLabelShowsHoveredLinkTooltip()
     host.show();
     QTest::qWait(10);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    const auto underlined = [&label] {
+        QTextDocument document;
+        document.setHtml(label.text());
+        return document.find(QStringLiteral("Documentation")).charFormat().fontUnderline();
+    };
+    QVERIFY(!underlined());
+#endif
     const QPoint linkPoint(18, label.height() / 2);
     hoverAt(label, linkPoint);
     QCOMPARE(label.toolTip(), url);
     QVERIFY(hoverSpy.count() >= 1);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    QVERIFY(underlined());
+#endif
 
     // Prove the actual widget tooltip path works, not just that the HTML
     // contains title attributes. A QLabel without the hover bridge fails.

@@ -4,7 +4,7 @@
 #include <QColor>
 #include <QEvent>
 #include <QFrame>
-#include <QHBoxLayout>
+#include <QPainter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -66,6 +66,27 @@ QColor visibleAccent(QColor accent, const QPalette& palette)
     return textColor;
 }
 
+class AttachmentCard final : public QWidget {
+public:
+    AttachmentCard(QWidget* parent, const QColor& accent) : QWidget(parent), accent_(accent)
+    {
+        setObjectName(QStringLiteral("attachmentCard"));
+    }
+
+private:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        const auto divider = palette().color(QPalette::Mid);
+        painter.fillRect(0, 0, width(), 1, divider);
+        painter.fillRect(0, height() - 1, width(), 1, divider);
+        painter.fillRect(width() - 1, 0, 1, height(), divider);
+        painter.fillRect(0, 0, 3, height(), visibleAccent(accent_, palette()));
+    }
+
+    QColor accent_;
+};
+
 void wireLinks(MessageContentWidget& content, PostWidget& postWidget)
 {
     QPointer<PostWidget> guard(&postWidget);
@@ -84,6 +105,14 @@ void wireLinks(MessageContentWidget& content, PostWidget& postWidget)
     }
 }
 
+void setStructuredMessage(MessageContentWidget* content, PostWidget& post, const QString& markdown)
+{
+    content->setEmojiRegistry(&post.account()->emojiRegistry());
+    QObject::connect(content, &MessageContentWidget::contentRebuilt, content,
+                     [content, &post] { wireLinks(*content, post); });
+    content->setMessage(markdown);
+}
+
 QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attachment)
 {
     auto* container = new QWidget(&postWidget);
@@ -97,8 +126,7 @@ QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attac
     const QString pretext = attachment.value(QStringLiteral("pretext")).toString().trimmed();
     if (!pretext.isEmpty()) {
         auto* pretextWidget = new MessageContentWidget(container);
-        pretextWidget->setMessage(pretext);
-        wireLinks(*pretextWidget, postWidget);
+        setStructuredMessage(pretextWidget, postWidget, pretext);
         outerLayout->addWidget(pretextWidget);
     }
 
@@ -107,31 +135,13 @@ QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attac
         return container;
     }
 
-    auto* card = new QFrame(container);
-    card->setFrameShape(QFrame::StyledPanel);
+    auto* card = new AttachmentCard(container, QColor(attachment.value(QStringLiteral("color")).toString()));
     card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-
-    auto* cardLayout = new QHBoxLayout(card);
-    cardLayout->setContentsMargins(5, 4, 6, 4);
-    cardLayout->setSpacing(7);
-
-    auto* bar = new QFrame(card);
-    bar->setFixedWidth(3);
-    bar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    const QColor requestedColor(attachment.value(QStringLiteral("color")).toString());
-    const QColor accentColor = visibleAccent(requestedColor, card->palette());
-    // Do not rely on QFrame's inherited backgroundRole here. Child frames can
-    // keep NoRole/another role under some styles, making autoFillBackground
-    // ignore the Window colour we placed in a custom palette. A widget-local
-    // stylesheet makes the 3 px attachment accent deterministic on every Qt
-    // style while still using the theme-aware colour calculated above.
-    bar->setStyleSheet(QStringLiteral("border: none; background-color: %1;")
-                           .arg(accentColor.name(QColor::HexArgb)));
-    cardLayout->addWidget(bar);
+    auto* cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(10, 5, 7, 5);
 
     auto* content = new MessageContentWidget(card);
-    content->setMessage(cardMarkdown);
-    wireLinks(*content, postWidget);
+    setStructuredMessage(content, postWidget, cardMarkdown);
     cardLayout->addWidget(content, 1);
 
     outerLayout->addWidget(card);
@@ -150,8 +160,7 @@ QWidget* createBlocksFallback(PostWidget& postWidget, const QJsonValue& blocks)
     layout->setSpacing(2);
 
     auto* content = new MessageContentWidget(frame);
-    content->setMessage(structuredBlocksMarkdown(blocks));
-    wireLinks(*content, postWidget);
+    setStructuredMessage(content, postWidget, structuredBlocksMarkdown(blocks));
     layout->addWidget(content);
     return frame;
 }

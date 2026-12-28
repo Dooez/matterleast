@@ -154,7 +154,7 @@ private slots:
                 const auto fragment = it.fragment();
                 if (fragment.isValid() && fragment.charFormat().isAnchor()) {
                     ++links;
-                    QVERIFY(fragment.charFormat().fontUnderline());
+                    QVERIFY(!fragment.charFormat().fontUnderline());
                     QCOMPARE(fragment.charFormat().foreground().color(),
                              QGuiApplication::palette().color(QPalette::Link));
                 }
@@ -541,6 +541,27 @@ private slots:
         QVERIFY(!document.toPlainText().contains(QStringLiteral(":wave:")));
 #else
         QSKIP("Qt Markdown renderer is enabled starting with Qt 6.10");
+#endif
+    }
+
+    void emojiLinkLabels()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+        EmojiRegistry registry;
+        registry.addCustomEmoji(QStringLiteral("custom_a"), QStringLiteral("/tmp/custom-emoji/a.png"));
+        QTextDocument document;
+        MessageFormatter::buildMarkdownDocument(document, QStringLiteral(
+            "[A :wave:](https://example.invalid/a) [:custom_a:](https://example.invalid/b) "
+            "https://example.invalid/:wave:/a `:wave:`"), &registry);
+        QCOMPARE(document.toPlainText().count(QStringLiteral(":wave:")), 2);
+        QVERIFY(blockHasImage(document.firstBlock()));
+        for (auto it = document.begin().begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            if (fragment.charFormat().isImageFormat())
+                QCOMPARE(fragment.charFormat().anchorHref(), QStringLiteral("https://example.invalid/b"));
+            if (fragment.text().contains(QStringLiteral("👋")))
+                QCOMPARE(fragment.charFormat().anchorHref(), QStringLiteral("https://example.invalid/a"));
+        }
 #endif
     }
 

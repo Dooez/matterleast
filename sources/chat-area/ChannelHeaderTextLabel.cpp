@@ -148,6 +148,7 @@ void applyCollapsedColors(QTextDocument& document, const QPalette& palette)
         cursor.setPosition(span.position);
         cursor.setPosition(span.position + span.length, QTextCursor::KeepAnchor);
         QTextCharFormat format;
+        if (span.link) format.setFontUnderline(false);
         format.setForeground(palette.color(span.link ? QPalette::Link : QPalette::WindowText));
         cursor.mergeCharFormat(format);
     }
@@ -252,6 +253,7 @@ ChannelHeaderTextLabel::ChannelHeaderTextLabel(QWidget* parent)
     // which anchor is under the mouse and exposes it through linkHovered.
     // Reuse that hit testing rather than re-parsing HTML or tracking pixels.
     connect(this, &QLabel::linkHovered, this, [this](const QString& href) {
+        if (!hasSelectedText()) displayTopic(href);
         // QLabel may suppress a repeated linkHovered for the same href after
         // leave/re-enter. Cache the href independently from the QWidget
         // tooltip, which Qt may clear during Leave processing.
@@ -273,6 +275,21 @@ ChannelHeaderTextLabel::ChannelHeaderTextLabel(QWidget* parent)
 
     _collapsedDocument = new QTextDocument(this);
     updateCollapsedHeight();
+}
+
+void ChannelHeaderTextLabel::displayTopic(const QString& hovered)
+{
+    if (formattedText.isEmpty()) return;
+    // QLabel imports anchors with its own default underline. Override it
+    // only in the displayed HTML, keeping the source document unchanged.
+    QString html = formattedText;
+    html.replace(QStringLiteral("<a href="), QStringLiteral("<a style=\"text-decoration:none\" href="));
+    if (!hovered.isEmpty()) {
+        const auto target = QStringLiteral(" href=\"") + hovered.toHtmlEscaped() + QLatin1Char('"');
+        html.replace(QStringLiteral("<a style=\"text-decoration:none\"") + target,
+                     QStringLiteral("<a style=\"text-decoration:underline\"") + target);
+    }
+    QLabel::setText(html);
 }
 
 void ChannelHeaderTextLabel::setText(const QString& text)
@@ -334,7 +351,7 @@ void ChannelHeaderTextLabel::setText(const QString& text)
     show();
     formattedText = formatCollapsedTopic(
         *_collapsedDocument, text, font(), _emojiRegistry, _linkTeamName, QApplication::palette());
-    QLabel::setText(formattedText);
+    displayTopic();
     updateCollapsedHeight();
 
     // Unlike a post, the collapsed QLabel holds exported HTML rather than a
@@ -350,7 +367,7 @@ void ChannelHeaderTextLabel::setText(const QString& text)
                 applyCollapsedColors(*_collapsedDocument, QApplication::palette());
                 formattedText = MessageFormatter::htmlWithLinkToolTips(
                     _collapsedDocument->toHtml());
-                QLabel::setText(formattedText);
+                displayTopic();
                 updateCollapsedHeight();
             });
     }
@@ -390,7 +407,7 @@ void ChannelHeaderTextLabel::refreshPalette()
             const QString html = MessageFormatter::htmlWithLinkToolTips(_collapsedDocument->toHtml());
             if (formattedText != html) {
                 formattedText = html;
-                QLabel::setText(formattedText);
+                displayTopic();
                 updateCollapsedHeight();
             }
         }
@@ -959,6 +976,7 @@ bool ChannelHeaderTextLabel::eventFilter(QObject* watched, QEvent* event)
         case QEvent::Leave:
             if (isLabel) {
                 _pointerOverLabel = false;
+                if (!hasSelectedText()) displayTopic();
                 cancelPopoverShow();
                 setToolTip(QString());
             }

@@ -716,13 +716,23 @@ void restoreQt5InlineCodeFont(QTextDocument& document, const QString& markdown,
 }
 #endif
 
-bool rangeAlreadyFormattedAsLinkOrCode(QTextDocument& document, int position, int length)
+bool rangeAlreadyFormattedAsLinkOrCode(QTextDocument& document, int position, int length,
+                                       bool allowLabel = false)
 {
     QTextCursor cursor(&document);
     for (int i = 0; i < length; ++i) {
         cursor.setPosition(position + i + 1);
         const QTextCharFormat format = cursor.charFormat();
-        if (format.isAnchor() || format.fontFixedPitch()) {
+        if (allowLabel && format.isAnchor() && i == 0) {
+            // A bare URL is its own label. Keep its literal path intact.
+            const QString href = format.anchorHref();
+            const int offset = position - cursor.block().position();
+            const QString text = cursor.block().text();
+            const int start = text.lastIndexOf(href, offset);
+            if (start >= 0 && start + href.size() >= offset + length)
+                return true;
+        }
+        if (format.fontFixedPitch() || (format.isAnchor() && !allowLabel)) {
             return true;
         }
     }
@@ -839,7 +849,7 @@ void linkifyBareUrls(QTextDocument& document, const QString& markdown)
         QTextCharFormat format;
         format.setAnchor(true);
         format.setAnchorHref(replacement.href);
-        format.setFontUnderline(true);
+        format.setFontUnderline(false);
         cursor.mergeCharFormat(format);
         // If the native autolink swallowed sentence punctuation, recover its
         // unlinked formatting from the same-position explicit-only parse.
@@ -926,7 +936,7 @@ void replaceEmojisInDocument(QTextDocument& document, EmojiRegistry* registry,
         while (matches.hasNext()) {
             const QRegularExpressionMatch match = matches.next();
             if (rangeAlreadyFormattedAsLinkOrCode(document, block.position() + int(match.capturedStart()),
-                                                  int(match.capturedLength())))
+                                                  int(match.capturedLength()), true))
                 continue;
             const auto emoji = registry
                 ? registry->resolveByName(match.captured(1))
@@ -980,6 +990,8 @@ void replaceEmojisInDocument(QTextDocument& document, EmojiRegistry* registry,
 
         QTextImageFormat imageFormat;
         if (customEmojiImageFormat(replacement.emoji, imageFormat)) {
+            imageFormat.setAnchor(textFormat.isAnchor());
+            imageFormat.setAnchorHref(textFormat.anchorHref());
             imageFormat.setToolTip(replacement.shortcode);
             imageFormat.setProperty(RegistryEmojiSourceProperty,
                 EmojiRegistry::presentationImagePath(replacement.emoji));
@@ -1147,12 +1159,12 @@ void applyLinkToolTips(QTextDocument& document)
         cursor.setPosition(it->position + it->length, QTextCursor::KeepAnchor);
         QTextCharFormat tooltipFormat;
         tooltipFormat.setToolTip(it->href);
+        tooltipFormat.setFontUnderline(false);
         // Qt-created links and our fallback anchors must use the same
         // palette role. An anchor alone does not guarantee visual styling.
         const QUrl url(it->href);
         if (url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http")) {
             tooltipFormat.setForeground(QGuiApplication::palette().color(QPalette::Link));
-            tooltipFormat.setFontUnderline(true);
         }
         cursor.mergeCharFormat(tooltipFormat);
     }

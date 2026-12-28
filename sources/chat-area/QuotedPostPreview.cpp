@@ -32,6 +32,8 @@
 #include "post/MessageFormatter.h"
 #include "post/attachments/PostAttachmentList.h"
 
+#include "LinkHover.h"
+
 namespace Mattermost {
 
 namespace {
@@ -85,10 +87,10 @@ private:
     bool hovered = false;
 };
 
-class FixedExcerptBrowser final : public QTextBrowser
+class FixedExcerptBrowser final : public LinkHoverBrowser
 {
 public:
-    using QTextBrowser::QTextBrowser;
+    using LinkHoverBrowser::LinkHoverBrowser;
 
     void setLinkDragHandler(std::function<void(const QString&)> handler)
     {
@@ -276,7 +278,7 @@ void QuotedPostPreview::setPost(const BackendPost& post)
 
 void QuotedPostPreview::setPreview(const QString& title,
                                    const QString& message,
-                                   bool hasAttachments)
+                                   bool hasAttachments, EmojiRegistry* registry)
 {
     if (attachmentList) {
         contentLayout->removeWidget(attachmentList);
@@ -284,7 +286,7 @@ void QuotedPostPreview::setPreview(const QString& title,
         attachmentList = nullptr;
     }
     _isMarkdownQuote = false;
-    _emojiRegistry = nullptr;
+    _emojiRegistry = registry;
     authorLabel->show();
     messageBrowser->setObjectName(QStringLiteral("quotedPostExcerpt"));
     messageBrowser->setTextInteractionFlags(Qt::LinksAccessibleByMouse);

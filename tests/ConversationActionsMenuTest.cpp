@@ -264,13 +264,27 @@ private slots:
         auto* bar = chat.findChild<QWidget*>(QStringLiteral("inlineThreadBar"));
         QVERIFY(preview && bar);
         QTRY_VERIFY(preview->isVisible() && quote->isVisible() && bar->isVisible());
-        const auto* excerpt = preview->layout()->itemAt(0)->widget();
+        auto* excerpt = preview->layout()->itemAt(0)->widget();
         QVERIFY(excerpt);
         QCOMPARE(excerpt->accessibleName(), QStringLiteral("Replying in thread Starter A"));
         auto* link = preview->findChild<QToolButton*>(QStringLiteral("threadPreviewLink"));
         QVERIFY(link);
         QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
         const auto original = root->message;
+        root->message = QStringLiteral("[A :wave:](https://example.invalid/a)");
+        emit channel->onPostEdited(*root);
+        QVERIFY(excerpt->accessibleName().endsWith(QStringLiteral("A 👋")));
+        QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
+        QSignalSpy opened(&account.navigation(), &AppNavigationService::externalUrlRequested);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.first().first().toUrl(), QUrl(QStringLiteral("https://example.invalid/a")));
+        root->message = QStringLiteral("https://example.invalid/") + QString(300, QLatin1Char('a'));
+        emit channel->onPostEdited(*root);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 1);
         root->message = QStringLiteral("Long starter A ").repeated(80);
         emit channel->onPostEdited(*root);
         QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);
