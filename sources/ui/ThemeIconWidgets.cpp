@@ -421,7 +421,9 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
 
-    paintButtonFeedback(painter, *this, toolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
+    const auto selection = checkedToolbarAction && property(ThemeIconFullSelectionProperty).toBool()
+        ? ButtonSelection::FullRect : ButtonSelection::Solid;
+    paintButtonFeedback(painter, *this, toolbarAction ? selection : ButtonSelection::None);
 
     const QString resource = symbolicResource();
     // Some toolbar glyphs are already supplied as symbolic QIcons by the

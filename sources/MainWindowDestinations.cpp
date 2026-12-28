@@ -111,6 +111,7 @@ QWidget* MainWindow::createDestinationBar(QWidget* parent)
         button->setObjectName(name);
         button->setAccessibleName(title);
         button->setProperty(ThemeIconToolbarProperty, true);
+        button->setProperty(ThemeIconFullSelectionProperty, true);
         button->setCheckable(true);
         button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
         // The bookmark fills 13/16 of its canvas, the other glyphs about 18/24.

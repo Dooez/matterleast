@@ -5,7 +5,7 @@
 
 namespace Mattermost {
 
-enum class ButtonSelection { None, Tinted, Solid };
+enum class ButtonSelection { None, Tinted, Solid, FullRect };
 
 inline constexpr qreal CompactButtonRadius = 4;
 
@@ -16,7 +16,8 @@ inline void paintButtonFeedback(QPainter& painter, const QAbstractButton& button
     const QRectF bounds = QRectF(button.rect()).adjusted(1, 1, -1, -1);
     const bool enabled = button.isEnabled();
     const bool selected = button.isChecked() && selection != ButtonSelection::None;
-    const bool solid = selected && selection == ButtonSelection::Solid;
+    const bool fullRect = selected && selection == ButtonSelection::FullRect;
+    const bool solid = fullRect || (selected && selection == ButtonSelection::Solid);
     const bool focused = enabled && button.hasFocus()
         && button.window()->testAttribute(Qt::WA_KeyboardFocusChange);
     const bool interacting = enabled && (button.underMouse() || button.isDown());
@@ -44,9 +45,13 @@ inline void paintButtonFeedback(QPainter& painter, const QAbstractButton& button
         } else {
             fill.setAlphaF(opacity * (enabled ? 1.0 : 0.35));
         }
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(fill);
-        painter.drawRoundedRect(bounds, radius, radius);
+        if (fullRect) {
+            painter.fillRect(button.rect(), fill);
+        } else {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(fill);
+            painter.drawRoundedRect(bounds, radius, radius);
+        }
         if (selected && !solid) {
             QColor edge = accent;
             edge.setAlphaF(enabled ? 0.55 : 0.2);

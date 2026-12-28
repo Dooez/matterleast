@@ -667,6 +667,54 @@ private slots:
         }
     }
 
+    void destinationSelectionFillsButton()
+    {
+        ThemeIconButton button;
+        button.setFixedSize(61, 34);
+        button.setProperty(ThemeIconToolbarProperty, true);
+        button.setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/edit"));
+        button.setCheckable(true);
+        button.show();
+        button.activateWindow();
+        button.setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(button.hasFocus());
+        button.setAttribute(Qt::WA_KeyboardFocusChange);
+        const auto checkEdges = [&button](QColor expected) {
+            const auto image = renderButton(button);
+            for (int x = 0; x < image.width(); ++x) {
+                QCOMPARE(image.pixel(x, 0), expected.rgba());
+                QCOMPARE(image.pixel(x, image.height() - 1), expected.rgba());
+            }
+            for (int y = 0; y < image.height(); ++y) {
+                QCOMPARE(image.pixel(0, y), expected.rgba());
+                QCOMPARE(image.pixel(image.width() - 1, y), expected.rgba());
+            }
+        };
+        for (const bool dark : {false, true}) {
+            auto palette = button.palette();
+            const QColor accent = dark ? QColor(150, 200, 255) : QColor(30, 80, 150);
+            palette.setColor(QPalette::Window, dark ? Qt::black : Qt::white);
+            palette.setColor(QPalette::Highlight, accent);
+            button.setPalette(palette);
+            button.setAttribute(Qt::WA_UnderMouse, false);
+            button.setChecked(true);
+            button.setProperty(ThemeIconFullSelectionProperty, false);
+            QVERIFY(renderButton(button).pixelColor(0, 0) != accent);
+            button.setProperty(ThemeIconFullSelectionProperty, true);
+            checkEdges(accent);
+            button.setAttribute(Qt::WA_UnderMouse);
+            checkEdges(dark ? accent.darker(115) : accent.lighter(115));
+            button.setDown(true);
+            checkEdges(dark ? accent.darker(130) : accent.lighter(130));
+            button.setDown(false);
+            button.setEnabled(false);
+            QVERIFY(renderButton(button).pixelColor(0, 0) != accent);
+            button.setEnabled(true);
+            button.setChecked(false);
+            QVERIFY(renderButton(button).pixelColor(0, 0) != accent);
+        }
+    }
+
     void draftBadgeFitsLowerRightCorner()
     {
         ThemeIconButton button;

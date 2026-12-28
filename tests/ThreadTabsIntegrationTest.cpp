@@ -3794,7 +3794,25 @@ private slots:
         auto* replies = thread->chatLog();
         QVERIFY(log && replies);
         QTRY_VERIFY(log->hasFocus());
-        const auto checkOutline = [](ChatArea* area, ChatLogWidget* timeline) {
+        const auto checkPaneGap = [](QWidget* frame) {
+            QVERIFY(frame && frame->isVisible());
+            QCOMPARE(frame->geometry().left(), 0);
+            QCOMPARE(frame->width(), frame->parentWidget()->width());
+            QImage pixels(frame->size(), QImage::Format_ARGB32_Premultiplied);
+            pixels.fill(Qt::transparent);
+            frame->render(&pixels, QPoint(), QRegion(), QWidget::DrawChildren);
+            const auto center = frame->rect().center();
+            for (const QPoint step : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
+                const QPoint edge(step.x() ? (step.x() > 0 ? 0 : pixels.width() - 1) : center.x(),
+                                  step.y() ? (step.y() > 0 ? 0 : pixels.height() - 1) : center.y());
+                const bool separator = step.y() < 0 && frame->geometry().bottom() < frame->parentWidget()->rect().bottom();
+                const QRgb expected = separator ? frame->palette().color(QPalette::Window).rgba() : 0;
+                QCOMPARE(pixels.pixel(edge), expected);
+                QCOMPARE(pixels.pixel(edge + step), expected);
+                QVERIFY(qAlpha(pixels.pixel(edge + 2 * step)) > 0);
+            }
+        };
+        const auto checkOutline = [&](ChatArea* area, ChatLogWidget* timeline) {
             auto* frame = area->findChild<QWidget*>(QStringLiteral("vimZone"));
             auto* title = area->findChild<QWidget*>(QStringLiteral("titleLabel"));
             QVERIFY(frame && title && frame->isVisible());
@@ -3802,7 +3820,8 @@ private slots:
             QVERIFY(frame->geometry().contains(QRect(title->mapTo(area, QPoint()), title->size())));
             const QRect logBounds(timeline->mapTo(area, QPoint()), timeline->size());
             QVERIFY(frame->geometry().contains(logBounds));
-            QCOMPARE(frame->geometry().bottom(), logBounds.bottom());
+            QCOMPARE(frame->geometry().bottom(), logBounds.bottom() + area->layout()->spacing());
+            checkPaneGap(frame);
         };
         checkOutline(channelArea, log);
         QTRY_VERIFY(log->verticalScrollBar()->maximum() > 0 && log->isAtEnd());
@@ -3828,6 +3847,7 @@ private slots:
             QVERIFY(preview && preview->isVisible());
             auto* list = preview->vimList();
             QTRY_VERIFY(list->hasFocus());
+            checkPaneGap(channelArea->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly));
             QTRY_VERIFY(list->verticalScrollBar()->maximum() > 0);
             QTest::keyClick(list, Qt::Key_G, Qt::ShiftModifier);
             QTRY_VERIFY(list->isAtEnd());
@@ -3875,6 +3895,8 @@ private slots:
                 return QRect(child->mapTo(area, QPoint()), child->size());
             };
             QTRY_VERIFY(border->geometry().contains(panel->geometry()));
+            QCOMPARE(border->geometry().left(), 0);
+            QCOMPARE(border->geometry().bottomRight(), area->rect().bottomRight());
             QTRY_VERIFY(border->geometry().contains(bounds(input)));
             for (auto name : {"attachButton", "addEmojiButton", "sendButton"}) {
                 auto* button = area->findChild<QWidget*>(QString::fromLatin1(name));
@@ -4057,6 +4079,7 @@ private slots:
                 QVERIFY(border->geometry().contains(QRect(widget->mapTo(parent, QPoint()), widget->size())));
             }
             QCOMPARE(border->geometry().bottom(), list->mapTo(parent, list->rect().bottomLeft()).y());
+            checkPaneGap(border);
         };
         checkSidebarOutline(tree);
         const auto checkSearchBindings = [&] {
@@ -4355,6 +4378,10 @@ private slots:
             QCOMPARE(collection->account(), &account);
             QVERIFY(collection->vimList());
             QTRY_VERIFY(collection->vimList()->hasFocus());
+            auto* outline = collection->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly);
+            checkPaneGap(outline);
+            QVERIFY(outline);
+            QCOMPARE(outline->geometry().bottom(), collection->rect().bottom());
             if (key != Qt::Key_D) {
                 QTRY_VERIFY(collection->vimList()->itemCount() == 1);
                 QTRY_VERIFY(collection->vimList()->itemWidget(0));
@@ -7444,6 +7471,7 @@ private slots:
         QCOMPARE(shortcuts.size(), 4);
         const int growth = qMax(0, QFontMetrics(QApplication::font()).height() - 20);
         for (auto* shortcut : shortcuts) {
+            QVERIFY(shortcut->property(ThemeIconFullSelectionProperty).toBool());
             const int extent = (shortcut->objectName() == QStringLiteral("sidebarSaved") ? 19 : 21) + growth;
             QCOMPARE(shortcut->iconSize(), QSize(extent, extent));
             if (shortcut->objectName() != QStringLiteral("sidebarDrafts"))

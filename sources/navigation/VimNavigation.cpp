@@ -17,6 +17,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLabel>
+#include <QLayout>
 #include <QPainter>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -29,6 +30,12 @@ class ZoneFrame final : public QWidget {
 public:
     static QWidget* outlineParent(QWidget* target)
     {
+        if (auto* page = qobject_cast<PostCollectionView*>(target->parentWidget())) {
+            if (target == page->vimList()) {
+                if (auto* chat = qobject_cast<ChatArea*>(page->parentWidget())) return chat;
+                return page;
+            }
+        }
         if (qobject_cast<ChatLogWidget*>(target) || qobject_cast<OutgoingPostCreator*>(target)) {
             for (auto* parent = target->parentWidget(); parent; parent = parent->parentWidget())
                 if (qobject_cast<ChatArea*>(parent)) return parent;
@@ -105,9 +112,18 @@ public:
         if (!zone) return;
         auto bounds = parentWidget()->rect();
         if (composerArea) {
-            bounds = composerArea->composerFocusBounds();
-        } else if (zone != parentWidget())
-            bounds.setBottom(zone->mapTo(parentWidget(), zone->rect().bottomLeft()).y());
+            // The chat layout already provides the outer margins and row spacing.
+            bounds.setTop(qMax(0, composerArea->composerFocusBounds().top()
+                                   - composerArea->layout()->spacing()));
+        } else if (zone != parentWidget()) {
+            const QRect target(zone->mapTo(parentWidget(), QPoint()), zone->size());
+            if (qobject_cast<PostCollectionView*>(zone->parentWidget()))
+                bounds.setTop(qMax(0, target.top() - parentWidget()->layout()->spacing()));
+            if (qobject_cast<ChatArea*>(parentWidget()))
+                bounds.setBottom(qMin(bounds.bottom(), target.bottom() + parentWidget()->layout()->spacing()));
+            else if (!qobject_cast<PostCollectionView*>(parentWidget()))
+                bounds.setBottom(target.bottom());
+        }
         setGeometry(bounds);
         if (composerArea) refresh();
     }
@@ -117,12 +133,16 @@ public:
     {
         QPainter p(this);
         p.setPen(QPen(palette().highlight(), 2, typing ? Qt::DashLine : Qt::SolidLine));
-        p.drawRect(rect().adjusted(1, 1, -1, -1));
+        constexpr int gap = 2;
+        constexpr int inset = gap + 1; // Include half the two-pixel stroke.
+        if (geometry().bottom() < parentWidget()->rect().bottom())
+            p.fillRect(0, height() - gap, width(), gap, palette().window());
+        p.drawRect(rect().adjusted(inset, inset, -inset, -inset));
         if (!composerBadge && (!pending.isEmpty() || (typing && qobject_cast<OutgoingPostCreator*>(zone.data())))) {
-            const int top = zone && zone != parentWidget() ? zone->mapTo(parentWidget(), QPoint()).y() : 0;
+            const int top = zone && zone != parentWidget() ? zone->mapTo(parentWidget(), QPoint()).y() - y() : 0;
             const auto text = modeText();
             const int w = qMin(width(), fontMetrics().horizontalAdvance(text) + 12);
-            QRect badge(width()-w-2, top+2, w, fontMetrics().height()+2);
+            QRect badge(width() - w - 2 - gap, top + 2 + gap, w, fontMetrics().height() + 2);
             p.fillRect(badge, palette().highlight());
             p.setPen(palette().highlightedText().color());
             p.drawText(badge, Qt::AlignCenter, text);
