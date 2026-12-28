@@ -96,6 +96,7 @@ public:
     bool secondHasImage = true;
     bool secondEdited = false;
     bool channelMode = false;
+    int extraRows = 0;
 
     Server()
     {
@@ -135,10 +136,18 @@ public:
                             {QStringLiteral("display_name"), QStringLiteral("Linked Channel")},
                         }).toJson(QJsonDocument::Compact);
                     } else if (path == QStringLiteral("/api/v4/channels/channel/posts")) {
+                        QJsonObject posts {{RootId, root}, {ImagePostId, image}};
+                        QJsonArray order {ImagePostId, RootId};
+                        for (int i = 0; i < extraRows; ++i) {
+                            const auto id = QStringLiteral("row%1").arg(i);
+                            auto row = post(id, QStringLiteral("Line %1").arg(i), base + 2000 + i, false);
+                            row.insert(QStringLiteral("root_id"), QString());
+                            posts.insert(id, row);
+                            order.prepend(id);
+                        }
                         body = QJsonDocument(QJsonObject {
-                            {QStringLiteral("posts"), QJsonObject {
-                                {RootId, root}, {ImagePostId, image}}},
-                            {QStringLiteral("order"), QJsonArray {ImagePostId, RootId}},
+                            {QStringLiteral("posts"), posts},
+                            {QStringLiteral("order"), order},
                             {QStringLiteral("has_next"), false},
                         }).toJson(QJsonDocument::Compact);
                     } else if (path == QStringLiteral("/api/v4/posts/") + RootId) {
@@ -193,13 +202,14 @@ struct Thread {
 };
 
 void openThread(Thread& thread, const QString& secondMessage, bool secondHasImage,
-                bool channelMode = false, bool secondEdited = false)
+                bool channelMode = false, bool secondEdited = false, int extraRows = 0)
 {
     thread.server = std::make_unique<Server>();
     thread.server->secondMessage = secondMessage;
     thread.server->secondHasImage = secondHasImage;
     thread.server->channelMode = channelMode;
     thread.server->secondEdited = secondEdited;
+    thread.server->extraRows = extraRows;
     QVERIFY(thread.server->listen(QHostAddress::LocalHost));
     thread.manager = std::make_unique<AccountManager>();
     thread.account = &AccountTestSession::createAccount(*thread.manager, QStringLiteral("fixture-account"));
@@ -345,26 +355,122 @@ private slots:
         QCOMPARE(composer->toPlainText(), QStringLiteral("Draft"));
     }
 
-    void vimHeaderHintsFollowTimeAndEditMarker()
+    void vimHintsPrecedeAuthorOrText_data()
     {
+        QTest::addColumn<bool>("grouped");
+        QTest::newRow("edited header") << false;
+        QTest::newRow("grouped multiline") << true;
+    }
+
+    void vimHintsPrecedeAuthorOrText()
+    {
+        QFETCH(bool, grouped);
         Thread chat;
-        openThread(chat, QStringLiteral("Edited message"), false, true, true);
+        QString message = QStringLiteral("Message B");
+        if (grouped) {
+            message += QStringLiteral("\n\n");
+            for (int i = 0; i < 10; ++i)
+                message += QStringLiteral("[L%1](https://example.invalid/%1) ").arg(i);
+        }
+        openThread(chat, message, false, true, !grouped);
         if (QTest::currentTestFailed()) return;
-        chat.area->openLinkHints(ChatArea::HintMode::Follow);
+        chat.area->resize(480, 600);
+        chat.secondPost->setAuthorRunContinuation(grouped);
+        QApplication::processEvents();
+        QCOMPARE(chat.secondPost->authorRunContinuation(), grouped);
+        const auto geometry = chat.secondPost->geometry();
+        chat.area->openLinkHints(grouped ? ChatArea::HintMode::FollowTab : ChatArea::HintMode::Follow);
         auto* overlay = chat.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
         QVERIFY(overlay && overlay->isVisible());
         QImage image(overlay->size(), QImage::Format_ARGB32);
         image.fill(Qt::transparent);
         overlay->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
         for (auto* post : {chat.rootPost, chat.secondPost}) {
-            auto* label = post->findChild<QLabel*>(post == chat.rootPost
-                ? QStringLiteral("time") : QStringLiteral("postEditedIndicator"));
-            QVERIFY(label && label->isVisible());
-            const auto edge = label->mapTo(overlay->parentWidget(),
-                QPoint(label->width() - 1, label->rect().center().y()));
-            QVERIFY(image.rect().contains(edge + QPoint(8, 0)));
+            QPoint start;
+            if (grouped && post == chat.secondPost) {
+                auto* browser = post->findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
+                QVERIFY(browser);
+                start = browser->viewport()->mapTo(overlay->parentWidget(),
+                    browser->cursorRect(QTextCursor(browser->document())).center());
+            } else {
+                auto* author = post->findChild<QLabel*>(QStringLiteral("authorName"));
+                QVERIFY(author && author->isVisible());
+                start = author->mapTo(overlay->parentWidget(), QPoint(0, author->rect().center().y()));
+            }
+            QVERIFY(image.rect().contains(start - QPoint(8, 0)));
+            QCOMPARE(image.pixelColor(start - QPoint(3, 0)).alpha(), 0);
+            QCOMPARE(image.pixelColor(start - QPoint(8, 0)), QColor(255, 216, 64));
+        }
+        QCOMPARE(chat.secondPost->geometry(), geometry);
+    }
+
+    void vimHintsFollowInlineTargetsAndThreadButton_data()
+    {
+        QTest::addColumn<QString>("message");
+        QTest::newRow("link") << QStringLiteral("See [sample link](https://example.invalid/) for details");
+        QTest::newRow("mention") << QStringLiteral("See @usera for details");
+    }
+
+    void vimHintsFollowInlineTargetsAndThreadButton()
+    {
+        QFETCH(QString, message);
+        Thread chat;
+        openThread(chat, message, false, true);
+        if (QTest::currentTestFailed()) return;
+        auto* chip = chat.rootPost->threadHintAnchor();
+        QVERIFY(chip && chip->objectName() == QStringLiteral("threadReactionChip"));
+        auto* browser = chat.secondPost->findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
+        QVERIFY(browser);
+        const int y = browser->cursorRect(QTextCursor(browser->document())).center().y();
+        int right = browser->viewport()->width() - 1;
+        while (right >= 0 && browser->anchorAt(QPoint(right, y)).isEmpty()) --right;
+        QVERIFY(right >= 0);
+        chat.area->openLinkHints(ChatArea::HintMode::Follow);
+        auto* overlay = chat.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
+        QVERIFY(overlay);
+        QImage image(overlay->size(), QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        overlay->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        for (const auto edge : {chip->mapTo(chat.log->viewport(), QPoint(chip->width(), chip->rect().center().y())),
+                                browser->viewport()->mapTo(chat.log->viewport(), QPoint(right + 1, y))}) {
             QCOMPARE(image.pixelColor(edge).alpha(), 0);
-            QCOMPARE(image.pixelColor(edge + QPoint(8, 0)), QColor(255, 216, 64));
+            int gap = 0;
+            while (gap < 10 && !image.pixelColor(edge + QPoint(gap, 0)).alpha()) ++gap;
+            QVERIFY2(gap >= 2 && gap <= 5, qPrintable(QString::number(gap)));
+        }
+    }
+
+    void vimHintsStayOnConsecutiveLines()
+    {
+        Thread chat;
+        openThread(chat, QStringLiteral("Line A"), false, true, false, 6);
+        if (QTest::currentTestFailed()) return;
+        QList<QTextBrowser*> lines;
+        for (int i = 0; i < 6; ++i) {
+            auto* row = chat.log->findPost(QStringLiteral("row%1").arg(i));
+            QVERIFY(row);
+            row->setAuthorRunContinuation(true);
+            auto* browser = row->findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
+            QVERIFY(browser);
+            lines.append(browser);
+        }
+        QApplication::processEvents();
+        chat.area->openLinkHints(ChatArea::HintMode::Follow);
+        auto* overlay = chat.log->findChild<QWidget*>(QStringLiteral("linkHintOverlay"));
+        QVERIFY(overlay);
+        // The interface font can be larger than the chat font.
+        auto font = overlay->font();
+        font.setPixelSize(26);
+        overlay->setFont(font);
+        QImage image(overlay->size(), QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        overlay->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        for (auto* browser : lines) {
+            const auto caret = browser->cursorRect(QTextCursor(browser->document()));
+            const auto center = browser->viewport()->mapTo(chat.log->viewport(), caret.center());
+            const int x = center.x() - 8;
+            QCOMPARE(image.pixelColor(x, center.y()), QColor(255, 216, 64));
+            QVERIFY(image.pixelColor(x, center.y() + caret.height() / 2) != QColor(255, 216, 64));
         }
     }
 
@@ -443,23 +549,28 @@ private slots:
         QCOMPARE(toggled.count(), 1);
         QCOMPARE(toggled.takeFirst().first().toString(), ImagePostId);
 
-        // Both Vim modes route the chip through the menu, even with Shift.
+        // The thread chip follows directly, independent of mouse shortcuts.
+        middleClick->setValue(false);
         for (auto mode : {ChatArea::HintMode::Follow, ChatArea::HintMode::FollowTab}) {
-            channel.area->openLinkHints(mode);
-            bool opened = false;
-            QTimer inspect;
-            inspect.setSingleShot(true);
-            connect(&inspect, &QTimer::timeout, channel.area.get(), [&] {
-                auto* menu = QApplication::activePopupWidget();
-                if (!menu) return;
-                opened = menu->findChild<QAction*>("openThreadComboAction") != nullptr;
-                menu->close();
-            });
-            inspect.start(0);
-            QTest::keyClick(channel.area.get(), Qt::Key_S, Qt::ShiftModifier);
-            QVERIFY(opened);
-            QCOMPARE(tabs.count(), 0);
-            QCOMPARE(toggled.count(), 0);
+            for (bool reverse : {false, true}) {
+                channel.area->openLinkHints(mode);
+                QTimer guard;
+                guard.setSingleShot(true);
+                connect(&guard, &QTimer::timeout, channel.area.get(), [] {
+                    if (auto* menu = QApplication::activePopupWidget()) menu->close();
+                });
+                guard.start(0);
+                QTest::keyClick(channel.area.get(), Qt::Key_S, reverse ? Qt::ShiftModifier : Qt::NoModifier);
+                const bool newTab = (mode == ChatArea::HintMode::FollowTab) != reverse;
+                QCOMPARE(tabs.count(), newTab ? 1 : 0);
+                QCOMPARE(toggled.count(), newTab ? 0 : 1);
+                if (newTab) {
+                    QCOMPARE(tabs.first().at(0).toString(), QStringLiteral("channel"));
+                    QCOMPARE(tabs.takeFirst().at(1).toString(), RootId);
+                } else {
+                    QCOMPARE(toggled.takeFirst().first().toString(), RootId);
+                }
+            }
         }
     }
 
@@ -587,6 +698,13 @@ private slots:
         thread.log->scrollToEnd();
         QTRY_COMPARE(bar->value(), bar->maximum());
         const auto before = bar->value();
+
+        // With the title scrolled away, Vim uses the first visible text line.
+        auto* browser = thread.secondPost->findChild<QTextBrowser*>(QStringLiteral("messageRichText"));
+        QVERIFY(browser);
+        auto* view = browser->viewport();
+        QTRY_VERIFY(view->visibleRegion().boundingRect().top() > 0);
+        QCOMPARE(thread.secondPost->headerHintAnchor({browser}), view);
 
         thread.area->openLinkHints();
         const auto overlay = [&] {

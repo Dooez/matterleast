@@ -57,6 +57,7 @@
 #include "navigation/ThreadSidebarContextPolicy.h"
 #include "Settings.h"
 #include "post-collection/PostCollectionView.h"
+#include "widgets/InteractiveTextEdit.h"
 #include "ui/IconUtils.h"
 #include "ui/ThinSplitter.h"
 
@@ -234,18 +235,7 @@ void NavigationUiController::setupMainWindow()
             QWidget* page = mainStack->widget(index);
             const bool chatSurface = qobject_cast<ChatArea*>(page) != nullptr;
             if (!chatSurface) {
-                if (auto* collection = qobject_cast<PostCollectionView*>(page)) {
-                    recordCollection(collection);
-                }
-                // Saved/Drafts/Search are central surfaces just like channels.
-                // They replace only the central tab surface; a docked thread on
-                // the right remains an independent presentation pane.
-                if (!switchingTabs && navigationSurfaceStack && mainStack) {
-                    navigationSurfaceStack->setCurrentWidget(mainStack);
-                }
-                if (navigationTabs) {
-                    navigationTabs->hide();
-                }
+                presentCollection(qobject_cast<PostCollectionView*>(page));
                 return;
             }
 
@@ -1604,6 +1594,20 @@ void NavigationUiController::recordArea(ChatArea* area)
     recordLocation(next, area);
 }
 
+void NavigationUiController::presentCollection(PostCollectionView* page)
+{
+    if (page && mainStack && mainStack->currentWidget() != page) {
+        mainStack->setCurrentWidget(page);
+        return; // currentChanged completes presentation.
+    }
+    // A thread tab can cover an unchanged main stack. Reopening its current
+    // collection must restore the surface even without currentChanged.
+    if (page) recordCollection(page);
+    if (!switchingTabs && navigationSurfaceStack && mainStack)
+        navigationSurfaceStack->setCurrentWidget(mainStack);
+    if (navigationTabs) navigationTabs->hide();
+}
+
 void NavigationUiController::recordCollection(PostCollectionView* page)
 {
     const Location next = captureCollection(page);
@@ -1756,10 +1760,7 @@ void NavigationUiController::navigateTo(const Location& location)
         if (!page || !mainStack) {
             return;
         }
-        if (navigationSurfaceStack) {
-            navigationSurfaceStack->setCurrentWidget(mainStack);
-        }
-        mainStack->setCurrentWidget(page);
+        presentCollection(page);
         mainStack->show();
         currentLocation = location;
         activeArea = nullptr;
@@ -2820,6 +2821,8 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
                 ? qobject_cast<PostCollectionView*>(mainStack->currentWidget()) : nullptr;
             if (collection && collection->isVisible() && target && target->window() == collection->window()
                 && collection->viewMode() == PostCollectionView::Mode::Search) {
+                auto* editor = dynamic_cast<InteractiveTextEdit*>(target);
+                if (editor && editor->completionPopupVisible()) return false;
                 if (!key->isAutoRepeat()) {
                     if (historySession()->canGoBack()) goBack();
                     else showEmptyConversation();

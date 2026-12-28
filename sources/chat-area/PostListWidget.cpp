@@ -201,7 +201,7 @@ void PostListWidget::noteMouseActivity(QWidget* receiver, const QPoint& local, b
         row = item;
     }
     if (!post || !row || !post->isVisible() || !post->presentationActive()
-        || post->presentationMode_ != PostWidget::PresentationMode::Interactive
+        || !post->supportsHoverActions()
         || post->post.isDeleted || post->wholeMessageSelectionMode())
         return;
 
@@ -397,7 +397,7 @@ void PostListWidget::ensureHoverActions()
             return;
         }
         PostWidget& post = *toolbarPost_;
-        post.session()->setPostSaved(post.post.id, !post.session()->isPostFlagged(post.post.id));
+        post.session()->setPostSaved(post.post.id, !post.isSavedMessage());
     });
     connect(moreButton_, &QPushButton::clicked, this, [this] {
         if (toolbarPost_ && !toolbarPost_->post.isDeleted) {
@@ -462,6 +462,8 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
     }
     disconnect(toolbarPostDestroyed_);
     disconnect(toolbarFlaggedChanged_);
+    disconnect(toolbarPinChanged_);
+    toolbarPinSession_.clear();
 
     if (auto* old = toolbarPost_.data()) {
         old->hoverActions_ = nullptr;
@@ -471,6 +473,7 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         old->replyAffordance_ = nullptr;
         old->bindFollowAffordance(nullptr);
         old->saveAffordance_ = nullptr;
+        old->unpinAffordance_ = nullptr;
         old->moreAffordance_ = nullptr;
     }
     toolbarPost_ = post;
@@ -483,6 +486,30 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         return;
     }
 
+    if (post->collection_ == PostWidget::Collection::Pinned && !unpinButton_) {
+        unpinButton_ = PostWidget::createHoverButton(toolbar_, QStringLiteral(":/icons/pin"),
+                                                     PostWidget::tr("Unpin message"));
+        unpinButton_->setObjectName(QStringLiteral("postUnpinButton"));
+        unpinButton_->installEventFilter(this);
+        toolbar_->layout()->addWidget(unpinButton_);
+        connect(unpinButton_, &QPushButton::clicked, this, [this] {
+            if (toolbarPost_ && toolbarPost_->collection_ == PostWidget::Collection::Pinned)
+                toolbarPost_->requestPin(false);
+        });
+    }
+    post->unpinAffordance_ = unpinButton_;
+    if (post->deleteDraft_ && !deleteDraftButton_) {
+        deleteDraftButton_ = PostWidget::createHoverButton(toolbar_, QStringLiteral(":/icons/trash"),
+            QCoreApplication::translate("ContextMenus", "Delete draft"));
+        deleteDraftButton_->setObjectName(QStringLiteral("deleteDraftButton"));
+        deleteDraftButton_->installEventFilter(this);
+        toolbar_->layout()->addWidget(deleteDraftButton_);
+        connect(deleteDraftButton_, &QPushButton::clicked, this, [this] {
+            if (toolbarPost_ && toolbarPost_->deleteDraft_ && toolbarPost_->presentationActive())
+                toolbarPost_->deleteDraft_();
+        });
+    }
+    if (deleteDraftButton_) deleteDraftButton_->setVisible(bool(post->deleteDraft_));
     post->hoverActions_ = toolbar_;
     post->reactionQuickBarSlot_ = quickBarSlot_;
     post->reactionAffordance_ = reactionButton_;
@@ -491,7 +518,7 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
     post->bindFollowAffordance(followButton_);
     post->saveAffordance_ = saveButton_;
     post->moreAffordance_ = moreButton_;
-    updateToolbarActions();
+    bindToolbarSession();
     updatePostHoverActionsPalette(*post);
 
     toolbarPostDestroyed_ = connect(post, &QObject::destroyed, this, [this] {
@@ -503,7 +530,23 @@ void PostListWidget::setToolbarTarget(PostWidget* post)
         hideToolbar(true);
     });
     toolbarFlaggedChanged_ = connect(post, &PostWidget::networkActionsChanged, this,
-                                     &PostListWidget::updateToolbarActions);
+                                     &PostListWidget::bindToolbarSession);
+}
+
+void PostListWidget::bindToolbarSession()
+{
+    auto* session = toolbarPost_ && toolbarPost_->collection_ == PostWidget::Collection::Pinned
+        ? toolbarPost_->session() : nullptr;
+    if (toolbarPinSession_ != session) {
+        disconnect(toolbarPinChanged_);
+        toolbarPinSession_ = session;
+        if (session) {
+            toolbarPinChanged_ = connect(session, &Backend::pinPendingChanged, this, [this](const QString& id) {
+                if (toolbarPost_ && toolbarPost_->post.id == id) updateToolbarActions();
+            });
+        }
+    }
+    updateToolbarActions();
 }
 
 void PostListWidget::updateToolbarActions()
@@ -515,6 +558,8 @@ void PostListWidget::updateToolbarActions()
     const bool mixed = post.parentChatArea && post.parentChatArea->inlineThreads();
     threadButton_->setToolTip(mixed ? tr("Reply in thread") : tr("Open thread"));
     threadButton_->setAccessibleName(threadButton_->toolTip());
+    if (unpinButton_)
+        unpinButton_->setEnabled(toolbarPinSession_ && !toolbarPinSession_->pinChangePending(post.post.id));
     reactionButton_->setEnabled(post.session() != nullptr);
     post.refreshSaveAffordance();
 }
@@ -677,7 +722,7 @@ bool PostListWidget::eventFilter(QObject* watched, QEvent* event)
             toolbarHideTimer_->stop();
         } else if (type == QEvent::Enter
                    && (watched == reactionButton_ || watched == threadButton_
-                       || watched == saveButton_ || watched == moreButton_)
+                       || watched == saveButton_ || watched == moreButton_ || watched == unpinButton_ || watched == deleteDraftButton_)
                    && toolbarHideTimer_) {
             toolbarHideTimer_->stop();
         }

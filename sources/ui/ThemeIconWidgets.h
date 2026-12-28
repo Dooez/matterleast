@@ -41,6 +41,8 @@ inline constexpr char ThemeIconSubtextProperty[] = "_mmqt_theme_icon_subtext";
 inline constexpr char ThemeIconBusyProperty[] = "_mmqt_theme_icon_busy";
 // Opt in to compact toolbar chrome, persistent checked fill and normal enabled foreground.
 inline constexpr char ThemeIconToolbarProperty[] = "_mmqt_theme_icon_toolbar";
+// Fill the entire checked toolbar button when adjacent actions share an edge.
+inline constexpr char ThemeIconFullSelectionProperty[] = "_mmqt_theme_icon_full_selection";
 
 /**
  * Borderless palette-aware action button.

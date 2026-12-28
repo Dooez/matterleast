@@ -79,8 +79,9 @@ contain a global or implicitly selected-account Logout action.
 
 Press Alt+F in a channel or thread to label visible links in message bodies.
 In a channel, visible interactive messages also get a thread-opening hint,
-anchored to the reply-count chip when visible or otherwise to the message body
-(including roots without replies). Type the letters on the yellow badge to
+anchored to the visible inline reply balloon or reply-count chip. Without a
+visible thread button the hint uses the message body, including on roots
+without replies. Type the letters on the yellow badge to
 activate the same link or thread action as a click.
 M (Ь on the Russian layout) toggles message menu hints. Type a teal label to
 open that message's context menu in either a channel or a thread. Shift+F (Shift+А) toggles
@@ -170,18 +171,19 @@ one key at a time. Escape cancels an unfinished sequence.
 | Keys | Action |
 | --- | --- |
 | j / k | Scroll down / up by the configured distance (1–1000 logical pixels, default 60, rounded to at least one row in item-based trees) |
-| Up / Down | Align the nearest message bottom above / below the viewport bottom, or browse sidebar conversations |
+| Up / Down | Align the nearest message bottom above / below the viewport bottom, step through collection rows, or browse sidebar conversations |
 | Ctrl+D / Ctrl+U | Scroll down / up half a viewport |
 | Ctrl+O / Ctrl+I | Go back / forward in the window’s navigation history |
-| G (Shift+G) | Jump to the newest message in the focused channel or thread, or the bottom of the focused sidebar list |
+| G (Shift+G) | Jump to the newest message in the focused channel or thread, or the end of the loaded collection or sidebar list |
 | gt / gT | Cycle tabs forward / backward and focus main |
 | gc / ga / gs | Focus Channels / Activity / current sidebar tab |
 | gg | Focus the current sidebar list and scroll to the top |
+| gp | Open pinned messages in the focused channel when pins are available |
 | gP / gD / gS / gM | Open Personal / Drafts / Saved / Recent Mentions using the sidebar footer account and focus the main pane |
 | gm / gh / gl | Focus main / move left / move right |
 | gi | Focus the composer in normal mode |
 | Up | From an empty normal-mode composer, edit your latest loaded message in that conversation and start typing |
-| i / I | Start typing in the composer |
+| i / I | Start typing in the composer or return from Search results to the query editor |
 | / | Find in the focused conversation or select the filter text in the current sidebar tab |
 | f / F | Follow a visible target / prefer a new tab |
 
@@ -197,7 +199,8 @@ available in both scopes still conflict with either binding.
 In Channels and Activity, arrow navigation starts at the active row or falls
 back to the first visible conversation. The hover-style keyboard highlight
 is independent of the active selection and is shared by search in both modes.
-Enter opens the highlighted destination. Escape clears the highlight outside
+Enter and Follow select the row when it opens in the current tab. A rejected
+open preserves the selection, highlight and filter. Escape clears the highlight outside
 search. Moving to another pane or sidebar tab also clears it.
 
 In Channels and Activity, unused keys no longer select rows by name or
@@ -208,18 +211,41 @@ Clicking the composer starts typing. Escape leaves typing, then returns from
 the composer to its timeline. Idle Escape retains the ordinary thread-close
 behavior. Ctrl+U retains its attachment action while typing.
 
+Message Search opens with a dashed outline around the query editor. Escape
+dismisses an open completion popup first. With the popup closed, Escape
+keeps the query and focuses the results. Enter accepts a completion or,
+when no completion is active, submits the query and focuses the results.
+From results, `i` or `I` returns to the query by default. Holding
+either key leaves the text intact. Idle Escape in the results goes back.
+
 Vim Follow uses the Alt+F alphabet. If the channel switch shortcut uses a
 hint letter with the reverse-tab modifier, main-window labels omit that
 letter. Changing either binding dismisses active Vim hints.
 
-With f or F, message headers and thread buttons always open the message
-menu. Select Open thread (T) for the configured presentation or press
+Vim Follow places the message menu hint just left of the author name or,
+for grouped messages, the first visible line of text.
+Message hints fit the line height and stay aligned with their own row even when the interface font is larger than the chat font.
+Link, mention and thread button hints sit to the right of their targets. At the viewport edge they move below or above the target.
+The thread button hint opens the thread directly, including the balloon on an inline reply. **Follow** (f) uses the
+configured presentation. **Follow in new tab** (F) opens a new tab.
+
+Message header hints open the message menu. Select Open thread (T) for
+the configured presentation or press
 Shift+T for a new tab. Shift+F toggles the subscription. These are the
 default menu shortcuts and can be customized independently of Vim mode.
 
-Sidebar rows and body links open directly. Shift on the completing letter
-reverses the tab choice. Usernames open profiles and external links retain
-normal browser handling.
+Cancel (Escape by default) leaves pinned messages and returns to the channel timeline.
+Drafts, Saved, Recent Mentions, Search and pinned messages support the same scrolling, row stepping
+and pane navigation as the timeline. G moves to the bottom of the loaded list.
+Follow gives separate hints to the title jump, message menu, thread balloon
+and inline links. **Follow in new tab** on a draft title opens its conversation in a tab,
+restores the exact draft and focuses the composer for typing. Composer and
+Find bindings do not apply while browsing these lists.
+
+Sidebar rows and body links open directly. For targets that support tabs,
+hold the **Reverse tab choice** modifier (Shift by default) on the final
+hint letter to swap the tab behavior. Usernames open profiles and external
+links retain normal browser handling.
 
 The navigation controller owns modal routing. Hints only inspect visible
 widgets and rows. Revalidate position and destination identity before dispatch

@@ -31,6 +31,7 @@
 #include <memory>
 
 #include <QAction>
+#include "navigation/VimOptions.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QIcon>
@@ -42,7 +43,6 @@
 #include <QPointer>
 #include <QResizeEvent>
 #include <QScrollBar>
-#include <QStackedWidget>
 #include <QTimer>
 
 #include "AbstractPostSource.h"
@@ -652,7 +652,6 @@ void ChatArea::bindSession(Backend* transport)
     if (composerKTalkAction_) composerKTalkAction_->setVisible(false);
     ui->usersButton->setEnabled(transport);
     ui->pinnedPostsButton->setEnabled(true);
-    if (!isThread) setupPinnedPostsView();
     if (!transport) {
         setTypingOverlayVisible(false, true);
         refreshCallButton();
@@ -702,45 +701,30 @@ void ChatArea::bindSession(Backend* transport)
 
 void ChatArea::setupPinnedPostsView()
 {
-    if (isThread || pinnedPostsView || !ui || !ui->listWidget) {
-        return;
-    }
-
-    if (!contentStack) {
-        const int listIndex = ui->verticalLayout->indexOf(ui->listWidget);
-        if (listIndex < 0) return;
-        contentStack = new QStackedWidget(this);
-        ui->verticalLayout->removeWidget(ui->listWidget);
-        contentStack->addWidget(ui->listWidget);
-        ui->verticalLayout->insertWidget(listIndex, contentStack, 1);
-    }
-
-    pinnedPostsView = new PostCollectionView(
-        account_, PostCollectionView::Mode::Pinned, contentStack);
-    contentStack->addWidget(pinnedPostsView);
-    contentStack->setCurrentWidget(ui->listWidget);
-
+    pinnedPostsView = new PostCollectionView(account_, PostCollectionView::Mode::Pinned, this);
+    ui->verticalLayout->insertWidget(ui->verticalLayout->indexOf(ui->listWidget), pinnedPostsView, 1);
     connect(pinnedPostsView, &PostCollectionView::postActivated,
             this, [this](const QString& postId) {
         showPinnedPosts(false);
         navigation().openPost(postId);
     });
-    pinnedPostsView->activatePinned(channel);
 }
 
 void ChatArea::showPinnedPosts(bool show)
 {
-    if (!contentStack || !pinnedPostsView || !ui || !ui->listWidget) {
-        return;
-    }
-
-    if (show && channel.pinnedPosts.empty()) {
-        show = false;
-    }
+    if (isThread) return;
+    show = show && !channel.pinnedPosts.empty();
+    if (show && !pinnedPostsView) setupPinnedPostsView();
+    if (!pinnedPostsView) return;
+    if (show) pinnedPostsView->activatePinned(channel);
+    const bool restoreTimeline = !show && pinnedPostsView->isVisible()
+        && pinnedPostsView->isAncestorOf(QApplication::focusWidget())
+        && VimOptions::enabled()->value().toBool();
     ui->pinnedPostsButton->setChecked(show);
-    contentStack->setCurrentWidget(show
-        ? static_cast<QWidget*>(pinnedPostsView)
-        : static_cast<QWidget*>(ui->listWidget));
+    ui->listWidget->setVisible(!show);
+    pinnedPostsView->setVisible(show);
+    if (!show) pinnedPostsView->clearPinned();
+    if (restoreTimeline) ui->listWidget->setFocus(Qt::ShortcutFocusReason);
 }
 
 void ChatArea::refreshCallButton()
@@ -914,7 +898,7 @@ void ChatArea::replyInline(const QString& root)
     auto* layout = new QHBoxLayout(inlinePreview);
     layout->setContentsMargins(2, 2, 2, 1);
     layout->setSpacing(4);
-    layout->addWidget(createInlineThreadExcerpt(account_, channel, root, true, inlinePreview));
+    layout->addWidget(new InlineThreadExcerpt(account_, channel, root, ThreadExcerptMode::Composer, inlinePreview));
     auto* cancel = QuotedReplyController::addCloseButton(*layout);
     cancel->setAccessibleName(tr("Cancel thread reply"));
     cancel->setToolTip(cancel->accessibleName());
@@ -1230,15 +1214,14 @@ void ChatArea::updatePinnedPostsButton()
         return;
     }
 
-    if (pinnedPostsView) {
-        pinnedPostsView->activatePinned(channel);
-    }
-
     if (channel.pinnedPosts.empty()) {
         showPinnedPosts(false);
         ui->pinnedPostsButton->hide();
         return;
     }
+
+    if (pinnedPostsView && !pinnedPostsView->isHidden())
+        pinnedPostsView->activatePinned(channel);
 
     const qulonglong pinnedPostCount =
         static_cast<qulonglong>(channel.pinnedPosts.size());
@@ -1362,8 +1345,8 @@ void ChatArea::restoreDraftAndFocus(const QString& draftKey)
     goToNewest();
     if (ui && ui->outgoingPostCreator) {
         ui->outgoingPostCreator->restorePersistentDraft(draftKey);
+        ui->outgoingPostCreator->focusForTyping();
     }
-    focusComposer();
 }
 
 void ChatArea::flashVisibleAttention()

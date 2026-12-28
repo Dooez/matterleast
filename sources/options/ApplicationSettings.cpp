@@ -382,7 +382,7 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
         0, 0, THREAD_AUTO_UNFOLLOW_MAX_DAYS, "",
         {{"description", QCoreApplication::translate("ApplicationSettings", "Counts from when you followed the thread or last posted in it, whichever came later. For existing threads, counts from your last post or first discovery if you never posted. Unread replies do not prevent unfollowing. Applies to all connected accounts and affects all devices.")}});
     add(OPEN_UNREAD_CONVERSATION_THREAD,
-        QT_TRANSLATE_NOOP("ApplicationSettings", "Automatically open threads when entering unread conversations"),
+        QT_TRANSLATE_NOOP("ApplicationSettings", "Automatically open threads when navigating to a root message"),
         "boolean", OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT,
         {{"objectName", "openUnreadConversationThread"}});
     if (features.desktop) {

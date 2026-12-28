@@ -28,6 +28,12 @@
 namespace Mattermost {
 namespace {
 
+bool automaticallyOpenThreads()
+{
+    return MLOptions::instance()->value<bool>(
+        OPEN_UNREAD_CONVERSATION_THREAD, OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
+}
+
 Q_LOGGING_CATEGORY(lcNavigationResolve, "mattermost.navigation.resolve", QtWarningMsg)
 
 /**
@@ -662,11 +668,9 @@ void AppNavigationService::openPost(const QString& postId)
 
 void AppNavigationService::openUnreadConversationPost(const QString& postId, bool targetAlreadyFetched)
 {
-    const bool openThread = MLOptions::instance()->value<bool>(
-        OPEN_UNREAD_CONVERSATION_THREAD, OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
     // A docked thread still needs the first unread root as the initial
     // position of its parent. Resolve that window before showing either pane.
-    const auto destination = !openThread ? PostTarget::ReplyThreadOnly
+    const auto destination = !automaticallyOpenThreads() ? PostTarget::ReplyThreadOnly
         : (backend && unreadContextRequired ? PostTarget::UnreadAutomatic : PostTarget::Automatic);
     openPostImpl(postId, false, destination, targetAlreadyFetched);
 }
@@ -690,6 +694,8 @@ void AppNavigationService::openThreadRootInChannel(QString channelId, QString ro
 bool AppNavigationService::openPostImpl(const QString& postId, bool inTab,
                                         PostTarget destination, bool targetAlreadyFetched)
 {
+    if (destination == PostTarget::MessageLink && automaticallyOpenThreads())
+        destination = PostTarget::Automatic;
     const quint64 navigationGeneration = beginNavigation();
     if (postId.isEmpty()) {
         qCWarning(lcNavigationResolve) << "Ignoring navigation to an empty post id";
@@ -896,7 +902,8 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
     }
     const bool mixed = inlineThreadsEnabled && inlineThreadsEnabled(channel.id);
     const bool latest = latestResponseEnabled && latestResponseEnabled(channel.id);
-    const bool inlineTarget = mixed && destination == PostTarget::Automatic;
+    const bool inlineTarget = mixed && (destination == PostTarget::Automatic
+                                        || destination == PostTarget::MessageLink);
     if (BackendPost* cached = channel.postIdToPost.value(postId, nullptr)) {
         if (unreadContextRequired && cached->root_id.isEmpty()
             && (destination == PostTarget::UnreadAutomatic || destination == PostTarget::ReplyThreadOnly)) {
@@ -978,7 +985,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
     const QString channelId = channel.id;
     repository.loadChannelAround(
         channel, postId,
-        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed, latest](
+        [guard, channelId, postId, navigationGeneration, inTab, destination, mixed, latest, inlineTarget](
             const PostRepository::Context& context) {
             if (!guard || !guard->navigationRequests.isCurrent(navigationGeneration))
                 return;
@@ -990,7 +997,7 @@ void AppNavigationService::openPostInChannel(BackendChannel& channel,
             if (latest != (guard->latestResponseEnabled && guard->latestResponseEnabled(channelId))
                 || mixed != (guard->inlineThreadsEnabled && guard->inlineThreadsEnabled(channelId)))
                 return;
-            if (destination == PostTarget::ParentChannel || (mixed && destination == PostTarget::Automatic)) {
+            if (destination == PostTarget::ParentChannel || inlineTarget) {
                 guard->presentPost(channelId, postId, {}, context.postIds,
                                    context.reachedOldest, context.reachedNewest, inTab);
                 return;

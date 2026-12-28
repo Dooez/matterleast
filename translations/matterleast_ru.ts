@@ -440,9 +440,9 @@
         <translation>Треды</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="361"/>
-        <source>Automatically open threads when entering unread conversations</source>
-        <translation>Автоматически открывать треды при входе в непрочитанные чаты</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="385"/>
+        <source>Automatically open threads when navigating to a root message</source>
+        <translation>Автоматически открывать ветки при переходе к корневому сообщению</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="367"/>
@@ -5225,6 +5225,11 @@
 <context>
     <name>Mattermost::InlineThreadExcerpt</name>
     <message>
+        <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="170"/>
+        <source>Thread starter</source>
+        <translation>Первое сообщение ветки</translation>
+    </message>
+    <message>
         <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="91"/>
         <source>Loading thread starter…</source>
         <translation>Загрузка первого сообщения ветки…</translation>
@@ -7700,12 +7705,6 @@ Channel: %3</source>
         <translation>Все команды</translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1163"/>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1332"/>
-        <source> • thread</source>
-        <translation> • ветка</translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1196"/>
         <source>Recovered unsent</source>
         <translation>Восстановленное неотправленное сообщение</translation>
@@ -7714,21 +7713,6 @@ Channel: %3</source>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1201"/>
         <source>Recovered after MatterLeast closed before the send was confirmed</source>
         <translation>Восстановлено после закрытия MatterLeast до подтверждения отправки</translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1218"/>
-        <source>Unpin message</source>
-        <translation>Открепить сообщение</translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1220"/>
-        <source>Delete draft</source>
-        <translation>Удалить черновик</translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1222"/>
-        <source>Remove from saved</source>
-        <translation>Убрать из сохранённых</translation>
     </message>
     <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1252"/>
@@ -7740,11 +7724,6 @@ Channel: %3</source>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1262"/>
         <source>Show this message in its conversation</source>
         <translation>Показать это сообщение в разговоре</translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1263"/>
-        <source>Jump to message</source>
-        <translation>Перейти к сообщению</translation>
     </message>
     <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1314"/>
@@ -7962,6 +7941,11 @@ Channel: %3</source>
 </context>
 <context>
     <name>Mattermost::PostWidget</name>
+    <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2141"/>
+        <source>Could not update pinned messages. Please try again.</source>
+        <translation>Не удалось обновить закреплённые сообщения. Попробуйте ещё раз.</translation>
+    </message>
     <message>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="257"/>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="258"/>
@@ -8197,7 +8181,9 @@ Channel: %3</source>
         <translation>Не удалось установить напоминание</translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2431"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="491"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2140"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2735"/>
         <source>Unpin message</source>
         <translation>Открепить сообщение</translation>
     </message>
@@ -12914,6 +12900,11 @@ Failed to change plugin state.</source>
         <translation>Открыть сохранённые сообщения</translation>
     </message>
     <message>
+        <location filename="../sources/navigation/VimOptions.h" line="50"/>
+        <source>Open pinned messages</source>
+        <translation>Открыть закреплённые сообщения</translation>
+    </message>
+    <message>
         <source>Open Recent Mentions</source>
         <translation>Открыть недавние упоминания</translation>
     </message>
@@ -12950,8 +12941,9 @@ Failed to change plugin state.</source>
         <translation>Вперёд по истории</translation>
     </message>
     <message>
-        <source>Newest message or end of sidebar</source>
-        <translation>Последнее сообщение или конец боковой панели</translation>
+        <location filename="../sources/navigation/VimOptions.h" line="39"/>
+        <source>Newest message or end of list</source>
+        <translation>Последнее сообщение или конец списка</translation>
     </message>
     <message>
         <source>Next tab</source>
@@ -13036,6 +13028,13 @@ Failed to change plugin state.</source>
 </context>
 <context>
     <name>ContextMenus</name>
+    <message>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="503"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2539"/>
+        <location filename="../sources/ui/ContextMenus.cpp" line="61"/>
+        <source>Delete draft</source>
+        <translation>Удалить черновик</translation>
+    </message>
     <message>
         <source>Show hidden actions</source>
         <translation>Показать скрытые действия</translation>
@@ -13127,6 +13126,11 @@ Failed to change plugin state.</source>
     <message>
         <source>Remind me</source>
         <translation>Напомнить</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ContextMenus.cpp" line="46"/>
+        <source>Unpin message</source>
+        <translation>Открепить сообщение</translation>
     </message>
     <message>
         <source>Pin / unpin message</source>

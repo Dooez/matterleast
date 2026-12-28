@@ -1,3 +1,7 @@
+#include "backend/LocalMessageCrypto.h"
+#include <QStandardPaths>
+#include <QMenu>
+#include <QTimer>
 #include "ui/ContextMenus.h"
 #include <QtTest>
 
@@ -15,6 +19,8 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QTextBrowser>
+#include <QToolButton>
+#include "chat-area/QuotedPostPreview.h"
 #include <QTextCursor>
 #include "backend/AttachmentService.h"
 #include "backend/types/BackendFile.h"
@@ -33,6 +39,9 @@
 #include "chat-area/ChatLogWidget.h"
 #include "chat-area/outgoing-post/MessageTextEditWidget.h"
 #include "post-collection/PostCollectionView.h"
+#include "backend/DraftService.h"
+#include "navigation/ThreadNavigationOptions.h"
+#include "ui/ThemeIconWidgets.h"
 #include "chat-area/post/PostAuthorRunPolicy.h"
 #include "chat-area/post/PostTimestampPresentation.h"
 #include "chat-area/post/PostDateBoundaryPresentation.h"
@@ -1354,6 +1363,155 @@ private slots:
         QTRY_COMPARE(quickSlot->maximumWidth(), 0);
     }
 
+    void collectionTitleOpensThreadDraft_data()
+    {
+        QTest::addColumn<bool>("recovered");
+        QTest::newRow("ordinary") << false;
+        QTest::newRow("recovered") << true;
+    }
+
+    void collectionTitleOpensThreadDraft()
+    {
+        QFETCH(bool, recovered);
+        const bool testMode = QStandardPaths::isTestModeEnabled();
+        QStandardPaths::setTestModeEnabled(true);
+        const auto reset = qScopeGuard([testMode] { QStandardPaths::setTestModeEnabled(testMode); });
+        AccountManager manager;
+        auto& account = AccountTestSession::createAccount(manager, QStringLiteral("draft-title"));
+        if (recovered)
+            AccountTestSession::installDraftStore(account, [](QObject*, LocalContentKeyStore::Callback ready) {
+                ready(QByteArray(LocalMessageCrypto::KeyBytes, 'd'));
+            });
+        auto session = AccountTestSession::create(account);
+        auto& storage = session->getStorage();
+        storage.addUser(QJsonObject{{"id", "user"}, {"username", "user_a"}}, true);
+        auto* channel = storage.addGroupChannel(
+            QJsonObject{{"id", "channel"}, {"type", "G"}, {"display_name", "Channel A"}});
+        QVERIFY(channel);
+        const QString starter = QStringLiteral("Starter line\n") + QStringLiteral("word ").repeated(60)
+            + QStringLiteral("final line");
+        QVERIFY(channel->addPost(QJsonObject{{"id", "root"}, {"channel_id", channel->id},
+            {"user_id", "user"}, {"message", starter}, {"create_at", 10000}, {"update_at", 10000}}));
+        DraftEntry draft;
+        QString key;
+        if (recovered) {
+            key = account.drafts().addRecoveredDraft(channel->id, "root", "Draft A", {}, {}, "recovery-a");
+            QVERIFY(!key.isEmpty());
+        } else {
+            account.drafts().updateDraft(channel->id, "root", "Draft A", {});
+            QVERIFY(account.drafts().findDraft(channel->id, "root", draft));
+            key = draft.key();
+        }
+        PostCollectionView view(account, PostCollectionView::Mode::Drafts);
+        view.resize(640, 480);
+        view.show();
+        view.activateDrafts();
+        QTRY_VERIFY(view.findChild<QAbstractButton*>("collectionTitle"));
+        auto* title = view.findChild<QAbstractButton*>("collectionTitle");
+        QCOMPARE(title->text(), QStringLiteral("Channel A"));
+        QCOMPARE(title->cursor().shape(), Qt::PointingHandCursor);
+        title->clearFocus();
+        title->setAttribute(Qt::WA_UnderMouse, false);
+        const auto normal = title->grab().toImage();
+        title->setAttribute(Qt::WA_UnderMouse, true);
+        QVERIFY(normal != title->grab().toImage());
+        auto* row = title->parentWidget();
+        auto* preview = row->findChild<QuotedPostPreview*>();
+        QVERIFY(preview);
+        QCOMPARE(preview->findChild<QLabel*>()->text(), QStringLiteral("Thread starter"));
+        auto* toggle = preview->findChild<QToolButton*>("quotedPostShowMore");
+        QTRY_VERIFY(toggle && toggle->isVisible());
+        auto* browser = preview->textBrowser();
+        const int collapsed = browser->height();
+        const int collapsedRow = row->height();
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QTRY_VERIFY(browser->height() > collapsed && row->height() > collapsedRow);
+        QCOMPARE(toggle->text(), QStringLiteral("Show less"));
+        QVERIFY(browser->toPlainText().contains(QStringLiteral("final line")));
+        const int expanded = browser->height();
+        view.resize(400, 600);
+        QTRY_VERIFY(browser->height() > expanded);
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QTRY_VERIFY(browser->height() < expanded);
+        view.resize(640, 480);
+        auto* root = channel->postIdToPost.value(QStringLiteral("root"));
+        QVERIFY(root);
+        root->message = QStringLiteral("Edited");
+        emit channel->onPostEdited(*root);
+        QTRY_VERIFY(toggle->isHidden());
+        QCOMPARE(browser->toPlainText(), root->message);
+        auto* balloon = row->findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(balloon);
+        QCOMPARE(balloon->property(ThemeIconResourceProperty).toString(),
+                 QStringLiteral(":/icons/message-balloon"));
+        QVERIFY(balloon->x() > title->geometry().right());
+        QSignalSpy activated(&view, &PostCollectionView::draftActivated);
+        auto* message = row->findChild<PostWidget*>();
+        QVERIFY(message);
+        auto* click = MLOptions::instance()->optionObject<bool>(ThreadNavigation::messageClickKey, true);
+        const auto original = click->value();
+        const auto restore = qScopeGuard([&] { click->setValue(original); });
+        click->setValue(false);
+        message->activateDefault();
+        QCOMPARE(activated.size(), 0);
+        QTest::mouseClick(title, Qt::LeftButton, {}, QPoint(8, title->height() / 2));
+        QTest::mouseClick(title, Qt::LeftButton, {}, QPoint(30, title->height() / 2));
+        QTest::keyClick(title, Qt::Key_Space);
+        QCOMPARE(activated.size(), 3);
+        click->setValue(true);
+        message->activateDefault();
+        QCOMPARE(activated.size(), 4);
+        for (const auto& args : activated) {
+            QCOMPARE(args.at(0).toString(), channel->id);
+            QCOMPARE(args.at(1).toString(), QStringLiteral("root"));
+            QCOMPARE(args.at(2).toString(), key);
+        }
+        view.openVimHints(true);
+        QTest::keyClick(&view, Qt::Key_A);
+        QCOMPARE(activated.size(), 5);
+        QCOMPARE(activated.last().at(2).toString(), key);
+        QVERIFY(activated.last().at(3).toBool());
+        for (auto* button : row->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly))
+            QVERIFY(button->property(ThemeIconResourceProperty).toString() != QStringLiteral(":/icons/trash"));
+
+        message->setHovered(true, true);
+        auto* toolbar = view.findChild<QWidget*>("postHoverActions");
+        QVERIFY(toolbar && toolbar->isVisible());
+        auto* remove = toolbar->findChild<QPushButton*>("deleteDraftButton");
+        QVERIFY(remove && remove->isVisible() && remove->isEnabled());
+        QCOMPARE(remove->accessibleName(), QStringLiteral("Delete draft"));
+        QCOMPARE(remove->property(ThemeIconResourceProperty).toString(), QStringLiteral(":/icons/trash"));
+        for (auto* button : toolbar->findChildren<QAbstractButton*>())
+            if (button != remove) QVERIFY(!button->isVisible());
+        if (recovered) {
+            QTest::mouseClick(remove, Qt::LeftButton);
+            QVERIFY(!account.drafts().findDraftByKey(key, draft));
+            QTRY_VERIFY(!toolbar->isVisible());
+            return;
+        }
+        message->setHovered(false, true);
+        QVERIFY(!toolbar->isVisible());
+
+        bool removed = false;
+        QTimer::singleShot(0, &view, [&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu) return;
+            for (auto* action : menu->actions()) {
+                if (action->property("contextEntry").toString() == QStringLiteral("deleteDraft")) {
+                    menu->close();
+                    action->trigger();
+                    removed = true;
+                    return;
+                }
+            }
+            menu->close();
+        });
+        view.openVimHints(false);
+        QTest::keyClick(&view, Qt::Key_D);
+        QVERIFY(removed);
+        QVERIFY(!account.drafts().findDraftByKey(key, draft));
+    }
+
     void pinnedCollectionKeepsSnapshotAliveDuringRefresh()
     {
         SingleAccountTestSession fixture(QStringLiteral("pinned-post-lifetime"));
@@ -1378,6 +1536,17 @@ private slots:
         QTRY_VERIFY(collection.findChild<PostWidget*>());
         QPointer<PostWidget> row(collection.findChild<PostWidget*>());
         QCOMPARE(&row->post, channel->pinnedPosts.front().get());
+        auto* title = collection.findChild<QAbstractButton*>("collectionTitle");
+        QVERIFY(title && title->isVisible());
+        QSignalSpy activated(&collection, &PostCollectionView::postActivated);
+        title->click();
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().first().toString(), id);
+        QVERIFY(row->parentWidget()->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly).isEmpty());
+        row->setHovered(true, true);
+        auto* unpin = collection.findChild<QPushButton*>("postUnpinButton");
+        QVERIFY(unpin && !unpin->isHidden());
+        QCOMPARE(unpin->toolTip(), PostWidget::tr("Unpin message"));
 
         channel->addPinnedPosts({}, {});
         QVERIFY(!weak.expired());

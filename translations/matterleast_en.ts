@@ -456,9 +456,9 @@
         <translation>Threads</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="361"/>
-        <source>Automatically open threads when entering unread conversations</source>
-        <translation>Automatically open threads when entering unread conversations</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="385"/>
+        <source>Automatically open threads when navigating to a root message</source>
+        <translation>Automatically open threads when navigating to a root message</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="367"/>
@@ -5098,6 +5098,11 @@
 <context>
     <name>Mattermost::InlineThreadExcerpt</name>
     <message>
+        <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="170"/>
+        <source>Thread starter</source>
+        <translation>Thread starter</translation>
+    </message>
+    <message>
         <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="91"/>
         <source>Loading thread starter…</source>
         <translation type="unfinished"></translation>
@@ -7476,12 +7481,6 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1163"/>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1332"/>
-        <source> • thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1196"/>
         <source>Recovered unsent</source>
         <translation type="unfinished"></translation>
@@ -7489,21 +7488,6 @@ Channel: %3</source>
     <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1201"/>
         <source>Recovered after MatterLeast closed before the send was confirmed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1218"/>
-        <source>Unpin message</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1220"/>
-        <source>Delete draft</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1222"/>
-        <source>Remove from saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7515,11 +7499,6 @@ Channel: %3</source>
     <message>
         <location filename="../sources/post-collection/PostCollectionView.cpp" line="1262"/>
         <source>Show this message in its conversation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/post-collection/PostCollectionView.cpp" line="1263"/>
-        <source>Jump to message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7731,6 +7710,11 @@ Channel: %3</source>
 <context>
     <name>Mattermost::PostWidget</name>
     <message>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2141"/>
+        <source>Could not update pinned messages. Please try again.</source>
+        <translation>Could not update pinned messages. Please try again.</translation>
+    </message>
+    <message>
         <source>Thread subscription</source>
         <translation>Thread subscription</translation>
     </message>
@@ -7856,37 +7840,6 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2100"/>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2115"/>
-        <source>Thread subscription</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2116"/>
-        <source>Could not change thread subscription.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2125"/>
-        <source>Checking thread subscription…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2126"/>
-        <source>Thread subscription unavailable</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2127"/>
-        <source>Unfollow thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2127"/>
-        <source>Follow thread</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="2192"/>
         <location filename="../sources/chat-area/post/PostWidget.cpp" line="2224"/>
         <source>Copy image</source>
@@ -7989,7 +7942,9 @@ Channel: %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2431"/>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="491"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2140"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2735"/>
         <source>Unpin message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11122,11 +11077,6 @@ Failed to change plugin state.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="328"/>
-        <source>Inline threads</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/ui/ConversationActionsMenu.cpp" line="458"/>
         <location filename="../sources/ui/ConversationActionsMenu.cpp" line="513"/>
         <location filename="../sources/ui/ConversationActionsMenu.cpp" line="549"/>
@@ -12610,6 +12560,11 @@ Failed to change plugin state.</source>
         <translation>Open Saved</translation>
     </message>
     <message>
+        <location filename="../sources/navigation/VimOptions.h" line="50"/>
+        <source>Open pinned messages</source>
+        <translation>Open pinned messages</translation>
+    </message>
+    <message>
         <source>Open Recent Mentions</source>
         <translation>Open Recent Mentions</translation>
     </message>
@@ -12646,8 +12601,9 @@ Failed to change plugin state.</source>
         <translation>Forward in history</translation>
     </message>
     <message>
-        <source>Newest message or end of sidebar</source>
-        <translation>Newest message or end of sidebar</translation>
+        <location filename="../sources/navigation/VimOptions.h" line="39"/>
+        <source>Newest message or end of list</source>
+        <translation>Newest message or end of list</translation>
     </message>
     <message>
         <source>Next tab</source>
@@ -12732,6 +12688,13 @@ Failed to change plugin state.</source>
 </context>
 <context>
     <name>ContextMenus</name>
+    <message>
+        <location filename="../sources/chat-area/PostListWidget.cpp" line="503"/>
+        <location filename="../sources/chat-area/post/PostWidget.cpp" line="2539"/>
+        <location filename="../sources/ui/ContextMenus.cpp" line="61"/>
+        <source>Delete draft</source>
+        <translation>Delete draft</translation>
+    </message>
     <message>
         <source>Show hidden actions</source>
         <translation>Show hidden actions</translation>
@@ -12823,6 +12786,11 @@ Failed to change plugin state.</source>
     <message>
         <source>Remind me</source>
         <translation>Remind me</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ContextMenus.cpp" line="46"/>
+        <source>Unpin message</source>
+        <translation>Unpin message</translation>
     </message>
     <message>
         <source>Pin / unpin message</source>

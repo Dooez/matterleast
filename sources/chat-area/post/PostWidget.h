@@ -52,6 +52,7 @@ class QPropertyAnimation;
 class QResizeEvent;
 class QTimer;
 class QSpacerItem;
+class QTextBrowser;
 
 namespace Ui {
 class PostWidget;
@@ -121,7 +122,10 @@ public:
     void activateDefault();
     QWidget* threadHintAnchor() const;
     QWidget* menuHintAnchor() const;
-    QWidget* headerHintAnchor() const;
+    QWidget* headerHintAnchor(const QList<QTextBrowser*>& browsers) const;
+    static QPushButton* createThreadButton(QWidget* parent);
+    enum class Collection { None, Standard, Saved, Pinned };
+    void setCollection(Collection collection, std::function<void()> deleteDraft = {});
     void openHintMenu(const QPoint& globalPos);
     bool scheduledActionsEnabled() const { return scheduledActions_; }
     bool containsDefaultClick(const QPoint& position) const;
@@ -258,6 +262,7 @@ private:
     static QPushButton* createHoverButton(QWidget* parent, const QString& resource, const QString& tooltip);
     static QPushButton* createThreadFollowButton(QWidget* parent);
     void inviteEphemeralMentionedUsers();
+    bool supportsHoverActions() const { return presentationMode_ == PresentationMode::Interactive || deleteDraft_; }
     bool refreshHoverVisibility();
     void animateHoverActions(bool visible, bool immediate = false);
     void positionHoverActions();
@@ -349,6 +354,11 @@ private:
     QPushButton*                       pendingRetryButton_ = nullptr;
     QPushButton*                       pendingCancelButton_ = nullptr;
     std::function<void()>              pendingRetry_;
+    Collection collection_ = Collection::None;
+    QPushButton* unpinAffordance_ = nullptr;
+    void requestPin(bool pinned);
+    bool isSavedMessage() const;
+    std::function<void()> deleteDraft_;
     std::function<void()>              pendingCancel_;
     QFrame*                            hoverActions_ = nullptr;
     QWidget*                           reactionQuickBarSlot_ = nullptr;

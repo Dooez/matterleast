@@ -60,6 +60,12 @@ public:
         return result;
     }
 
+    static void installDraftStore(Account& account, DraftService::KeyRequest key)
+    {
+        Q_ASSERT(!account._drafts);
+        account._drafts = std::make_unique<DraftService>(*account.storage(), nullptr, std::move(key));
+    }
+
     static std::unique_ptr<Backend> create(Account& account)
     {
         auto session = std::unique_ptr<Backend>(account.createPendingBackend());

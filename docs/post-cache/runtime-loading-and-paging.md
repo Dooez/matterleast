@@ -39,6 +39,10 @@ Direct lookup is conservative:
 - HTTP uses normal resident causal fencing and may refresh the cached object in place;
 - failure is delivered only after both cache and HTTP have failed/missed.
 
+The optional `settled` callback runs once both sources finish, even when a
+cache hit delivered the result early. Collection previews release their
+concurrency slot at that point so HTTP validation stays within the limit.
+
 ```mermaid
 sequenceDiagram
     participant C as caller

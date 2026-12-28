@@ -249,6 +249,7 @@ public:
 	void pinPost(const QString& postID, const QString& channelID);
 	void unpinPost(const QString& postID, const QString& channelID);
     void setPostPinned(const QString& postId, const QString& channelId, bool pinned);
+    bool pinChangePending(const QString& postId) const { return _pendingPins.contains(postId); }
     void setPostPinnedChecked(const QString& postId, const QString& channelId, bool pinned, std::function<void(bool)> done);
 
 	//add a poll (/actions/dialogs/submit /plugins/com.github.matterpoll.matterpoll/api/v1/polls/create)
@@ -409,6 +410,7 @@ public:
     // Decode the websocket payload and publish the protocol event.
     void handleEphemeralMessage(const QJsonObject& data);
 signals:
+    void pinPendingChanged(const QString& postId);
 
 	/**
 	 * Called when unread posts for a channel are received at startup
@@ -548,6 +550,7 @@ private:
     WebSocketConnector				webSocketConnector;
     BackendLoginData				loginData;
     RequestTracker					requestTracker;
+    QSet<QString> _pendingPins;
     QSet<QString> _flaggedPostIds;
     std::unique_ptr<UserPreferencesSync> _preferences;
     QHash<QString, qint64> _lastTypingSentMs;

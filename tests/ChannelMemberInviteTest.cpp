@@ -1227,6 +1227,13 @@ private slots:
         auto* editor = area->findChild<OutgoingPostCreator*>("outgoingPostCreator");
         auto* log = area->findChild<ChatLogWidget*>("listWidget");
         auto* send = area->findChild<QPushButton*>("sendButton");
+        QVERIFY(!area->findChild<PostCollectionView*>());
+        area->onActivate();
+        channel->addPinnedPosts({"pin-a"}, {{"pin-a", QJsonObject{{"id", "pin-a"},
+            {"channel_id", channel->id}, {"message", "Message A"}, {"create_at", 124}}}});
+        auto* showPins = area->findChild<QToolButton*>("pinnedPostsButton");
+        QVERIFY(showPins);
+        showPins->click();
         auto* pinned = area->findChild<PostCollectionView*>();
         QVERIFY(editor && log && send && pinned);
         QCOMPARE(pinned->account(), &account);

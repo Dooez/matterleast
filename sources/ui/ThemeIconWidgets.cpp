@@ -421,7 +421,9 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
 
-    paintButtonFeedback(painter, *this, toolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
+    const auto selection = checkedToolbarAction && property(ThemeIconFullSelectionProperty).toBool()
+        ? ButtonSelection::FullRect : ButtonSelection::Solid;
+    paintButtonFeedback(painter, *this, toolbarAction ? selection : ButtonSelection::None);
 
     const QString resource = symbolicResource();
     // Some toolbar glyphs are already supplied as symbolic QIcons by the
@@ -480,22 +482,31 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
             const int count = property(ThemeIconCountProperty).toInt();
             if (count > 0) {
                 QFont badgeFont = font();
-                badgeFont.setPixelSize(qMax(9, targetSize.height() / 2));
+                badgeFont.setPixelSize(qBound(9, targetSize.height() / 2, 11));
                 badgeFont.setBold(true);
                 painter.setFont(badgeFont);
                 const QFontMetrics metrics(badgeFont);
                 const QString label = count > 99 ? QStringLiteral("99+") : QString::number(count);
                 const int h = metrics.height() + 2;
-                const int w = qMax(h, metrics.horizontalAdvance(label) + 6);
-                const QRect badge(qMin(width() - w, (width() + targetSize.width()) / 2 - 3),
-                                  qMax(0, (height() - targetSize.height() - h) / 2), w, h);
+                const int textWidth = metrics.horizontalAdvance(label);
+                // Leave room for the pencil even with a wide interface font.
+                const int w = qMin(qMin(width(), 34), qMax(h, textWidth + 6));
+                // Overlap the empty corner below the pencil, keeping long labels inside the button.
+                const QRect badge(qMin(width() - w, width() / 2 + 5),
+                                  qMin(height() - h, height() / 2 + 4), w, h);
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(currentPalette.brush(checkedToolbarAction
                     ? QPalette::HighlightedText : QPalette::Highlight));
                 painter.drawRoundedRect(badge, h / 2., h / 2.);
                 painter.setPen(currentPalette.color(checkedToolbarAction
                     ? QPalette::Highlight : QPalette::HighlightedText));
-                painter.drawText(badge, Qt::AlignCenter, label);
+                if (textWidth > w - 6 && textWidth > 0) {
+                    painter.translate(badge.x() + w / 2., badge.y());
+                    painter.scale(qreal(qMax(1, w - 6)) / textWidth, 1);
+                    painter.drawText(QRectF(-textWidth / 2., 0, textWidth, h), Qt::AlignCenter, label);
+                } else {
+                    painter.drawText(badge, Qt::AlignCenter, label);
+                }
             }
         }
         return;

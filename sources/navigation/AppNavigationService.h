@@ -92,9 +92,9 @@ signals:
 
 private:
     void openUrlImpl(const QUrl& url, bool inTab);
-    enum class PostTarget { Automatic, UnreadAutomatic, ParentChannel, ReplyThreadOnly };
+    enum class PostTarget { Automatic, MessageLink, UnreadAutomatic, ParentChannel, ReplyThreadOnly };
     bool openPostImpl(const QString& postId, bool inTab,
-                      PostTarget destination = PostTarget::Automatic,
+                      PostTarget destination = PostTarget::MessageLink,
                       bool targetAlreadyFetched = false);
     bool activateExistingDestination(const QString& channelId,
                                      const QString& rootId = QString(),
@@ -104,7 +104,7 @@ private:
     BackendChannel* findPostChannel(const QString& postId) const;
     void openPostInChannel(BackendChannel& channel, const QString& postId,
                            quint64 navigationGeneration, bool inTab,
-                           PostTarget destination = PostTarget::Automatic,
+                           PostTarget destination,
                            bool targetAlreadyFetched = false);
     void presentPost(const QString& channelId,
                      const QString& postId,

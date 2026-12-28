@@ -12,8 +12,6 @@
 #include <QWidget>
 #include "backend/PostCollectionPager.h"
 
-
-class QAbstractButton;
 class QComboBox;
 class QLabel;
 
@@ -25,6 +23,7 @@ class BackendChannel;
 class BackendPost;
 class InteractiveTextEdit;
 class ThemeIconButton;
+class PostListWidget;
 
 /**
  * Virtualized post collection used by Saved, Drafts, Recent Mentions, Search,
@@ -59,6 +58,9 @@ public:
     Mode viewMode() const { return mode; }
     Account* account() const;
 
+    PostListWidget* vimList() const;
+    void openVimHints(bool newTab);
+    void stepRow(int direction);
     void activateSaved();
     void activateDrafts();
     static void showScheduled(Account& account, QWidget* parent, const QString& channel = {}, const QString& root = {});
@@ -67,6 +69,7 @@ public:
                         const QString& presetTerms = QString(), bool submit = false,
                         bool exactScope = false);
     void activatePinned(BackendChannel& channel);
+    void clearPinned() { if (mode == Mode::Pinned && !posts.empty()) resetCollection(); }
 
     // Feed the logged-in user's realtime flagged_post preference changes into
     // an already open Saved collection. Other collection modes ignore them.
@@ -76,13 +79,13 @@ public:
     }
 
 signals:
-    void networkAvailabilityChanged(bool available);
     void postActivated(const QString& postId);
     void draftActivated(const QString& channelId,
                         const QString& rootId,
-                        const QString& draftKey);
+                        const QString& draftKey, bool newTab);
 
 private:
+    friend class VimNavigation;
     class CollectionList;
 
     void bindSession(Backend* session);
@@ -100,10 +103,8 @@ private:
     QWidget* createRow(int index, QWidget* parent);
     int indexOfPost(const QString& postId) const;
     QString originLabel(const BackendPost& post) const;
-    void removeSavedPost(const QString& postId);
     void removeSavedPostLocally(const QString& postId);
     void handleFlaggedPostChanged(const QString& postId, bool flagged);
-    void unpinPost(const QString& postId, QAbstractButton* button);
     void updateStatus();
 
     QPointer<Account> _account;
@@ -116,7 +117,6 @@ private:
     QComboBox* scopeCombo = nullptr;
     ThemeIconButton* searchAction = nullptr;
     ThemeIconButton* favoriteSearchAction = nullptr;
-    BackendChannel* pinnedChannel = nullptr;
 
     QLabel* _titleLabel = nullptr;
     ThemeIconButton* _refreshButton = nullptr;

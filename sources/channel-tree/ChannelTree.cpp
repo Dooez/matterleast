@@ -1442,6 +1442,12 @@ QString ChannelTree::selectChannelForAccount(const QString& channelID, const QSt
     // Reflect semantic navigation without triggering another activation.
     // A missing or filtered-out row is a valid state for an open conversation.
     const QString teamId = item ? item->data(ItemTeamIdRole).toString() : QString();
+    projectSelection(item);
+    return teamId;
+}
+
+void ChannelTree::projectSelection(SidebarTreeNode* item)
+{
     // Never let QTreeView::setCurrentIndex expand a collapsed ancestor.
     for (auto* ancestor = item; ancestor; ancestor = ancestor->parentNode()) {
         if (indexFromItem(ancestor) == rootIndex() || !indexFromItem(ancestor).isValid())
@@ -1459,7 +1465,6 @@ QString ChannelTree::selectChannelForAccount(const QString& channelID, const QSt
     }
     const QScopedValueRollback<bool> projecting(renderingSidebar, true);
     setCurrentItem(item, 0, item ? QItemSelectionModel::ClearAndSelect : QItemSelectionModel::Clear);
-    return teamId;
 }
 
 void ChannelTree::showContextMenu (const QPoint& pos)

@@ -10,7 +10,7 @@ On desktop the four shortcuts live in a fixed footer below the sidebar tabs.
 From left to right they are Personal, Drafts, Saved and Recent Mentions.
 The current page determines the account in merged views, falling back to
 the selected server. Right-click a shortcut to choose a different account.
-Drafts uses that account's DraftCountRole, with no badge at zero. The footer
+Drafts shows the account's DraftCountRole at the lower right of the pencil and hides the badge at zero. The footer
 uses default single-line composer geometry, independent of draft height or
 the user's minimum. Text and unread filters never hide the buttons.
 
@@ -99,6 +99,34 @@ postId
 channelId
 rootId      optional; non-empty means the origin is a thread
 ```
+
+In all desktop message collections, the leading jump icon and channel title
+form one link to the exact message or draft. For replies, a separate neutral balloon opens
+the thread. Thread drafts show a **Thread starter** preview below the title.
+It uses the two-line `QuotedPostPreview` with **Show more…** and **Show less**.
+This identifies the discussion without implying that the draft quotes the root.
+Search, Saved, Recent Mentions and pinned previews keep a compact, single-line excerpt.
+
+The channel header reads the pin count directly from the channel. Opening
+Pinned creates the preview on first use. Closing it releases its rows and
+snapshot references. Later pin updates rebuild the list only while it is open.
+
+A collection reads resident starters immediately. Each visible list requests
+up to four missing starters at once, sharing a lookup for replies with the
+same channel and root. Prefetched rows outside the viewport create no demand.
+When a lookup finishes, the list checks the current viewport again. A failed
+lookup shows an unavailable starter and does not retry on every layout pass.
+Recreating the row or reconnecting permits another attempt.
+
+Drafts and Saved have no separate trash button. Delete draft is a configurable
+message menu action and the only hover action on Drafts rows. It immediately removes the
+exact account-local draft key, including the recovery ID for unsent messages.
+Saved rows use the bookmark and Remove from saved menu action even if the
+flagged-post page arrives before the preferences snapshot.
+
+Desktop collection message bodies (including Search and Pinned) invoke the entry’s jump
+action only when open-thread-on-message-click is enabled. Explicit links and buttons
+remain active regardless of this preference.
 
 Opening an entry resolves the real channel/thread and then performs ordinary semantic post-ID
 navigation. The collection itself never invents channel page numbers or thread cursor adjacency.

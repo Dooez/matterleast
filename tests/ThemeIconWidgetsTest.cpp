@@ -667,6 +667,97 @@ private slots:
         }
     }
 
+    void destinationSelectionFillsButton()
+    {
+        ThemeIconButton button;
+        button.setFixedSize(61, 34);
+        button.setProperty(ThemeIconToolbarProperty, true);
+        button.setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/edit"));
+        button.setCheckable(true);
+        button.show();
+        button.activateWindow();
+        button.setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(button.hasFocus());
+        button.setAttribute(Qt::WA_KeyboardFocusChange);
+        const auto checkEdges = [&button](QColor expected) {
+            const auto image = renderButton(button);
+            for (int x = 0; x < image.width(); ++x) {
+                QCOMPARE(image.pixel(x, 0), expected.rgba());
+                QCOMPARE(image.pixel(x, image.height() - 1), expected.rgba());
+            }
+            for (int y = 0; y < image.height(); ++y) {
+                QCOMPARE(image.pixel(0, y), expected.rgba());
+                QCOMPARE(image.pixel(image.width() - 1, y), expected.rgba());
+            }
+        };
+        for (const bool dark : {false, true}) {
+            auto palette = button.palette();
+            const QColor accent = dark ? QColor(150, 200, 255) : QColor(30, 80, 150);
+            palette.setColor(QPalette::Window, dark ? Qt::black : Qt::white);
+            palette.setColor(QPalette::Highlight, accent);
+            button.setPalette(palette);
+            button.setAttribute(Qt::WA_UnderMouse, false);
+            button.setChecked(true);
+            button.setProperty(ThemeIconFullSelectionProperty, false);
+            QVERIFY(renderButton(button).pixelColor(0, 0) != accent);
+            button.setProperty(ThemeIconFullSelectionProperty, true);
+            checkEdges(accent);
+            button.setAttribute(Qt::WA_UnderMouse);
+            checkEdges(dark ? accent.darker(115) : accent.lighter(115));
+            button.setDown(true);
+            checkEdges(dark ? accent.darker(130) : accent.lighter(130));
+            button.setDown(false);
+            button.setEnabled(false);
+            QVERIFY(renderButton(button).pixelColor(0, 0) != accent);
+            button.setEnabled(true);
+            button.setChecked(false);
+            QVERIFY(renderButton(button).pixelColor(0, 0) != accent);
+        }
+    }
+
+    void draftBadgeFitsLowerRightCorner()
+    {
+        ThemeIconButton button;
+        button.setProperty(ThemeIconToolbarProperty, true);
+        button.setProperty(ThemeIconResourceProperty, QStringLiteral(":/icons/edit"));
+        // Measure the solid badge, excluding antialiased edges and native style feedback.
+        auto palette = button.palette();
+        palette.setColor(QPalette::Highlight, Qt::magenta);
+        button.setPalette(palette);
+        const QRgb fill = palette.color(QPalette::Highlight).rgba();
+        for (int extent : {21, 29}) {
+            auto font = QApplication::font();
+            if (extent == 29) font.setStretch(200);
+            button.setFont(font);
+            button.setIconSize(QSize(extent, extent));
+            for (int count : {1, 12, 99, 100}) {
+                QSize fullBadge;
+                for (int width : {80, 40}) {
+                    button.resize(width, extent + 10);
+                    button.setProperty(ThemeIconCountProperty, 0);
+                    const auto blank = renderButton(button);
+                    button.setProperty(ThemeIconCountProperty, count);
+                    const auto counted = renderButton(button);
+                    QRect bounds;
+                    for (int y = 0; y < button.height(); ++y)
+                        for (int x = 0; x < width; ++x)
+                            if (counted.pixel(x, y) == fill && blank.pixel(x, y) != fill)
+                                bounds |= QRect(x, y, 1, 1);
+                    QVERIFY(!bounds.isEmpty());
+                    QVERIFY(bounds.center().x() > width / 2);
+                    QVERIFY(bounds.center().y() > button.height() / 2);
+                    QVERIFY(bounds.left() < (width + extent) / 2);
+                    if (width == 80) {
+                        QVERIFY(bounds.left() >= width / 2 + 5);
+                        fullBadge = bounds.size();
+                    } else {
+                        QCOMPARE(bounds.size(), fullBadge);
+                    }
+                }
+            }
+        }
+    }
+
     void tabCloseTracksTheme()
     {
         const auto saved = qApp->palette();

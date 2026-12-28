@@ -46,20 +46,24 @@ void MainWindow::openAccountDestination(Account& account, int destination, const
         if (mode == PostCollectionView::Mode::Drafts) {
             connect(page, &PostCollectionView::draftActivated, this,
                     [this, page](const QString& channelId, const QString& rootId,
-                                 const QString& draftKey) {
+                                 const QString& draftKey, bool newTab) {
                 auto* owner = page->account();
                 if (!owner) return;
-                if (auto* transport = owner->backend()) {
+                if (auto* transport = owner->backend(); transport && !newTab) {
                     openDraftForBackend(*transport, channelId, rootId, draftKey);
                     return;
                 }
                 auto& controller = NavigationUiController::instance(*this);
                 if (!controller.canPresentAccount(*owner)) return;
                 beginSemanticNavigation();
-                controller.openCachedConversation(*owner, channelId, rootId, {});
+                if (newTab)
+                    controller.openInTab(*owner, channelId, rootId, {}, {}, false, false);
+                else
+                    controller.openCachedConversation(*owner, channelId, rootId, {});
                 auto* area = rootId.isEmpty() ? ui->channelList->getCurrentPage()
                     : controller.findThreadForAccount(*owner, channelId, rootId);
-                if (area && area->account() == owner && area->getChannel().id == channelId)
+                if (area && area->account() == owner && area->getChannel().id == channelId
+                    && area->root_id == rootId && (!newTab || area->isVisible()))
                     area->restoreDraftAndFocus(draftKey);
             });
         }

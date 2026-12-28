@@ -88,13 +88,13 @@ on. Turning it off hides the bell in existing and new thread summaries.
 The reply count still opens the thread. Post actions and the thread header
 retain their follow controls, and subscriptions are unchanged.
 
-**Navigation → Threads → Open a thread when clicking a message** defaults to on
+**Settings → Navigation → General → Threads → Open a thread when clicking a message** defaults to on
 (`navigation/openThreadOnMessageClick`). Turning it off disables ordinary
 left-click thread opening on message text and background in both desktop themes.
 Reply counts, explicit thread actions, keyboard hints, middle-click and
-automatic navigation to unread threads remain independent.
+automatic thread opening during navigation remain independent.
 
-**Navigation → Threads → Open threads in the current tab** is off by default
+**Settings → Navigation → General → Threads → Open threads in the current tab** is off by default
 (`navigation/openThreadsInCurrentTab`). When enabled, opening a thread from
 a post, sidebar or resolved thread link replaces the active unpinned destination.
 The tab shows just the thread. The parent channel can remain cached without
@@ -112,14 +112,14 @@ requests still preserve the source tab. When replacing a thread in place,
 capture its bookmark and retire its view before changing the tab identity.
 The tab index alone cannot detect this transition.
 
-**Open threads in a new tab with middle-click** is on by default
+**Settings → Navigation → General → Threads → Open threads in a new tab with middle-click** is on by default
 (`navigation/middleClickThreadInNewTab`). It covers post bodies, reply counts,
 thread actions and Following/Attention thread rows. Turning it off leaves
 middle-click on links, channel rows, thread headers and tab close unchanged.
 
 ## Contextual thread pane option
 
-`Navigation → Thread sidebar → Keep the thread pane in the current conversation`
+`Settings → Navigation → General → Thread sidebar → Keep the thread pane in the current conversation`
 (`navigation/threadSidebarFollowsChannel`, enabled by default) is an optional
 presentation policy. With current-tab mode off and this policy enabled:
 
@@ -159,8 +159,9 @@ presentation policy. With current-tab mode off and this policy enabled:
 `MainWindow::openChannelPost` owns the asynchronous parent-channel navigation
 and retains the semantic destination until the channel is ready.
 Opening a dock from the sidebar beside its own parent timeline centres and
-flashes the root there without taking keyboard focus from the thread. A root
-permalink uses the same placement. Activating a message or its reply summary
+flashes the root there without taking keyboard focus from the thread.
+When a root permalink automatically opens a docked thread, it uses the same
+placement. Activating a message or its reply summary
 in the parent timeline instead opens the dock without seeking or flashing
 that timeline. Explicit replies remain thread targets. History replay,
 independent threads and unrelated central conversations keep their viewports.
@@ -189,6 +190,16 @@ same post in the parent timeline through normal channel navigation. Both use
 back into the thread. Permalinks still pass through
 `AppNavigationService` so cold-post
 resolution and reply-root loading happen before the tab is presented.
+
+Settings → Navigation → General → Threads → **Automatically open threads when navigating to a root message**
+defaults to on. The existing `navigation/openUnreadConversationThread` preference
+covers first-unread navigation, permalinks and collection jumps, including
+Search, Saved and new-tab links. In classic mode, a root with replies opens its
+thread automatically when this setting is enabled. Turning it off keeps the
+root in its channel. Reply links still target the thread in classic mode.
+Inline mode keeps message links in the timeline. Explicit thread buttons
+always open the thread. Direct message-body clicks in the timeline use
+their own setting.
 
 ### Mattermost web URLs
 
@@ -243,10 +254,10 @@ transient central surfaces. They are browser-history destinations, not navigatio
 tabs. Showing one records its semantic collection kind in the process-local
 Back/Forward history while the normal chat tab bar stays hidden.
 
-Revisiting a collection through Back/Forward reveals the retained
-`PostCollectionView` instance without calling its activation method again. This
-is especially important for Search: returning from a result preserves the
-current query and result set instead of issuing a new search. Reopening the same
+Back/Forward uses the same presentation path as opening a collection. It
+hides the tab strip even when a thread tab covered an unchanged main stack.
+It reveals the retained `PostCollectionView` without calling its activation
+method again, so returning from a search result preserves the query and results. Reopening the same
 collection while it is already current updates the current history position
 rather than adding consecutive duplicate entries. Pinned messages are excluded
 because that collection is embedded in a specific `ChatArea`, not a standalone
@@ -390,7 +401,7 @@ the target once outside resize event delivery. A different size or a new
 dock cancels recovery. Test the settled width after focus returns, since an
 offscreen test or a synchronous width check misses this transition.
 
-`Navigation → Thread sidebar → Resize window when opening and closing threads`
+`Settings → Navigation → General → Thread sidebar → Resize window when opening and closing threads`
 (`navigation/threadSidebarResizeWindow`, enabled by default) controls
 automatic main-window geometry changes. With it disabled, or when the
 window cannot be resized (e.g. maximized/fullscreen/minimized or restoring),

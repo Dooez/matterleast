@@ -13,6 +13,10 @@
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QMenu>
+#include <QMessageBox>
+#include "widgets/InteractiveTextEdit.h"
+#include "chat-area/InlineThreadExcerpt.h"
+#include "post-collection/CollectionRow.h"
 #include <QPushButton>
 #include <QJsonDocument>
 #include <QDateTime>
@@ -181,6 +185,8 @@ class Server : public QTcpServer
 public:
     QList<QUrl> mentionRequests;
     QStringList postLookups;
+    int pendingPostLookups = 0;
+    int peakPostLookups = 0;
     QStringList threadLookups;
     QStringList accountChannelLookups;
     QStringList channelContextRequests;
@@ -194,6 +200,7 @@ public:
     int pollCommands = 0;
     int attachmentUploads = 0;
     bool publicDirectoryFixture = false;
+    bool collectionFixture = false;
     int publicJoinRequests = 0;
     bool failPublicPage = false;
     QList<int> publicPageRequests;
@@ -201,6 +208,7 @@ public:
     int publicSearchResponses = 0;
     QStringList postActionRequests;
     bool rejectPin = false;
+    bool rejectPinRefresh = false;
     int replyCount = 3;
     int returnedReplies = 0;
     bool failPost = false;
@@ -275,7 +283,8 @@ public:
                     QJsonDocument sidebarPayload;
                     const bool publicSearch = publicDirectoryFixture
                         && url.path() == "/api/v4/teams/team/channels/search";
-                    if (sidebarPut || publicSearch || url.path() == "/api/v4/files"
+                    if (sidebarPut || publicSearch || (collectionFixture && url.path().endsWith("/posts/search"))
+                        || url.path() == "/api/v4/files"
                         || url.path() == "/api/v4/commands/execute") {
                         const int end = input.indexOf("\r\n\r\n");
                         int length = 0;
@@ -292,6 +301,7 @@ public:
                     const QStringList parts = url.path().split('/', Qt::SkipEmptyParts);
                     QByteArray body = "[]";
                     bool failed = false;
+                    bool postLookup = false;
                     QByteArray status;
                     const bool teamChannels = url.path().startsWith("/api/v4/users/me/teams/")
                         && url.path().endsWith("/channels");
@@ -355,9 +365,10 @@ public:
                                    && !input.startsWith("GET "))) {
                         postActionRequests.push_back(QString::fromUtf8(input.split(' ').value(0))
                                                      + QLatin1Char(' ') + url.path());
-                        failed = rejectPin && url.path().endsWith("/pin");
+                        failed = rejectPin && (url.path().endsWith("/pin") || url.path().endsWith("/unpin"));
                         body = "{}";
                     } else if (url.path().endsWith("/pinned")) {
+                        failed = rejectPinRefresh;
                         body = R"({"order":[],"posts":{}})";
                     } else if (sidebarPut) {
                         sidebarMutations.append(sidebarPayload);
@@ -549,6 +560,12 @@ public:
                         const QJsonObject posts{{id, cleanupRow(n).value("post")},
                             {reply.value("id").toString(), reply}};
                         body = QJsonDocument(QJsonObject{{"posts", posts}, {"has_next", n == 101 && !older}}).toJson();
+                    } else if (collectionFixture && (url.path().endsWith("/posts/flagged")
+                                                       || url.path().endsWith("/posts/search"))) {
+                        const auto item = post(101, 2);
+                        const auto id = item.value("id").toString();
+                        body = QJsonDocument(QJsonObject{{"posts", QJsonObject{{id, item}}},
+                                                         {"order", QJsonArray{id}}}).toJson(QJsonDocument::Compact);
                     } else if (parts.size() >= 4 && parts.at(2) == "posts") {
                         const QString root = parts.at(3);
                         const bool channelRoot = root.startsWith("channel_post_");
@@ -561,6 +578,9 @@ public:
                             rootPost.insert("last_reply_at", 1000000000000LL + thread * 1000 + replyCount);
                         }
                         if (parts.size() == 4) {
+                            postLookup = true;
+                            ++pendingPostLookups;
+                            peakPostLookups = qMax(peakPostLookups, pendingPostLookups);
                             postLookups.push_back(root);
                             failed = failPost;
                             if (root.startsWith("reply")) {
@@ -598,7 +618,8 @@ public:
                     const QByteArray response = "HTTP/1.1 " + (status.isEmpty() ? QByteArray(failed ? "500 Failed" : "200 OK") : status)
                         + "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
                         + QByteArray::number(body.size()) + "\r\n\r\n" + body;
-                    QTimer::singleShot(delayMs, socket, [this, socket, response, accountChannels, publicSearch] {
+                    QTimer::singleShot(delayMs, socket, [this, socket, response, accountChannels, publicSearch, postLookup] {
+                        if (postLookup) --pendingPostLookups;
                         socket->write(response);
                         socket->disconnectFromHost();
                         if (accountChannels) ++accountChannelResponses;
@@ -693,6 +714,30 @@ bool attachSnapshotFixture(MainWindow& window, Account& account)
 class ThreadTabsIntegrationTest : public QObject
 {
     Q_OBJECT
+    static void checkPaneEdges(QWidget* frame)
+    {
+        QVERIFY(frame && frame->isVisible());
+        QCOMPARE(frame->geometry().left(), 0);
+        QCOMPARE(frame->width(), frame->parentWidget()->width());
+        QImage pixels(frame->size(), QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::transparent);
+        frame->render(&pixels, QPoint(), QRegion(), QWidget::DrawChildren);
+        const QRgb stroke = frame->palette().color(QPalette::Highlight).rgba();
+        // Sample across a dash period so insert mode is covered too.
+        for (int line : {0, pixels.height() - 1}) {
+            bool painted = false;
+            for (int x = 4; x < 20; ++x)
+                painted |= pixels.pixel(x, line) == stroke;
+            QVERIFY(painted);
+        }
+        for (int x : {0, pixels.width() - 1}) {
+            bool painted = false;
+            for (int y = 4; y < 20; ++y)
+                painted |= pixels.pixel(x, y) == stroke;
+            QVERIFY(painted);
+        }
+    }
+
 private slots:
     void threadMentionsSearchParentChannelBeforeGlobalDirectory()
     {
@@ -815,6 +860,77 @@ private slots:
         QVERIFY(!directory.channelAt(0));
     }
 
+    void pinnedStarterRequestsFollowVisibleRows()
+    {
+        Server server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("pin-previews"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        AccountTestSession::seedLoginUser(backend, QJsonObject{{"id", "user"}, {"username", "tester"}});
+        auto* channel = backend.getStorage().addGroupChannel(
+            QJsonObject{{"id", "channel"}, {"type", "G"}, {"display_name", "Group A"}});
+        QVERIFY(channel);
+        QJsonArray order;
+        QJsonObject pins;
+        for (int i = 1; i <= 100; ++i) {
+            order.append(replyId(i, 1));
+            pins.insert(replyId(i, 1), post(i, 1));
+        }
+        channel->addPinnedPosts(order, pins);
+        {
+            ChatArea area(&fixture.account, *channel, QString(), false);
+            area.resize(800, 640);
+            area.show();
+            QTest::qWait(250);
+            QVERIFY(!area.findChild<PostCollectionView*>());
+            QVERIFY(server.postLookups.isEmpty());
+        }
+
+        // Two visible replies share a starter. Cache availability varies by
+        // platform, so measure concurrent requests across all batches.
+        fixture.account.posts().recordChannelOpened(channel->id);
+        fixture.account.posts().cachePostObject(post(1));
+        order.prepend(replyId(1, 2));
+        pins.insert(replyId(1, 2), post(1, 2));
+        channel->addPinnedPosts(order, pins);
+        PostCollectionView preview(fixture.account, PostCollectionView::Mode::Pinned);
+        preview.resize(760, 1100);
+        preview.activatePinned(*channel);
+        server.delayMs = 250;
+        preview.show();
+        auto* list = preview.vimList();
+        QTRY_VERIFY(server.postLookups.size() >= 4);
+        QCOMPARE(server.postLookups.count(rootId(1)), 1);
+        // A cache hit can populate both excerpts before HTTP validation.
+        for (int index : {0, 1}) {
+            auto* top = static_cast<CollectionRow*>(list->itemWidget(index));
+            QVERIFY(top && top->excerpt);
+            QTRY_COMPARE(top->excerpt->accessibleName(), post(1).value("message").toString());
+        }
+        server.failPost = true;
+        list->scrollToEnd();
+        QTRY_VERIFY(server.postLookups.contains(rootId(100)));
+        QVERIFY(!server.postLookups.contains(rootId(50)));
+        auto* row = static_cast<CollectionRow*>(list->itemWidget(100));
+        QVERIFY(row && row->excerpt);
+        QTRY_COMPARE(row->excerpt->accessibleName(), QStringLiteral("Thread starter unavailable"));
+        QTRY_COMPARE(server.pendingPostLookups, 0);
+        QCOMPARE(server.postLookups.count(rootId(100)), 1);
+
+        server.failPost = false;
+        list->scrollToIndex(50, LongListWidget::Alignment::Top);
+        QTRY_VERIFY(server.postLookups.contains(rootId(50)));
+        auto* middle = static_cast<CollectionRow*>(list->itemWidget(50));
+        QVERIFY(middle && middle->excerpt);
+        QPointer<InlineThreadExcerpt> excerpt(middle->excerpt);
+        backend.getStorage().eraseChannel(*channel);
+        QTRY_COMPARE(server.pendingPostLookups, 0);
+        QVERIFY(server.peakPostLookups <= 4);
+        QVERIFY(excerpt);
+        QCOMPARE(excerpt->accessibleName(), QStringLiteral("Thread starter unavailable"));
+    }
+
     void sharedPostActionsUseAccountStateAndWireIdentity()
     {
         Server server;
@@ -850,8 +966,78 @@ private slots:
         server.rejectPin = true;
         backend.setPostPinned(item->id, channel->id, true);
         QTRY_VERIFY(server.postActionRequests.contains(QStringLiteral("POST /api/v4/posts/") + item->id + "/pin"));
-        QTest::qWait(100);
+        QTRY_VERIFY(!backend.pinChangePending(item->id));
         QVERIFY(!item->is_pinned);
+
+        auto pinned = post(2);
+        pinned.insert("is_pinned", true);
+        const auto id = pinned.value("id").toString();
+        channel->addPinnedPosts(QJsonArray{id}, QJsonObject{{id, pinned}});
+        PostCollectionView preview(fixture.account, PostCollectionView::Mode::Pinned);
+        preview.resize(480, 320);
+        preview.show();
+        preview.activatePinned(*channel);
+        QTRY_VERIFY(preview.findChild<PostWidget*>());
+        preview.findChild<PostWidget*>()->setHovered(true, true);
+        auto* unpin = preview.findChild<QPushButton*>("postUnpinButton");
+        QVERIFY(unpin && unpin->isEnabled());
+        const auto request = QStringLiteral("POST /api/v4/posts/") + id + "/unpin";
+        unpin->click();
+        QVERIFY(!unpin->isEnabled());
+        unpin->click();
+        QTRY_VERIFY(preview.findChild<QMessageBox*>());
+        preview.findChild<QMessageBox*>()->accept();
+        QTRY_VERIFY(unpin->isEnabled());
+        QCOMPARE(server.postActionRequests.count(request), 1);
+        server.rejectPin = false;
+        server.rejectPinRefresh = true;
+        server.delayMs = 150;
+        unpin->click();
+        backend.setPostPinned(id, channel->id, false);
+        preview.activatePinned(*channel);
+        QTRY_VERIFY(preview.vimList()->itemWidget(0));
+        auto* recreated = preview.vimList()->itemWidget(0)->findChild<PostWidget*>();
+        QVERIFY(recreated);
+        recreated->setHovered(true, true);
+        QVERIFY(!unpin->isEnabled());
+        bool disabled = false;
+        QTimer::singleShot(0, recreated, [&] {
+            for (auto* menu : recreated->findChildren<QMenu*>()) {
+                for (auto* action : menu->actions())
+                    if (action->property("contextEntry").toString() == "pin")
+                        disabled = !action->isEnabled();
+                menu->close();
+            }
+        });
+        recreated->openHintMenu(recreated->mapToGlobal(recreated->rect().center()));
+        QVERIFY(disabled);
+        QTRY_COMPARE(server.postActionRequests.count(request), 2);
+        QTRY_VERIFY(channel->pinnedPosts.empty());
+        QVERIFY(!backend.pinChangePending(id));
+        QCOMPARE(server.postActionRequests.count(request), 2);
+
+        // Keep the hovered snapshot while replacing its session mid-request.
+        channel->addPinnedPosts(QJsonArray{id}, QJsonObject{{id, pinned}});
+        preview.activatePinned(*channel);
+        QTRY_VERIFY(preview.vimList()->itemWidget(0));
+        auto* retained = preview.vimList()->itemWidget(0)->findChild<PostWidget*>();
+        QVERIFY(retained);
+        retained->setHovered(true, true);
+        QVERIFY(unpin->isEnabled());
+        QVERIFY(!preview.findChild<QPushButton*>("deleteDraftButton"));
+        backend.setPostPinned(id, channel->id, false);
+        QVERIFY(backend.pinChangePending(id));
+        QVERIFY(!unpin->isEnabled());
+        AccountTestSession::retire(fixture.account);
+        QVERIFY(!backend.pinChangePending(id));
+        QVERIFY(!unpin->isEnabled());
+        fixture.session.reset();
+        fixture.session = AccountTestSession::create(fixture.account);
+        fixture.session->networkSession().setHost(serverBaseUrl(server));
+        QVERIFY(unpin->isEnabled());
+        fixture.session->setPostPinned(id, channel->id, false);
+        QVERIFY(!unpin->isEnabled());
+        QTRY_VERIFY(unpin->isEnabled());
     }
 
     void pollSubmissionIsConfirmedByServiceWithoutComposer()
@@ -1395,13 +1581,16 @@ private slots:
         QCOMPARE(navigation.first().at(2).toString(),
                  openThread ? server.unreadRootTarget : QString());
 
-        // The preference is scoped to conversation resume, not permalinks
-        // or a deliberate request to open a thread.
-        option->setValue(false);
+        // A permalink follows the same preference as the unread cursor.
         navigation.clear();
         account.navigation().openPost(server.unreadRootTarget);
         QTRY_COMPARE(navigation.count(), 1);
-        QCOMPARE(navigation.first().at(2).toString(), server.unreadRootTarget);
+        QCOMPARE(navigation.first().at(1).toString(), server.unreadRootTarget);
+        QCOMPARE(navigation.first().at(2).toString(),
+                 openThread ? server.unreadRootTarget : QString());
+
+        // Explicit thread actions remain available with auto-opening off.
+        option->setValue(false);
         navigation.clear();
         account.navigation().openThread(channel->id, server.unreadRootTarget);
         QTRY_COMPARE(navigation.count(), 1);
@@ -1493,9 +1682,13 @@ private slots:
                         sawTail = true;
                 });
         });
-        list->setCurrentItem(list->topLevelItem(0));
+        list->setFocus();
+        list->moveHighlight();
+        QVERIFY(list->highlightedIndex().isValid());
         QTest::keyClick(list, Qt::Key_Return);
         QTRY_VERIFY(log);
+        QCOMPARE(list->currentItem(), list->topLevelItem(0));
+        QVERIFY(list->selectionModel()->isSelected(list->currentIndex()));
         auto& navigation = NavigationUiController::instance(window);
         if (openThread)
             QTRY_VERIFY(navigation.findThread(channel->id, server.unreadRootTarget));
@@ -3724,7 +3917,7 @@ private slots:
         auto* replies = thread->chatLog();
         QVERIFY(log && replies);
         QTRY_VERIFY(log->hasFocus());
-        const auto checkOutline = [](ChatArea* area, ChatLogWidget* timeline) {
+        const auto checkOutline = [&](ChatArea* area, ChatLogWidget* timeline) {
             auto* frame = area->findChild<QWidget*>(QStringLiteral("vimZone"));
             auto* title = area->findChild<QWidget*>(QStringLiteral("titleLabel"));
             QVERIFY(frame && title && frame->isVisible());
@@ -3732,7 +3925,8 @@ private slots:
             QVERIFY(frame->geometry().contains(QRect(title->mapTo(area, QPoint()), title->size())));
             const QRect logBounds(timeline->mapTo(area, QPoint()), timeline->size());
             QVERIFY(frame->geometry().contains(logBounds));
-            QCOMPARE(frame->geometry().bottom(), logBounds.bottom());
+            QCOMPARE(frame->geometry().bottom(), logBounds.bottom() + area->layout()->spacing());
+            checkPaneEdges(frame);
         };
         checkOutline(channelArea, log);
         QTRY_VERIFY(log->verticalScrollBar()->maximum() > 0 && log->isAtEnd());
@@ -3743,6 +3937,44 @@ private slots:
         QVERIFY(log->hasFocus());
         const auto press = [](Qt::Key key) { QTest::keyClick(QApplication::focusWidget(), key); };
         if (!editPrevious) {
+            QJsonArray order;
+            QJsonObject pins;
+            for (int i = 1; i <= 30; ++i) {
+                auto pinned = post(i);
+                pinned.insert("is_pinned", true);
+                order.append(rootId(i));
+                pins.insert(rootId(i), pinned);
+            }
+            channel->addPinnedPosts(order, pins);
+            press(Qt::Key_G);
+            press(Qt::Key_P);
+            auto* preview = channelArea->findChild<PostCollectionView*>();
+            QVERIFY(preview && preview->isVisible());
+            auto* list = preview->vimList();
+            QTRY_VERIFY(list->hasFocus());
+            checkPaneEdges(channelArea->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly));
+            QTRY_VERIFY(list->verticalScrollBar()->maximum() > 0);
+            QTest::keyClick(list, Qt::Key_G, Qt::ShiftModifier);
+            QTRY_VERIFY(list->isAtEnd());
+            press(Qt::Key_Up);
+            QTRY_VERIFY(!list->isAtEnd());
+            press(Qt::Key_F);
+            auto* hints = list->findChild<QWidget*>("linkHintOverlay");
+            QVERIFY(hints && hints->isVisible());
+            press(Qt::Key_Escape);
+            QVERIFY(preview->isVisible());
+            press(Qt::Key_Escape);
+            QTRY_VERIFY(log->hasFocus());
+            QVERIFY(!preview->isVisible());
+            QCOMPARE(list->itemCount(), 0);
+            auto* pinButton = channelArea->findChild<QToolButton*>("pinnedPostsButton");
+            QVERIFY(pinButton && pinButton->isVisible());
+            QTest::mouseClick(pinButton, Qt::LeftButton);
+            QTRY_VERIFY(list->hasFocus());
+            channel->addPinnedPosts({}, {});
+            QTRY_VERIFY(log->hasFocus());
+            QVERIFY(log->isAtEnd());
+
             log->setSmoothScrollingEnabled(false);
             auto* pixels = VimOptions::scrollDistance();
             const auto oldDistance = pixels->value();
@@ -3768,6 +4000,9 @@ private slots:
                 return QRect(child->mapTo(area, QPoint()), child->size());
             };
             QTRY_VERIFY(border->geometry().contains(panel->geometry()));
+            QCOMPARE(border->geometry().left(), 0);
+            QCOMPARE(border->geometry().bottomRight(), area->rect().bottomRight());
+            checkPaneEdges(border);
             QTRY_VERIFY(border->geometry().contains(bounds(input)));
             for (auto name : {"attachButton", "addEmojiButton", "sendButton"}) {
                 auto* button = area->findChild<QWidget*>(QString::fromLatin1(name));
@@ -3950,6 +4185,7 @@ private slots:
                 QVERIFY(border->geometry().contains(QRect(widget->mapTo(parent, QPoint()), widget->size())));
             }
             QCOMPARE(border->geometry().bottom(), list->mapTo(parent, list->rect().bottomLeft()).y());
+            checkPaneEdges(border);
         };
         checkSidebarOutline(tree);
         const auto checkSearchBindings = [&] {
@@ -4134,6 +4370,7 @@ private slots:
         QTest::keyClicks(filter, "other");
         press(Qt::Key_Escape);
         {
+            const auto selection = tree->selectionModel()->selectedIndexes();
             const QPersistentModelIndex result = tree->highlightedIndex();
             auto* stale = tree->itemFromIndex(result);
             QVERIFY(stale);
@@ -4148,6 +4385,7 @@ private slots:
                 }
                 QCOMPARE(filter->text(), QStringLiteral("other"));
                 QCOMPARE(tree->highlightedIndex(), QModelIndex(result));
+                QCOMPARE(tree->selectionModel()->selectedIndexes(), selection);
                 QCOMPARE(tree->getCurrentPage(), channelArea);
             }
             QTest::keyClick(tree, Qt::Key_F, Qt::ShiftModifier);
@@ -4180,14 +4418,21 @@ private slots:
         }
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         QVERIFY(filter->text().isEmpty());
+        QCOMPARE(tree->currentIndex().data(SidebarItem::IdRole).toString(), QStringLiteral("channel_other"));
+        QVERIFY(tree->selectionModel()->isSelected(tree->currentIndex()));
         tree->setFocus();
         press(Qt::Key_Down);
         if (!tree->highlightedIndex().isValid()) press(Qt::Key_Up);
         QVERIFY(tree->highlightedIndex().isValid());
-        const auto chosen = tree->highlightedIndex().data(SidebarItem::IdRole).toString();
+        const QPersistentModelIndex highlighted = tree->highlightedIndex();
+        const auto chosen = highlighted.data(SidebarItem::IdRole).toString();
+        QSignalSpy activations(tree, &ChannelTree::channelActivated);
         QCOMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
         press(Qt::Key_Return);
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, chosen);
+        QCOMPARE(activations.count(), 1);
+        QCOMPARE(tree->currentIndex(), QModelIndex(highlighted));
+        QVERIFY(tree->selectionModel()->isSelected(highlighted));
         QVERIFY(!tree->highlightedIndex().isValid());
         routes.openChannel(QStringLiteral("channel_other"));
         QTRY_COMPARE(tree->getCurrentPage()->getChannel().id, QStringLiteral("channel_other"));
@@ -4237,6 +4482,7 @@ private slots:
         tree->setFocus();
         auto* stack = window.findChild<QStackedWidget*>("chatAreaStackedWidget");
         QVERIFY(stack);
+        server.collectionFixture = true;
         for (auto key : {Qt::Key_D, Qt::Key_S, Qt::Key_M}) {
             press(Qt::Key_G);
             QTest::keyClick(QApplication::focusWidget(), key, Qt::ShiftModifier);
@@ -4245,7 +4491,36 @@ private slots:
             QCOMPARE(collection->viewMode(), key == Qt::Key_D ? PostCollectionView::Mode::Drafts
                 : key == Qt::Key_S ? PostCollectionView::Mode::Saved : PostCollectionView::Mode::RecentMentions);
             QCOMPARE(collection->account(), &account);
-            QTRY_VERIFY(stack->hasFocus());
+            QVERIFY(collection->vimList());
+            QTRY_VERIFY(collection->vimList()->hasFocus());
+            auto* outline = collection->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly);
+            checkPaneEdges(outline);
+            QVERIFY(outline);
+            QCOMPARE(outline->geometry().bottom(), collection->rect().bottom());
+            if (key != Qt::Key_D) {
+                QTRY_VERIFY(collection->vimList()->itemCount() == 1);
+                QTRY_VERIFY(collection->vimList()->itemWidget(0));
+                auto* row = collection->vimList()->itemWidget(0);
+                for (auto* button : row->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly))
+                    QVERIFY(button->property(ThemeIconResourceProperty).toString() != QStringLiteral(":/icons/trash"));
+                auto* message = row->findChild<PostWidget*>();
+                QVERIFY(message);
+                message->setHovered(true, true);
+                auto* bookmark = collection->vimList()->findChild<QPushButton*>("postSaveButton");
+                QVERIFY(bookmark);
+                QVERIFY(!collection->findChild<QPushButton*>("postUnpinButton"));
+                QCOMPARE(bookmark->toolTip(), key == Qt::Key_S ? QStringLiteral("Remove from saved")
+                                                              : QStringLiteral("Save message"));
+                if (key == Qt::Key_S) {
+                    bookmark->click();
+                    QTRY_COMPARE(collection->vimList()->itemCount(), 0);
+                }
+            }
+            press(Qt::Key_F);
+            auto* hints = collection->findChild<QWidget*>("linkHintOverlay");
+            QVERIFY(hints && hints->isVisible());
+            QTest::keyClick(collection->vimList(), Qt::Key_BracketLeft, Qt::ControlModifier);
+            QVERIFY(!hints->isVisible());
         }
         auto* personal = backend.getStorage().addDirectChannel(
             {{"id", "personal"}, {"name", "user__user"}, {"type", "D"}});
@@ -4254,6 +4529,56 @@ private slots:
         QTest::keyClick(QApplication::focusWidget(), Qt::Key_P, Qt::ShiftModifier);
         QTRY_VERIFY(tree->getCurrentPage() && &tree->getCurrentPage()->getChannel() == personal);
         QTRY_VERIFY(tree->getCurrentPage()->chatLog()->hasFocus());
+
+        // Earlier composer exercises can leave other drafts ahead of this target.
+        for (const auto& oldDraft : account.drafts().drafts())
+            account.drafts().removeDraftByKey(oldDraft.key());
+        account.drafts().updateDraft(channel->id, rootId(102), QStringLiteral("Thread draft"), {});
+        press(Qt::Key_G);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_D, Qt::ShiftModifier);
+        auto* drafts = qobject_cast<PostCollectionView*>(stack->currentWidget());
+        QVERIFY(drafts);
+        QTRY_VERIFY(drafts->vimList()->hasFocus());
+        QTRY_VERIFY(drafts->vimList()->itemWidget(0) && drafts->vimList()->itemWidget(0)->isVisible());
+        auto* draftTitle = drafts->vimList()->itemWidget(0)->findChild<QAbstractButton*>("collectionTitle");
+        QVERIFY(draftTitle);
+        QTRY_VERIFY(!draftTitle->visibleRegion().isEmpty());
+        QCOMPARE(drafts->vimList()->itemCount(), 1);
+        QSignalSpy draftJump(drafts, &PostCollectionView::draftActivated);
+        auto* tabs = window.findChild<QTabBar*>("navigationTabs");
+        QVERIFY(tabs);
+        const int beforeTabs = tabs->count();
+        QTest::qWait(100);
+        QTest::keyClick(drafts->vimList(), Qt::Key_F, Qt::ShiftModifier);
+        press(Qt::Key_A);
+        QCOMPARE(draftJump.size(), 1);
+        QCOMPARE(draftJump.first().at(1).toString(), rootId(102));
+        QTRY_COMPARE(tabs->count(), beforeTabs + 1);
+        auto* opened = navigation.findThreadForAccount(account, channel->id, rootId(102));
+        QVERIFY(opened && opened->isVisible());
+        QTRY_COMPARE(opened->composer()->toPlainText(), QStringLiteral("Thread draft"));
+        QTRY_VERIFY(opened->composer()->hasFocus());
+        press(Qt::Key_X);
+        QVERIFY(opened->composer()->toPlainText().contains(QLatin1Char('x')));
+        QTest::keyClick(opened->composer(), Qt::Key_BracketLeft, Qt::ControlModifier);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_O, Qt::ControlModifier);
+        QTRY_VERIFY(drafts->isVisible());
+        QVERIFY(!tabs->isVisible());
+        for (int i = 0; i < 14; ++i)
+            account.drafts().updateDraft(channel->id, rootId(103 + i), QStringLiteral("Draft %1").arg(i), {});
+        press(Qt::Key_G);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_D, Qt::ShiftModifier);
+        QTRY_VERIFY(drafts->vimList()->hasFocus());
+        auto* draftScroll = drafts->vimList()->verticalScrollBar();
+        QTRY_VERIFY(draftScroll->maximum() > 0);
+        drafts->vimList()->scrollToIndex(0, LongListWidget::Alignment::Top);
+        QTRY_COMPARE(draftScroll->value(), 0);
+        press(Qt::Key_J);
+        QTRY_VERIFY(draftScroll->value() > 0);
+        QTest::keyClick(drafts->vimList(), Qt::Key_G, Qt::ShiftModifier);
+        QTRY_VERIFY(drafts->vimList()->isAtEnd());
+        press(Qt::Key_Up);
+        QTRY_VERIFY(!drafts->vimList()->isAtEnd());
     }
 
     void escapeClosesVisibleThreadWithoutDiscardingDrafts()
@@ -4484,6 +4809,58 @@ private slots:
         // DM is hidden and currentWidget() correctly reports Search.
         for (int i = 0; i < stack->count(); ++i)
             QCOMPARE(stack->widget(i)->isVisible(), stack->widget(i) == search);
+
+        auto* vim = VimOptions::enabled();
+        const auto previous = vim->value();
+        const auto restoreVim = qScopeGuard([&] { vim->setValue(previous); });
+        vim->setValue(false);
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(input->hasFocus());
+        vim->setValue(true);
+        QTest::mouseClick(button, Qt::LeftButton);
+        QTRY_VERIFY(input->hasFocus());
+        QTRY_VERIFY(input->findChild<QWidget*>("vimZone"));
+        server.collectionFixture = true;
+        QTest::keyClicks(input, "find");
+        QTest::keyClick(input, Qt::Key_Escape);
+        auto* results = search->vimList();
+        QVERIFY(results && results->hasFocus());
+        checkPaneEdges(search->findChild<QWidget*>("vimZone", Qt::FindDirectChildrenOnly));
+        QCOMPARE(input->toPlainText(), QStringLiteral("find"));
+        QTest::keyPress(results, Qt::Key_I);
+        QVERIFY(input->hasFocus());
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_I, Qt::NoModifier, QStringLiteral("i"), true);
+        QApplication::sendEvent(input, &repeat);
+        QTest::keyRelease(input, Qt::Key_I);
+        QCOMPARE(input->toPlainText(), QStringLiteral("find"));
+        auto* editor = dynamic_cast<InteractiveTextEdit*>(input);
+        QVERIFY(editor);
+        input->selectAll();
+        QTest::keyClicks(input, "in:");
+        QTRY_VERIFY(editor->completionPopupVisible());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(!editor->completionPopupVisible());
+        QVERIFY(input->hasFocus());
+        input->setPlainText(QStringLiteral("find"));
+        QTest::keyClick(input, Qt::Key_Return);
+        QTRY_COMPARE(results->itemCount(), 1);
+        QTRY_VERIFY(results->itemWidget(0));
+        QVERIFY(results->hasFocus());
+        auto* result = results->itemWidget(0);
+        auto* title = result->findChild<QAbstractButton*>("collectionTitle");
+        QVERIFY(title && title->isVisible() && !title->text().isEmpty());
+        auto* message = result->findChild<PostWidget*>();
+        QVERIFY(message && message->menuHintAnchor());
+        const auto buttons = result->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
+        QCOMPARE(buttons.size(), 1);
+        QCOMPARE(buttons.first()->property(ThemeIconResourceProperty).toString(),
+                 QStringLiteral(":/icons/message-balloon"));
+        QTest::keyClick(results, Qt::Key_F);
+        QTRY_VERIFY(results->findChild<QWidget*>("linkHintOverlay"));
+        QTest::keyClick(results, Qt::Key_Escape);
+        QCOMPARE(stack->currentWidget(), search);
+        QTest::keyClick(results, Qt::Key_Escape);
+        QTRY_VERIFY(stack->currentWidget() != search);
     }
 
     void findShortcutUsesFocusedConversationAndSearchesOlderReplies()
@@ -5753,6 +6130,11 @@ private slots:
         QSignalSpy requests(&navigation, &AppNavigationService::channelRequested);
         QSignalSpy tabs(&navigation, &AppNavigationService::tabRequested);
 
+        auto* links = MLOptions::instance()->optionObject<bool>(
+            OPEN_UNREAD_CONVERSATION_THREAD, OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
+        const auto previous = links->value();
+        const auto restoreLinks = qScopeGuard([&] { links->setValue(previous); });
+        links->setValue(true);
         // A regular permalink to the same root still opens its thread.
         navigation.openPost(id);
         QTRY_COMPARE(requests.size(), 1);
@@ -5773,10 +6155,32 @@ private slots:
         QCOMPARE(tabs.first().at(2).toString(), id);
 
         requests.clear();
+        tabs.clear();
+        SettingsWindow settings;
+        auto* toggle = settings.findChild<QCheckBox*>("openUnreadConversationThread");
+        QVERIFY(toggle && toggle->isChecked());
+        toggle->click();
+        settings.applyNewSettings();
+        QVERIFY(!links->value().toBool());
+        server.unreadRootTarget = id;
+        navigation.openPost(id);
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.first().at(1).toString(), id);
+        QVERIFY(requests.first().at(2).toString().isEmpty());
+        QVERIFY(requests.takeFirst().at(3).toStringList().contains(channelPostId(5)));
+        QVERIFY(navigation.openPostInTab(channelPostId(8)));
+        QTRY_COMPARE(tabs.size(), 1);
+        QVERIFY(tabs.first().at(1).toString().isEmpty());
+        QCOMPARE(tabs.first().at(2).toString(), channelPostId(8));
+
         auto reply = channelPost(13);
         reply.insert("root_id", id);
         auto* cachedReply = channel->addPost(reply);
         QVERIFY(cachedReply && cachedReply->root_id == id);
+        navigation.openPost(channelPostId(13));
+        QTRY_COMPARE(requests.size(), 1);
+        QCOMPARE(requests.first().at(1).toString(), channelPostId(13));
+        QCOMPARE(requests.takeFirst().at(2).toString(), id);
         account.setThreadMode(channel->id, ThreadDisplayMode::Inline);
         navigation.openPost(channelPostId(13));
         QTRY_COMPARE(requests.size(), 1);
@@ -7116,7 +7520,9 @@ private slots:
             window.setPalette(palette);
             const auto expected = scheme == QStringLiteral("light") || scheme == QStringLiteral("default")
                     || scheme == QStringLiteral("nordic") ? palette.color(QPalette::Base) : colors.chat.background;
-            for (auto* viewport : {tree->viewport(), activity->viewport()}) {
+            for (QTreeView* list : {static_cast<QTreeView*>(tree), static_cast<QTreeView*>(activity)}) {
+                QCOMPARE(list->frameWidth(), 0);
+                auto* viewport = list->viewport();
                 QCOMPARE(viewport->backgroundRole(), QPalette::Base);
                 QTRY_VERIFY(viewport->autoFillBackground());
                 QTRY_COMPARE(viewport->palette().color(QPalette::Base), expected);
@@ -7128,9 +7534,15 @@ private slots:
                     tabs->setCurrentWidget(activityPage);
                 QTRY_VERIFY(viewport->isVisible());
                 const auto image = window.grab().toImage();
-                const auto point = viewport->mapTo(&window, viewport->rect().center());
-                QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
+                for (int x : {0, list->width() / 2, list->width() - 1}) {
+                    const auto point = list->mapTo(&window, QPoint(x, list->height() / 2));
+                    QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
+                }
             }
+            int buttonWidth = 0;
+            for (auto* shortcut : bar->findChildren<QPushButton*>())
+                buttonWidth += shortcut->width();
+            QCOMPARE(buttonWidth, bar->width());
             QCOMPARE(bar->palette().color(QPalette::Window),
                      bar->parentWidget()->palette().color(QPalette::Window));
         }
@@ -7175,7 +7587,16 @@ private slots:
 
         auto* bar = window.findChild<QWidget*>("sidebarDestinationBar");
         QVERIFY(bar);
-        QCOMPARE(bar->findChildren<QPushButton*>().size(), 4);
+        const auto shortcuts = bar->findChildren<QPushButton*>();
+        QCOMPARE(shortcuts.size(), 4);
+        const int growth = qMax(0, QFontMetrics(QApplication::font()).height() - 20);
+        for (auto* shortcut : shortcuts) {
+            QVERIFY(shortcut->property(ThemeIconFullSelectionProperty).toBool());
+            const int extent = (shortcut->objectName() == QStringLiteral("sidebarSaved") ? 19 : 21) + growth;
+            QCOMPARE(shortcut->iconSize(), QSize(extent, extent));
+            if (shortcut->objectName() != QStringLiteral("sidebarDrafts"))
+                QVERIFY(!shortcut->property(ThemeIconCountProperty).isValid());
+        }
         const int footerHeight = bar->height();
         for (int kind : {SidebarItem::PersonalDestination, SidebarItem::DraftsDestination,
                          SidebarItem::SavedDestination, SidebarItem::RecentMentionsDestination}) {

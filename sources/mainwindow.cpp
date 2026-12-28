@@ -689,6 +689,7 @@ void MainWindow::setupChannelTabs()
     // stylesheet prevents it from inheriting the new palette correctly.
     teamToolbar->installEventFilter(this);
     channelsLayout->addWidget(teamToolbar);
+    ui->channelList->setFrameShape(QFrame::NoFrame);
     channelsLayout->addWidget(ui->channelList, 1);
 
     // Reuse the existing Following projection inside the Activity tab. The
@@ -752,6 +753,7 @@ void MainWindow::setupChannelTabs()
     _unreadMutedButton->setChecked(savedFilters.muted);
 
     recentChannels = new ChannelQuickList(_unreadPage);
+    recentChannels->setFrameShape(QFrame::NoFrame);
     recentChannels->setObjectName(QStringLiteral("unreadSidebarList"));
     unreadLayout->addWidget(recentChannels, 1);
     connect(recentChannels, &ChannelQuickList::unreadCountChanged, markActivityRead,
@@ -1015,14 +1017,24 @@ void MainWindow::openSidebarResult(SidebarTreeView* tree, const QModelIndex& ind
 {
     auto* item = tree->itemFromIndex(index);
     if (!item) return;
+    const QPersistentModelIndex target(index);
     const bool opened = tree == recentChannels
         ? (newTab ? recentChannels->openItemInTab(item) : recentChannels->activateItem(item))
         : tree == ui->channelList && (newTab ? ui->channelList->openItemInTab(item)
                                              : ui->channelList->activateChannelItem(item));
-    if (opened) {
-        tree->clearHighlight();
-        clearSidebarSearch();
+    if (!opened) return;
+    // Update unread retention before clearing the filter can hide the row.
+    if (!newTab && target.isValid()) {
+        auto* row = tree->itemFromIndex(target);
+        if (tree == recentChannels)
+            tree->setCurrentItem(row);
+        else
+            ui->channelList->projectSelection(row);
     }
+    tree->clearHighlight();
+    clearSidebarSearch();
+    if (!newTab && tree == ui->channelList && !target.isValid())
+        ui->channelList->projectOpenConversation();
 }
 
 bool MainWindow::handleSidebarSearchKey(QWidget* target, QKeyEvent* key)
@@ -1307,7 +1319,7 @@ void MainWindow::showCollectionPage(PostCollectionView* page)
     if (ui->chatAreaStackedWidget->indexOf(page) < 0) {
         ui->chatAreaStackedWidget->addWidget(page);
     }
-    ui->chatAreaStackedWidget->setCurrentWidget(page);
+    NavigationUiController::instance(*this).presentCollection(page);
 }
 
 void MainWindow::openMessageSearch()

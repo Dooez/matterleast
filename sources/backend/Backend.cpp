@@ -957,6 +957,8 @@ void Backend::resetSession(bool clearStorage)
 
     // Permanent protocol connections survive reset. Session consumers use
     // sessionEnding and their own receiver contexts for cancellation.
+    // Transport reset discards callbacks that normally release pending pins.
+    _pendingPins.clear();
     _flaggedPostIds.clear();
     _networkSession.clearToken();
 
@@ -1924,26 +1926,42 @@ void Backend::setPostPinned(const QString& postId, const QString& channelId, boo
 
 void Backend::setPostPinnedChecked(const QString& postId, const QString& channelId, bool pinned, std::function<void(bool)> done)
 {
+    const QPointer<BackendChannel> target(storage.getChannelById(channelId));
     if (_sessionEndingNotified || _networkSession.retired() || postId.isEmpty()
-        || !storage.getChannelById(channelId)) {
+        || !target || pinChangePending(postId)) {
         if (done) done(false);
         return;
     }
+    _pendingPins.insert(postId);
+    emit pinPendingChanged(postId);
+    const auto finish = [this, postId] {
+        _pendingPins.remove(postId);
+        emit pinPendingChanged(postId);
+    };
     NetworkRequest request(_networkSession, QStringLiteral("posts/") + postId
         + (pinned ? QStringLiteral("/pin") : QStringLiteral("/unpin")));
     httpConnector.post(request, QByteArray(), HttpResponseCallback(
-        [this, postId, channelId, pinned, done](const QJsonDocument&, const QNetworkReply& reply) {
+        [this, target, postId, pinned, done = std::move(done), finish](const QJsonDocument&, const QNetworkReply& reply) {
             const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (_sessionEndingNotified || _networkSession.retired()
-                || reply.error() != QNetworkReply::NoError || status < 200 || status >= 300) {
-                if (done) done(false);
-                return;
+            const bool success = !_sessionEndingNotified && !_networkSession.retired()
+                && reply.error() == QNetworkReply::NoError && status >= 200 && status < 300;
+            if (success && target) {
+                target->setPostPinned(postId, pinned);
+                retrieveChannelPinnedPosts(*target, [this, postId, pinned, target, finish](bool refreshed) {
+                    // A pinned snapshot can outlive its resident post. Keep a
+                    // confirmed unpin even when the follow-up GET fails.
+                    if (!refreshed && !pinned && target && !_sessionEndingNotified) {
+                        auto& posts = target->pinnedPosts;
+                        const auto count = posts.size();
+                        posts.remove_if([&postId](const auto& item) { return item && item->id == postId; });
+                        if (posts.size() != count) emit target->onPinnedPostsReceived();
+                    }
+                    finish();
+                });
+            } else {
+                finish();
             }
-            if (auto* channel = storage.getChannelById(channelId)) {
-                channel->setPostPinned(postId, pinned);
-                retrieveChannelPinnedPosts(*channel);
-            }
-            if (done) done(true);
+            if (done) done(success);
         }));
 }
 
