@@ -18,6 +18,7 @@
  */
 
 #include "ui/ContextMenus.h"
+#include "ui/WorkProfileEditor.h"
 #include "navigation/VimOptions.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -412,6 +413,10 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
         }
         addSettingsPage(page, descriptor.value("title").toString());
     }
+#ifdef MATTERLEAST_HAS_DIRECTORY
+    if (auto* work = WorkProfileEditor::settingsPage(accounts, this))
+        addSettingsPage(work, WorkProfileEditor::tr("Work profile"));
+#endif
     addSettingsPage(Shortcuts::makePage(pages_, &shortcutEditors_),
                     Shortcuts::title(Shortcuts::commands[Shortcuts::Help].title));
     if (sections_->count())

@@ -13158,4 +13158,177 @@ Failed to change plugin state.</source>
         <translation>Cannot finalize verified update package: %1</translation>
     </message>
 </context>
+<context>
+    <name>FirstRun</name>
+    <message>
+        <source>Choose your chat appearance</source>
+        <translation>Choose your chat appearance</translation>
+    </message>
+    <message>
+        <source>Current settings</source>
+        <translation>Current settings</translation>
+    </message>
+    <message>
+        <source>User A</source>
+        <translation>User A</translation>
+    </message>
+    <message>
+        <source>Ready for the call?</source>
+        <translation>Ready for the call?</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>You</translation>
+    </message>
+    <message>
+        <source>Yes, joining now.</source>
+        <translation>Yes, joining now.</translation>
+    </message>
+    <message>
+        <source>Other addresses for %1 (optional). Enter one HTTP or HTTPS URL per line.</source>
+        <translation>Other addresses for %1 (optional). Enter one HTTP or HTTPS URL per line.</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Skip</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Finish</translation>
+    </message>
+    <message>
+        <source>Could not save addresses. Check each URL and try again.</source>
+        <translation>Could not save addresses. Check each URL and try again.</translation>
+    </message>
+</context>
+<context>
+    <name>Mattermost::ActiveDirectory</name>
+    <message>
+        <source>Manager: %1</source>
+        <translation>Manager: %1</translation>
+    </message>
+    <message>
+        <source>Matched by email (%1)</source>
+        <translation>Matched by email (%1)</translation>
+    </message>
+    <message>
+        <source>The directory plugin is unavailable.</source>
+        <translation>The directory plugin is unavailable.</translation>
+    </message>
+    <message>
+        <source>Active Directory is off.</source>
+        <translation>Active Directory is off.</translation>
+    </message>
+    <message>
+        <source>Cannot verify Active Directory. Check your Kerberos ticket, domain DNS and LDAPS certificate.</source>
+        <translation>Cannot verify Active Directory. Check your Kerberos ticket, domain DNS and LDAPS certificate.</translation>
+    </message>
+    <message>
+        <source>Domain account or secure directory unavailable. Active Directory is off.</source>
+        <translation>Domain account or secure directory unavailable. Active Directory is off.</translation>
+    </message>
+    <message>
+        <source>Connected to %1 as %2</source>
+        <translation>Connected to %1 as %2</translation>
+    </message>
+</context>
+<context>
+    <name>WorkProfileEditor</name>
+    <message>
+        <source>Use your system sign-in to look up colleagues for @%1 on %2. Names change only on this device.</source>
+        <translation>Use your system sign-in to look up colleagues for @%1 on %2. Names change only on this device.</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatic</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>Display name</translation>
+    </message>
+    <message>
+        <source>Russian full name from description</source>
+        <translation>Russian full name from description</translation>
+    </message>
+    <message>
+        <source>Common name</source>
+        <translation>Common name</translation>
+    </message>
+    <message>
+        <source>Name source</source>
+        <translation>Name source</translation>
+    </message>
+    <message>
+        <source>Surname Given name Patronymic</source>
+        <translation>Surname Given name Patronymic</translation>
+    </message>
+    <message>
+        <source>Surname Given name</source>
+        <translation>Surname Given name</translation>
+    </message>
+    <message>
+        <source>Given name Surname</source>
+        <translation>Given name Surname</translation>
+    </message>
+    <message>
+        <source>Surname G. P.</source>
+        <translation>Surname G. P.</translation>
+    </message>
+    <message>
+        <source>Russian names in chats</source>
+        <translation>Russian names in chats</translation>
+    </message>
+    <message>
+        <source>Automatic uses the Russian full name when available, then the display name or common name. Profiles keep the full name.</source>
+        <translation>Automatic uses the Russian full name when available, then the display name or common name. Profiles keep the full name.</translation>
+    </message>
+    <message>
+        <source>Preview: %1</source>
+        <translation>Preview: %1</translation>
+    </message>
+    <message>
+        <source>Try work email if login lookup fails</source>
+        <translation>Try work email if login lookup fails</translation>
+    </message>
+    <message>
+        <source>Sends a colleague’s work email to the directory only if the login has no match.</source>
+        <translation>Sends a colleague’s work email to the directory only if the login has no match.</translation>
+    </message>
+    <message>
+        <source>Search the directory when starting a chat</source>
+        <translation>Search the directory when starting a chat</translation>
+    </message>
+    <message>
+        <source>Search sends typed names to your directory and up to 10 matching logins to this server. Use the Russian name source for search only if description is indexed.</source>
+        <translation>Search sends typed names to your directory and up to 10 matching logins to this server. Use the Russian name source for search only if description is indexed.</translation>
+    </message>
+    <message>
+        <source>Disconnect directory</source>
+        <translation>Disconnect directory</translation>
+    </message>
+    <message>
+        <source>Connect directory</source>
+        <translation>Connect directory</translation>
+    </message>
+    <message>
+        <source>Checking your domain account…</source>
+        <translation>Checking your domain account…</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Work profile</source>
+        <translation>Work profile</translation>
+    </message>
+</context>
 </TS>

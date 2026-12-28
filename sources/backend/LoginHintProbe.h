@@ -15,15 +15,22 @@ class LoginHintProbe final : public QObject
 public:
     explicit LoginHintProbe(QObject* parent = nullptr) : QObject(parent) {}
     static QString genericHint() { return QCoreApplication::translate("LoginHintProbe", "Username or email"); }
-    static QString hint(const QJsonObject& config)
+    struct PasswordMethods {
+        bool email, username, ldap;
+        bool available() const { return email || username || ldap; }
+    };
+    static PasswordMethods passwordMethods(const QJsonObject& config)
     {
         const auto flag = [&config](const char* key) {
             const auto value = config.value(QLatin1String(key));
             return value.toBool() || value.toString().compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
         };
-        const bool email = flag("EnableSignInWithEmail");
-        const bool username = flag("EnableSignInWithUsername");
-        const bool ldap = flag("EnableSignInWithLDAP");
+        return {flag("EnableSignInWithEmail"), flag("EnableSignInWithUsername"),
+                flag("EnableLdap") || flag("EnableSignInWithLDAP")};
+    }
+    static QString hint(const QJsonObject& config)
+    {
+        const auto [email, username, ldap] = passwordMethods(config);
         if (ldap && !email && !username) {
             const QString label = config.value(QStringLiteral("LdapLoginFieldName")).toString().simplified();
             return label.isEmpty() ? QCoreApplication::translate("LoginHintProbe", "LDAP login") : label.left(80);
@@ -39,7 +46,8 @@ public:
         ++generation_;
         if (reply_) reply_->abort();
     }
-    void request(const QString& server, std::function<void(const QString&)> done)
+    void request(const QString& server, std::function<void(const QString&)> done,
+                 std::function<void(const QJsonObject&)> configReady = {})
     {
         cancel();
         done(genericHint());
@@ -65,10 +73,12 @@ public:
             if (reply->bytesAvailable() > 128 * 1024) reply->abort();
         });
         QTimer::singleShot(5000, reply, [reply] { if (reply->isRunning()) reply->abort(); });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, generation, done = std::move(done)] {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, generation, done = std::move(done), configReady] {
             if (generation == generation_ && reply->error() == QNetworkReply::NoError
                 && reply->bytesAvailable() <= 128 * 1024) {
-                done(hint(QJsonDocument::fromJson(reply->readAll()).object()));
+                const auto config = QJsonDocument::fromJson(reply->readAll()).object();
+                done(hint(config));
+                if (configReady && generation == generation_) configReady(config);
             }
             reply->deleteLater();
         });

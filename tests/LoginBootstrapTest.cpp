@@ -1,4 +1,10 @@
 #include <QtTest>
+#include <future>
+#include <QStackedWidget>
+#include <QComboBox>
+#include "ui/FirstRun.h"
+#include "ui/WorkProfileEditor.h"
+#include "backend/DirectoryPolicy.h"
 #include <QPlainTextEdit>
 
 #include <QApplication>
@@ -19,6 +25,8 @@
 #include "backend/Backend.h"
 #include "backend/LocalMessageCrypto.h"
 #include "login/LoginDialog.h"
+#include "login/DesktopSso.h"
+#include "backend/LoginHintProbe.h"
 #include "backend/Account.h"
 #include "backend/AccountManager.h"
 #include "migrations/MigrationManager.h"
@@ -98,6 +106,175 @@ private slots:
         QStandardPaths::setTestModeEnabled(true);
     }
 
+    void browserSsoPreservesPasswordChoices()
+    {
+        QJsonObject config{{"EnableSaml", "true"}, {"EnableLdap", "false"},
+                           {"EnableSignInWithEmail", false}, {"EnableSignInWithUsername", "false"}};
+        QVERIFY(BrowserSso::autoStart(config, BrowserSso::providers(config)));
+        auto multiple = config;
+        multiple.insert("EnableSignUpWithOpenId", true);
+        QVERIFY(!BrowserSso::autoStart(multiple, BrowserSso::providers(multiple)));
+        QCOMPARE(BrowserSso::providerName(BrowserSso::providers(multiple).last()), QStringLiteral("OpenID Connect"));
+        for (const auto* key : {"EnableLdap", "EnableSignInWithLDAP", "EnableSignInWithEmail", "EnableSignInWithUsername"}) {
+            auto mixed = config;
+            mixed.insert(QLatin1String(key), "true");
+            QVERIFY(!BrowserSso::autoStart(mixed, BrowserSso::providers(mixed)));
+            QCOMPARE(DesktopSso::providers(mixed), QStringList{QStringLiteral("/login/sso/saml")});
+        }
+        config.insert("EnableLdap", true);
+        QVERIFY(LoginHintProbe::passwordMethods(config).available());
+    }
+
+    void browserSsoRejectsUnrelatedBrowserReplies()
+    {
+        const auto base = DesktopSso::baseUrl("https://chat.example.invalid/team/");
+        QCOMPARE(base.path(), QStringLiteral("/team"));
+        QVERIFY(DesktopSso::baseUrl("http://chat.example.invalid").isEmpty());
+        QVERIFY(DesktopSso::baseUrl("https://user@chat.example.invalid").isEmpty());
+        QVERIFY(DesktopSso::baseUrl("https://chat.example.invalid/?next=a").isEmpty());
+        QCOMPARE(DesktopSso::providers({{"EnableSaml", "true"}, {"EnableSignUpWithOpenId", false}}),
+                 QStringList{QStringLiteral("/login/sso/saml")});
+        QCOMPARE(DesktopSso::providers({{"EnableSaml", true}, {"EnableSignUpWithOpenId", "true"}}).size(), 2);
+        QVERIFY(DesktopSso::providers({{"EnableLdap", "true"}}).isEmpty());
+        BrowserSso attempt(nullptr);
+        const auto start = attempt.begin(base, "/oauth/openid/login", [](BackendLoginData) {});
+        QCOMPARE(start.path(), QStringLiteral("/team/oauth/openid/login"));
+        const auto state = QUrlQuery(start).queryItemValue("desktop_token");
+        QCOMPARE(state.size(), 64);
+        const auto suffix = "/login/desktop?client_token=" + state + "&server_token=sample";
+        const auto link = "mattermost://chat.example.invalid/team" + suffix;
+        QCOMPARE(DesktopSso::code(base, state, QUrl(link)), QStringLiteral("sample"));
+        QVERIFY(DesktopSso::code(base, "stale", QUrl(link)).isEmpty());
+        QVERIFY(!attempt.receive(QUrl("mattermost://other.example.invalid/team" + suffix)));
+        QVERIFY(!attempt.receive(QUrl("mattermost://chat.example.invalid" + suffix)));
+        QVERIFY(!attempt.receive(QUrl(link + "&server_token=other")));
+        QVERIFY(!attempt.receive(QUrl(link + "&client_token=other")));
+        QVERIFY(attempt.awaitingReturn());
+        attempt.stop();
+        QVERIFY(!attempt.awaitingReturn());
+        QVERIFY(!attempt.receive(QUrl(link)));
+        const auto retry = attempt.begin(base, "/oauth/openid/login", [](BackendLoginData) {});
+        QVERIFY(QUrlQuery(retry).queryItemValue("desktop_token") != state);
+        QVERIFY(!attempt.receive(QUrl(link)));
+        QVERIFY(attempt.awaitingReturn());
+    }
+
+    void desktopSsoRoutesOnlyToPendingAttempt()
+    {
+        QTcpServer target;
+        QVERIFY(target.listen(QHostAddress::LocalHost));
+        DesktopSso attempt(nullptr);
+        const QUrl base(QStringLiteral("https://127.0.0.1:%1").arg(target.serverPort()));
+        const auto start = attempt.begin(base, "/login/sso/saml", [](BackendLoginData) {});
+        const auto state = QUrlQuery(start).queryItemValue("desktop_token");
+        const auto link = "mattermost://" + base.authority() + "/login/desktop?client_token="
+            + state + "&server_token=sample";
+        // The browser handler runs independently of the receiving event loop.
+        auto sender = std::async(std::launch::async, [link] { return DesktopSso::forward(link); });
+        QTRY_VERIFY(target.hasPendingConnections());
+        QVERIFY(sender.get());
+        QVERIFY(!attempt.receive(QUrl(link)));
+        attempt.stop();
+    }
+
+    void firstLoginStaysInChatUntilConnected_data()
+    {
+        QTest::addColumn<bool>("navigate");
+        QTest::newRow("finish") << false;
+        QTest::newRow("open-chat") << true;
+    }
+
+    void firstLoginStaysInChatUntilConnected()
+    {
+        QFETCH(bool, navigate);
+        SessionTokenStore::useInMemoryBackendForTests(true);
+        LoginHttpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AccountManager manager;
+        QStackedWidget stack;
+        stack.resize(1100, 800);
+        stack.show();
+        showFirstRun(stack, manager);
+        showFirstRun(stack, manager);
+        QCOMPARE(stack.count(), 1);
+        auto* login = stack.findChild<LoginDialog*>();
+        QVERIFY(login);
+        QTRY_VERIFY(login->isVisible());
+        QVERIFY(!login->isWindow());
+        QVERIFY(login->width() < stack.width());
+        QVERIFY(login->findChild<QPushButton*>("cancel_pushButton")->isHidden());
+        login->reject();
+        QVERIFY(login->isVisible());
+        auto* url = login->findChild<QLineEdit*>("domain_lineEdit");
+        url->setText(QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()));
+        login->findChild<QLineEdit*>("username_lineEdit")->setText(QStringLiteral("test-user"));
+        auto* password = login->findChild<QLineEdit*>("password_lineEdit");
+        password->setText(QStringLiteral("test-password"));
+        auto* submit = login->findChild<QPushButton*>("login_pushButton");
+        submit->click();
+        QVERIFY(!submit->isEnabled());
+        QTRY_VERIFY(submit->isEnabled());
+        QVERIFY(manager.empty());
+        QVERIFY(login->isVisible());
+        QCOMPARE(password->text(), QStringLiteral("test-password"));
+        server.offline = false;
+        submit->click();
+        QTRY_VERIFY(stack.findChild<QWidget*>("chatPreview"));
+        auto* preview = stack.findChild<QWidget*>("chatPreview");
+        QVERIFY(preview->isVisible());
+        if (navigate) {
+            auto* chat = new QWidget;
+            stack.addWidget(chat);
+            stack.setCurrentWidget(chat);
+            QCOMPARE(stack.currentWidget(), chat);
+            QCOMPARE(stack.count(), 1);
+            QTRY_VERIFY(!stack.findChild<QWidget*>("chatPreview"));
+            return;
+        }
+        auto* theme = stack.findChild<QComboBox*>("firstChatTheme");
+        theme->setCurrentIndex(1);
+        QVERIFY(!preview->findChild<QLabel*>()->styleSheet().isEmpty());
+        theme->setCurrentIndex(0);
+        QVERIFY(preview->findChild<QLabel*>()->styleSheet().isEmpty());
+        auto* next = stack.findChild<QPushButton*>("firstNext");
+        next->click();
+        auto* mirrors = stack.findChild<QPlainTextEdit*>("firstMirrors");
+        QVERIFY(mirrors->isVisible());
+#ifdef MATTERLEAST_HAS_DIRECTORY
+        auto* account = manager.allAccounts().first();
+        auto* service = ActiveDirectory::forSession(account->backend());
+        QVERIFY(service);
+        // Exercise the shared editor without a live domain or an installed module.
+        WorkProfileEditor editor(*account, *service, nullptr);
+        auto* source = editor.findChild<QComboBox*>("workNameSource");
+        auto* format = editor.findChild<QComboBox*>("workNameFormat");
+        auto* sample = editor.findChild<QLabel*>("workNamePreview");
+        QVERIFY(source && format && sample);
+        const int previous = service->nameFormat();
+        source->setCurrentIndex(source->findData(int(DirectoryPolicy::Display)));
+        QVERIFY(!format->isEnabled());
+        source->setCurrentIndex(source->findData(int(DirectoryPolicy::Automatic)));
+        QVERIFY(format->isEnabled());
+        format->setCurrentIndex(DirectoryPolicy::Initials);
+        QVERIFY(sample->text().contains(QStringLiteral("Фамилия И. О.")));
+        QCOMPARE(service->nameFormat(), previous);
+        editor.save();
+        QCOMPARE(service->nameFormat(), int(DirectoryPolicy::Initials));
+        WorkProfileEditor reopened(*account, *service, nullptr);
+        QCOMPARE(reopened.findChild<QComboBox*>("workNameFormat")->currentIndex(), int(DirectoryPolicy::Initials));
+        QVERIFY(!service->enabled());
+#endif
+        mirrors->setPlainText(QStringLiteral("ftp://invalid.example"));
+        next->click();
+        QVERIFY(mirrors->isVisible());
+        mirrors->setPlainText(QStringLiteral("https://mirror.example"));
+        next->click();
+        QCOMPARE(stack.count(), 0);
+        QCOMPARE(manager.allAccounts().first()->record()->mirrors.size(), 1);
+        showFirstRun(stack, manager);
+        QCOMPARE(stack.count(), 0);
+    }
+
     void signInTabOrderMatchesVisibleFields()
     {
         LoginDialog dialog(nullptr);
@@ -123,6 +300,36 @@ private slots:
                 next = next->nextInFocusChain();
             QCOMPARE(next, expected);
         }
+    }
+
+    void firstLoginTabOrderFollowsVisibleSsoActions()
+    {
+        QWidget host;
+        LoginDialog dialog(&host);
+        dialog.embed();
+        auto* password = dialog.findChild<QLineEdit*>("password_lineEdit");
+        auto* sso = dialog.findChild<QPushButton*>("firstLoginSso");
+        auto* paste = dialog.findChild<QPushButton*>("firstLoginPasteReturnUrl");
+        auto* login = dialog.findChild<QPushButton*>("login_pushButton");
+        QVERIFY(password && sso && paste && login);
+        host.show();
+        host.activateWindow();
+        password->setFocus();
+        QTRY_VERIFY(password->hasFocus());
+        QTest::keyClick(password, Qt::Key_Tab);
+        QVERIFY(login->hasFocus());
+        sso->show();
+        QTest::keyClick(login, Qt::Key_Tab, Qt::ShiftModifier);
+        QVERIFY(sso->hasFocus());
+        QTest::keyClick(sso, Qt::Key_Tab, Qt::ShiftModifier);
+        QVERIFY(password->hasFocus());
+        QTest::keyClick(password, Qt::Key_Tab);
+        QVERIFY(sso->hasFocus());
+        paste->show();
+        QTest::keyClick(sso, Qt::Key_Tab);
+        QVERIFY(paste->hasFocus());
+        QTest::keyClick(paste, Qt::Key_Tab);
+        QVERIFY(login->hasFocus());
     }
 
     void rejectsFailedAndIdentityFreeResponses()

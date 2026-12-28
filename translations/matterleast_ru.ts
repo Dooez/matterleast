@@ -2834,6 +2834,30 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Signing in…</source>
+        <translation>Вход…</translation>
+    </message>
+    <message>
+        <source>Cancel SSO</source>
+        <translation>Отменить вход через SSO</translation>
+    </message>
+    <message>
+        <source>Paste return URL</source>
+        <translation>Вставить ссылку из браузера</translation>
+    </message>
+    <message>
+        <source>Complete sign-in in your browser. If the app does not reopen, copy the final page URL and paste it here.</source>
+        <translation>Завершите вход в браузере. Если приложение не откроется, скопируйте адрес последней страницы и вставьте его здесь.</translation>
+    </message>
+    <message>
+        <source>Sign in with %1</source>
+        <translation>Войти через %1</translation>
+    </message>
+    <message>
+        <source>Sign in with SSO</source>
+        <translation>Войти через SSO</translation>
+    </message>
+    <message>
         <source>Updates</source>
         <translation>Обновления</translation>
     </message>
@@ -5415,6 +5439,30 @@
 <context>
     <name>Mattermost::LoginDialog</name>
     <message>
+        <source>Could not open the browser.</source>
+        <translation>Не удалось открыть браузер.</translation>
+    </message>
+    <message>
+        <source>SSO did not finish. Try again or sign in manually.</source>
+        <translation>Вход через SSO не завершён. Повторите попытку или войдите вручную.</translation>
+    </message>
+    <message>
+        <source>Use the return URL from this sign-in attempt.</source>
+        <translation>Вставьте адрес страницы завершения текущего входа.</translation>
+    </message>
+    <message>
+        <source>Paste return URL from browser</source>
+        <translation>Вставить ссылку из браузера</translation>
+    </message>
+    <message>
+        <source>Choose a provider</source>
+        <translation>Выберите службу входа</translation>
+    </message>
+    <message>
+        <source>Sign in with SSO</source>
+        <translation>Войти через SSO</translation>
+    </message>
+    <message>
         <source>Enter one HTTP or HTTPS mirror URL per line without credentials, query or fragment.</source>
         <translation>Введите по одному URL зеркала HTTP или HTTPS на строку без учётных данных, параметров и фрагмента.</translation>
     </message>
@@ -6296,6 +6344,18 @@ Channel: %3</source>
 </context>
 <context>
     <name>Mattermost::MobileController</name>
+    <message>
+        <source>Could not open the browser.</source>
+        <translation>Не удалось открыть браузер.</translation>
+    </message>
+    <message>
+        <source>SSO did not finish. Try again or sign in manually.</source>
+        <translation>Вход через SSO не завершён. Повторите попытку или войдите вручную.</translation>
+    </message>
+    <message>
+        <source>Use the return URL from this sign-in attempt.</source>
+        <translation>Вставьте адрес страницы завершения текущего входа.</translation>
+    </message>
     <message>
         <source>Enter one HTTP or HTTPS mirror URL per line without credentials, query or fragment.</source>
         <translation>Введите по одному URL зеркала HTTP или HTTPS на строку без учётных данных, параметров и фрагмента.</translation>
@@ -12635,6 +12695,50 @@ Failed to change plugin state.</source>
         <source>Start or open a direct message</source>
         <translation>Начать или открыть личный разговор</translation>
     </message>
+    <message>
+        <source>Active Directory</source>
+        <translation>Active Directory</translation>
+    </message>
+    <message>
+        <source>Linked login</source>
+        <translation>Привязанный логин</translation>
+    </message>
+    <message>
+        <source>Matched by email</source>
+        <translation>Логин по почте</translation>
+    </message>
+    <message>
+        <source>E-mail</source>
+        <translation>Эл. почта</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>Телефон</translation>
+    </message>
+    <message>
+        <source>Office</source>
+        <translation>Офис</translation>
+    </message>
+    <message>
+        <source>City</source>
+        <translation>Город</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Руководитель</translation>
+    </message>
+    <message>
+        <source>Company</source>
+        <translation>Компания</translation>
+    </message>
+    <message>
+        <source>Department</source>
+        <translation>Отдел</translation>
+    </message>
+    <message>
+        <source>Full Name</source>
+        <translation>Полное имя</translation>
+    </message>
 </context>
 <context>
     <name>UserProfilePopup</name>
@@ -13496,6 +13600,179 @@ Failed to change plugin state.</source>
     <message>
         <source>Cannot finalize verified update package: %1</source>
         <translation>Не удалось сохранить проверенный пакет обновления. %1</translation>
+    </message>
+</context>
+<context>
+    <name>FirstRun</name>
+    <message>
+        <source>Choose your chat appearance</source>
+        <translation>Выберите оформление чата</translation>
+    </message>
+    <message>
+        <source>Current settings</source>
+        <translation>Текущие настройки</translation>
+    </message>
+    <message>
+        <source>User A</source>
+        <translation>Пользователь А</translation>
+    </message>
+    <message>
+        <source>Ready for the call?</source>
+        <translation>Готовы к звонку?</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Вы</translation>
+    </message>
+    <message>
+        <source>Yes, joining now.</source>
+        <translation>Да, уже подключаюсь.</translation>
+    </message>
+    <message>
+        <source>Other addresses for %1 (optional). Enter one HTTP or HTTPS URL per line.</source>
+        <translation>Другие адреса сервера %1 (необязательно). Укажите по одному HTTP- или HTTPS-адресу в строке.</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Пропустить</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Далее</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Could not save addresses. Check each URL and try again.</source>
+        <translation>Не удалось сохранить адреса. Проверьте каждый URL и повторите попытку.</translation>
+    </message>
+</context>
+<context>
+    <name>Mattermost::ActiveDirectory</name>
+    <message>
+        <source>Manager: %1</source>
+        <translation>Руководитель: %1</translation>
+    </message>
+    <message>
+        <source>Matched by email (%1)</source>
+        <translation>Совпадение по почте (%1)</translation>
+    </message>
+    <message>
+        <source>The directory plugin is unavailable.</source>
+        <translation>Плагин корпоративного справочника недоступен.</translation>
+    </message>
+    <message>
+        <source>Active Directory is off.</source>
+        <translation>Корпоративный справочник отключён.</translation>
+    </message>
+    <message>
+        <source>Cannot verify Active Directory. Check your Kerberos ticket, domain DNS and LDAPS certificate.</source>
+        <translation>Не удалось проверить Active Directory. Проверьте билет Kerberos, DNS домена и сертификат LDAPS.</translation>
+    </message>
+    <message>
+        <source>Domain account or secure directory unavailable. Active Directory is off.</source>
+        <translation>Доменная учётная запись или защищённый справочник недоступны. Подключение отключено.</translation>
+    </message>
+    <message>
+        <source>Connected to %1 as %2</source>
+        <translation>Подключено к %1 от имени %2</translation>
+    </message>
+</context>
+<context>
+    <name>WorkProfileEditor</name>
+    <message>
+        <source>Use your system sign-in to look up colleagues for @%1 on %2. Names change only on this device.</source>
+        <translation>Используйте системную учётную запись для поиска коллег в справочнике для @%1 на %2. Имена изменятся только на этом устройстве.</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Авто</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>Отображаемое имя</translation>
+    </message>
+    <message>
+        <source>Russian full name from description</source>
+        <translation>Русское ФИО из описания</translation>
+    </message>
+    <message>
+        <source>Common name</source>
+        <translation>Общее имя</translation>
+    </message>
+    <message>
+        <source>Name source</source>
+        <translation>Источник имени</translation>
+    </message>
+    <message>
+        <source>Surname Given name Patronymic</source>
+        <translation>Фамилия Имя Отчество</translation>
+    </message>
+    <message>
+        <source>Surname Given name</source>
+        <translation>Фамилия Имя</translation>
+    </message>
+    <message>
+        <source>Given name Surname</source>
+        <translation>Имя Фамилия</translation>
+    </message>
+    <message>
+        <source>Surname G. P.</source>
+        <translation>Фамилия И. О.</translation>
+    </message>
+    <message>
+        <source>Russian names in chats</source>
+        <translation>Формат ФИО в чатах</translation>
+    </message>
+    <message>
+        <source>Automatic uses the Russian full name when available, then the display name or common name. Profiles keep the full name.</source>
+        <translation>В режиме «Авто» сначала используется русское ФИО, затем отображаемое имя или общее имя. В профиле имя сохраняется полностью.</translation>
+    </message>
+    <message>
+        <source>Preview: %1</source>
+        <translation>Пример: %1</translation>
+    </message>
+    <message>
+        <source>Try work email if login lookup fails</source>
+        <translation>Искать по рабочей почте, если логин не найден</translation>
+    </message>
+    <message>
+        <source>Sends a colleague’s work email to the directory only if the login has no match.</source>
+        <translation>Рабочая почта коллеги отправляется в справочник только при отсутствии совпадения по логину.</translation>
+    </message>
+    <message>
+        <source>Search the directory when starting a chat</source>
+        <translation>Искать в справочнике при создании чата</translation>
+    </message>
+    <message>
+        <source>Search sends typed names to your directory and up to 10 matching logins to this server. Use the Russian name source for search only if description is indexed.</source>
+        <translation>Введённые имена отправляются в справочник, а до 10 найденных логинов — на этот сервер. Для поиска по русскому ФИО поле описания должно быть проиндексировано.</translation>
+    </message>
+    <message>
+        <source>Disconnect directory</source>
+        <translation>Отключить справочник</translation>
+    </message>
+    <message>
+        <source>Connect directory</source>
+        <translation>Подключить справочник</translation>
+    </message>
+    <message>
+        <source>Checking your domain account…</source>
+        <translation>Проверка доменной учётной записи…</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Сервер</translation>
+    </message>
+    <message>
+        <source>Work profile</source>
+        <translation>Рабочий профиль</translation>
     </message>
 </context>
 </TS>

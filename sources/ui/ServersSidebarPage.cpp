@@ -1,3 +1,4 @@
+#include "WorkProfileEditor.h"
 #include "ui/ThemeIconWidgets.h"
 #include "ServersSidebarPage.h"
 
@@ -18,6 +19,7 @@
 #include <QStyleOptionViewItem>
 #include <functional>
 #include "ui/IconUtils.h"
+#include <QPointer>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -656,6 +658,18 @@ ServersSidebarPage::ServersSidebarPage(AccountManager& accounts, QWidget* parent
             == WorkspaceTreeModel::AccountNode) {
             menu.addAction(tr("Edit server…"), this,
                            &ServersSidebarPage::editSelectedAccount);
+#ifdef MATTERLEAST_HAS_DIRECTORY
+            const QString id = index.data(WorkspaceTreeModel::AccountIdRole).toString();
+            auto* owner = _accounts.account(id);
+            QPointer<ActiveDirectory> directory = ActiveDirectory::get(owner ? owner->backend() : nullptr);
+            if (directory) {
+                menu.addAction(WorkProfileEditor::tr("Work profile"), this, [this, id, directory] {
+                    auto* current = _accounts.account(id);
+                    if (directory && current && ActiveDirectory::get(current->backend()) == directory)
+                        WorkProfileEditor::open(*current, this);
+                });
+            }
+#endif
         }
         menu.addAction(tr("Edit layout…"), this,
                        &ServersSidebarPage::editLayout);

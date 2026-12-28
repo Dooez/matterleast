@@ -26,6 +26,11 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include "LoginDialog.h"
+#include "DesktopSso.h"
+#include "backend/ActiveDirectory.h"
+#include <QDesktopServices>
+#include <QInputDialog>
+#include <QStandardPaths>
 #include "ui_LoginDialog.h"
 
 #include "backend/Account.h"
@@ -181,7 +186,7 @@ LoginDialog::LoginDialog(QWidget* parent, const QString& server,
         ui->username_lineEdit->setPlaceholderText(hint);
     };
     const auto probe = [this, hintProbe, applyHint] {
-        hintProbe->request(ui->domain_lineEdit->text(), applyHint);
+        hintProbe->request(ui->domain_lineEdit->text(), applyHint, _offerSso);
     };
     connect(ui->domain_lineEdit, &QLineEdit::textChanged, this, [hintProbe, applyHint] {
         hintProbe->cancel();
@@ -213,6 +218,168 @@ LoginDialog::LoginDialog(QWidget* parent, const QString& server,
 
     ui->icon->setPixmap(IconUtils::applicationIcon().pixmap(QSize(48, 48)));
     ui->loginInProgressLabel->hide();
+}
+
+void LoginDialog::embed()
+{
+    setWindowFlags(Qt::Widget);
+    setupFirstSignIn();
+    setAttribute(Qt::WA_DeleteOnClose, false);
+    ui->cancel_pushButton->hide();
+    ui->mirrorsLabel->hide();
+    ui->mirrorsEdit->hide();
+    ui->titleLabel->setWordWrap(true);
+    setFocusProxy(ui->domain_lineEdit);
+    connect(ui->domain_lineEdit, &QLineEdit::returnPressed, this, [this] {
+        if (!ui->password_lineEdit->text().isEmpty()) ui->login_pushButton->click();
+        else ui->username_lineEdit->setFocus();
+    });
+    for (auto* field : {ui->serverDisplayName, ui->username_lineEdit, ui->password_lineEdit})
+        connect(field, &QLineEdit::returnPressed, ui->login_pushButton, &QPushButton::click);
+}
+
+void LoginDialog::setupFirstSignIn()
+{
+    auto* sso = new DesktopSso(this);
+    auto* provider = new QPushButton(tr("Sign in with SSO"), this);
+    provider->setObjectName(QStringLiteral("firstLoginSso"));
+    provider->setAutoDefault(false);
+    provider->hide();
+    auto* paste = new QPushButton(tr("Paste return URL from browser"), this);
+    paste->setObjectName(QStringLiteral("firstLoginPasteReturnUrl"));
+    paste->setAutoDefault(false);
+    paste->hide();
+    const int row = ui->verticalLayout->indexOf(ui->error_label);
+    ui->verticalLayout->insertWidget(row, provider);
+    ui->verticalLayout->insertWidget(row + 1, paste);
+    setTabOrder(ui->password_lineEdit, provider);
+    setTabOrder(provider, paste);
+    setTabOrder(paste, ui->login_pushButton);
+    const auto cancel = [sso, paste] {
+        sso->stop();
+        paste->hide();
+    };
+    connect(ui->login_pushButton, &QPushButton::clicked, this, cancel);
+    connect(ui->domain_lineEdit, &QLineEdit::textChanged, this, [=] {
+        cancel();
+        provider->hide();
+    });
+    for (auto* field : {ui->username_lineEdit, ui->password_lineEdit})
+        connect(field, &QLineEdit::textEdited, this, cancel);
+    connect(ui->personalAccessTokenCheck, &QCheckBox::toggled, this, cancel);
+    connect(ui->login_pushButton, &QPushButton::clicked, this, [this] { _autoAttempted = true; });
+    connect(paste, &QPushButton::clicked, this, [=] {
+        const auto url = QUrl(QApplication::clipboard()->text().trimmed(), QUrl::StrictMode);
+        if (!sso->receive(url))
+            setError(tr("Use the return URL from this sign-in attempt."));
+        else
+            paste->hide();
+    });
+    connect(provider, &QPushButton::clicked, this, [=] {
+        if (_signingIn) return;
+        const auto base = DesktopSso::baseUrl(ui->domain_lineEdit->text());
+        if (base.isEmpty()) return;
+        const auto paths = provider->property("paths").toStringList();
+        if (paths.isEmpty()) return;
+        QString path = paths.first();
+        if (paths.size() > 1) {
+            QStringList names;
+            for (const auto& route : paths)
+                names << BrowserSso::providerName(route);
+            const auto choice = QInputDialog::getItem(this, tr("Sign in with SSO"),
+                tr("Choose a provider"), names, 0, false);
+            if (!names.contains(choice)) return;
+            path = paths.at(names.indexOf(choice));
+        }
+        ui->error_label->clear();
+        const auto url = sso->begin(base, path, [this, paste](const BackendLoginData& credentials) {
+            paste->hide();
+            if (_signingIn || !isVisible()) return;
+            if (credentials.token.isEmpty()) {
+                setError(tr("SSO did not finish. Try again or sign in manually."));
+                return;
+            }
+            _signingIn = true;
+            showLoginProgress();
+            emit credentialsReady(credentials);
+        });
+        if (QDesktopServices::openUrl(url)) {
+            paste->show();
+        } else {
+            cancel();
+            setError(tr("Could not open the browser."));
+        }
+    });
+
+    const auto offer = [this, provider](const QJsonObject& config, bool automatic) {
+        const auto paths = DesktopSso::providers(config);
+        if (_signingIn || paths.isEmpty()) return;
+        provider->setProperty("paths", paths);
+        provider->show();
+        if (automatic && BrowserSso::autoStart(config, paths)
+            && isVisible()
+            && ui->password_lineEdit->text().isEmpty() && !ui->personalAccessTokenCheck->isChecked())
+            provider->click();
+    };
+    auto* discovery = new LoginHintProbe(this);
+    const auto abandon = [discovery] {
+        discovery->setProperty("edited", true);
+        discovery->cancel();
+    };
+    for (auto* field : {ui->domain_lineEdit, ui->username_lineEdit, ui->password_lineEdit, ui->serverDisplayName})
+        connect(field, &QLineEdit::textEdited, this, abandon);
+    connect(ui->personalAccessTokenCheck, &QCheckBox::toggled, this, abandon);
+    connect(ui->login_pushButton, &QPushButton::clicked, this, abandon);
+    _offerSso = [this, offer](const QJsonObject& config) {
+        if (!DesktopSso::baseUrl(ui->domain_lineEdit->text()).isEmpty()) {
+            const bool automatic = !_autoAttempted
+                && !ui->username_lineEdit->isModified() && !ui->password_lineEdit->isModified();
+            _autoAttempted = true;
+            offer(config, automatic);
+        }
+    };
+    const auto discover = [this, discovery, offer](const QString& domain, const QString& login) {
+        if (discovery->property("edited").toBool() || _signingIn) return;
+        if (!login.isEmpty()) ui->username_lineEdit->setText(login);
+        auto address = qEnvironmentVariable("MATTERLEAST_SERVER_URL").trimmed();
+        if (address.isEmpty() && !domain.isEmpty()) address = "https://mattermost." + domain;
+        const auto base = DesktopSso::baseUrl(address);
+        if (base.isEmpty()) return;
+        discovery->request(base.toString(), [](const QString&) {}, [=](const QJsonObject& config) {
+            if (_signingIn || discovery->property("edited").toBool()
+                || !config.contains("EnableSignInWithUsername")
+                || DesktopSso::baseUrl(config.value("SiteURL").toString()) != base) return;
+            ui->domain_lineEdit->setText(base.toString());
+            const auto hint = LoginHintProbe::hint(config);
+            ui->username_label->setText(hint);
+            ui->username_lineEdit->setPlaceholderText(hint);
+            _autoAttempted = true;
+            offer(config, true);
+        });
+    };
+    if (QStandardPaths::isTestModeEnabled()) return;
+    QTimer::singleShot(0, this, [this, discover] {
+        if (!qEnvironmentVariableIsEmpty("MATTERLEAST_SERVER_URL")) {
+            discover({}, {});
+            return;
+        }
+#ifdef MATTERLEAST_HAS_DIRECTORY
+        ActiveDirectory::localIdentity(this, discover);
+#endif
+    });
+}
+
+void LoginDialog::reject()
+{
+    if (isWindow())
+        QDialog::reject();
+}
+
+void LoginDialog::retry(const QString& error)
+{
+    _signingIn = false;
+    ui->loginInProgressLabel->hide();
+    setError(error);
 }
 
 void LoginDialog::configureExistingAccount(const QString& name,
@@ -352,8 +519,12 @@ void LoginDialog::on_login_pushButton_clicked()
         break;
     }
     if (!_account) {
-        // New server setup: never perform a login while the modal form is
-        // open. AccountManager now owns connection progress and failures.
+        if (!isWindow()) {
+            _signingIn = true;
+            showLoginProgress();
+            emit credentialsReady(credentials);
+            return;
+        }
         _submittedCredentials = credentials;
         _credentialsSubmitted = true;
         accept();
@@ -433,4 +604,3 @@ void LoginDialog::setError (const QString& errorStr)
 }
 
 } /* namespace Mattermost */
-

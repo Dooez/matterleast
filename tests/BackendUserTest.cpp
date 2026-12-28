@@ -1,4 +1,5 @@
 #include <QtTest>
+#include "backend/DirectoryPolicy.h"
 
 #include <QJsonObject>
 
@@ -35,6 +36,73 @@ class BackendUserTest : public QObject
     Q_OBJECT
 
 private slots:
+    void directoryFiltersUseBoundedActiveUserQueries()
+    {
+        using namespace DirectoryPolicy;
+        QVERIFY(dns("unit.example.invalid"));
+        QVERIFY(!dns("unit..invalid"));
+        QVERIFY(!dns("unit.example.invalid/extra"));
+        QVERIFY(exact({}).isEmpty());
+        QVERIFY(exact({"user-a", "a*)(cn=*)"}).isEmpty());
+        QVERIFY(exact({"u1","u2","u3","u4","u5","u6","u7"}).isEmpty());
+        QCOMPARE(escaped(QString::fromUtf8("Я*()\\")), QStringLiteral("\\d0\\af\\2a\\28\\29\\5c"));
+        QVERIFY(exact({"user-a"}).contains("userAccountControl:1.2.840.113556.1.4.803:=2"));
+        QVERIFY(!exact({"user-a"}).contains('*'));
+        QVERIFY(byEmail("unit@example.invalid").contains("(mail="));
+        QVERIFY(byEmail("missing-domain").isEmpty());
+        QVERIFY(byEmail("a@b@c").isEmpty());
+        QVERIFY(!byEmail("a*)(cn=*)@example.invalid").contains("(cn="));
+        QVERIFY(prefix("ab", false).isEmpty());
+        QVERIFY(prefix("a-b", false).isEmpty());
+        QVERIFY(prefix("abc*(", true).isEmpty());
+        QVERIFY(prefix("one two three four", true).isEmpty());
+        QVERIFY(!prefix("abc", true).contains("description"));
+        QVERIFY(!prefix("unit", false).contains("description"));
+        QVERIFY(prefix("unit name", true).contains("description=" + escaped("name unit") + "*"));
+        QVERIFY(personalName("Internal notes").isEmpty());
+        QVERIFY(personalName(QStringLiteral("Тестовый Первый (отдел)")).isEmpty());
+        QCOMPARE(personalName(QStringLiteral("Тестовый Первый")), QStringLiteral("Тестовый Первый"));
+    }
+
+    void directoryProfileFiltersDuplicates()
+    {
+        DirectoryPolicy::Profile fields;
+        fields.name = "A   USER";
+        fields.position = " role a ";
+        fields.email = "USER@EXAMPLE.INVALID";
+        fields.department = "Role A Group";
+        fields.manager = "User A";
+        fields.matchedLogin = "user";
+        fields.removeDuplicates("User", "A", {}, "user", "user@example.invalid", "Role A");
+        QVERIFY(fields.name.isEmpty());
+        QVERIFY(fields.position.isEmpty());
+        QVERIFY(fields.email.isEmpty());
+        QCOMPARE(fields.department, QStringLiteral("Role A Group"));
+        QCOMPARE(fields.manager, QStringLiteral("User A"));
+        QCOMPARE(fields.matchedLogin, QStringLiteral("user"));
+        fields.email = "other@example.invalid";
+        fields.removeDuplicates({}, {}, {}, {}, "user@example.invalid", {});
+        QCOMPARE(fields.email, QStringLiteral("other@example.invalid"));
+    }
+
+    void directoryNameFormatsRespectSourceAndKeepProfilesFull()
+    {
+        using namespace DirectoryPolicy;
+        const QString full = QStringLiteral("Тестовый Первый Второй");
+        const QString display = QStringLiteral("User A");
+        const QString common = QStringLiteral("Account A");
+        QCOMPARE(formatName(full, display, common, Automatic), full);
+        QCOMPARE(formatName(full, display, common, Display, Initials), display);
+        QCOMPARE(formatName(full, display, common, Common, GivenFirst), common);
+        QCOMPARE(formatName({}, display, common, Automatic), display);
+        QCOMPARE(formatName({}, {}, common, Automatic), common);
+        QCOMPARE(formatName(full, display, common, Russian, FamilyFirst), QStringLiteral("Тестовый Первый"));
+        QCOMPARE(formatName(full, display, common, Automatic, GivenFirst), QStringLiteral("Первый Тестовый"));
+        QCOMPARE(formatName(full, display, common, Automatic, Initials), QStringLiteral("Тестовый П. В."));
+        QCOMPARE(formatName(QStringLiteral("Тестовый Первый"), {}, {}, Russian, Initials),
+                 QStringLiteral("Тестовый П."));
+    }
+
     void parsesPictureVersion()
     {
         BackendUser user(userJson(1234, 100));

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(AD REQUIRED IMPORTED_TARGET ldap>=2.5 krb5 libsasl2)
+add_library(matterleast-ad-client STATIC Client.cpp)
+set_target_properties(matterleast-ad-client PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(matterleast-ad-client PRIVATE PkgConfig::AD resolv)
+add_directory_plugin(ad-openldap Directory Plugin.cpp matterleast-ad-client)
+if(BUILD_TESTING)
+    add_executable(ad-client-test ClientTest.cpp)
+    target_link_libraries(ad-client-test PRIVATE matterleast-ad-client PkgConfig::AD)
+    add_test(NAME ad-client-test COMMAND ad-client-test)
+endif()

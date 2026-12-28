@@ -21,6 +21,8 @@
 
 #include <QDialog>
 #include <QPointer>
+#include <QJsonObject>
+#include <functional>
 
 #include "backend/types/BackendLoginData.h"
 
@@ -47,6 +49,11 @@ public:
     QString displayName() const;
     bool submittedNewCredentials() const { return _credentialsSubmitted; }
 	~LoginDialog ();
+    void embed();
+    void retry(const QString& error);
+    void reject() override;
+signals:
+    void credentialsReady(const BackendLoginData& credentials);
 private slots:
 	void on_login_pushButton_clicked();
 
@@ -54,6 +61,9 @@ private slots:
 	void onHttpError (uint32_t errorNumber, const QString& errorText);
 
 private:
+    void setupFirstSignIn();
+    std::function<void(const QJsonObject&)> _offerSso;
+    bool _autoAttempted = false;
     QStringList _mirrors;
 	void setError (const QString& errorStr);
     void showLoginProgress();
