@@ -42,9 +42,6 @@ inline constexpr char ThemeIconBusyProperty[] = "_mmqt_theme_icon_busy";
 // Opt in to compact toolbar chrome, persistent checked fill and normal enabled foreground.
 inline constexpr char ThemeIconToolbarProperty[] = "_mmqt_theme_icon_toolbar";
 
-// Show toolbar selection with an accent glyph on the theme surface.
-inline constexpr char ThemeIconAccentSelectionProperty[] = "_mmqt_theme_icon_accent_selection";
-
 /**
  * Borderless palette-aware action button.
  *

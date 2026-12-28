@@ -1311,8 +1311,8 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
         metadata->addWidget(balloon);
         if (auto* channel = _account->storage()->getChannelById(post.channel_id)) {
             row->excerpt = new InlineThreadExcerpt(*_account, *channel, post.root_id,
-                mode == Mode::Drafts ? ThreadExcerptMode::Full : ThreadExcerptMode::Collection, row);
-            metadata->addWidget(row->excerpt, 1);
+                mode == Mode::Drafts ? ThreadExcerptMode::Draft : ThreadExcerptMode::Collection, row);
+            if (mode != Mode::Drafts) metadata->addWidget(row->excerpt, 1);
         }
     }
     if (mode == Mode::Drafts && recoveredDraftPostIds.contains(post.id)) {
@@ -1324,7 +1324,7 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
             tr("Recovered after MatterLeast closed before the send was confirmed"));
         metadata->addWidget(recovered);
     }
-    if (!row->excerpt) metadata->addStretch();
+    if (!row->excerpt || mode == Mode::Drafts) metadata->addStretch();
 
     if (mode == Mode::Drafts) {
         jump->setToolTip(tr("Open draft"));
@@ -1344,6 +1344,7 @@ QWidget* PostCollectionView::createRow(int index, QWidget* parent)
     }
     connect(jump, &QAbstractButton::clicked, this, [row] { row->jump(false); });
     layout->addLayout(metadata);
+    if (mode == Mode::Drafts && row->excerpt) layout->addWidget(row->excerpt);
 
     const auto presentationMode = mode == Mode::Drafts
         ? PostWidget::PresentationMode::ReadOnlySnapshot

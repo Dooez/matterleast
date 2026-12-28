@@ -190,12 +190,14 @@ back into the thread. Permalinks still pass through
 `AppNavigationService` so cold-post
 resolution and reply-root loading happen before the tab is presented.
 
-Settings → Navigation → General → Threads → **Open threads when following channel-level message links**
-defaults to on. With it off, links to top-level posts with replies highlight
-the post in its channel, including collection jumps and new-tab links.
-Reply links still target the thread in classic mode. Inline mode keeps both
-targets in the timeline. Explicit thread buttons, message-body clicks in
-the timeline and unread conversation resume have independent controls.
+Settings → Navigation → General → Threads → **Automatically open threads when navigating to a root message**
+defaults to on. The existing `navigation/openUnreadConversationThread` preference
+covers first-unread navigation, permalinks and collection jumps, including
+Search, Saved and new-tab links. Turning it off keeps a root with replies
+in its channel. Reply links still target the thread in classic mode.
+Inline mode keeps message links in the timeline. Explicit thread buttons
+always open the thread. Direct message-body clicks in the timeline use
+their own setting.
 
 ### Mattermost web URLs
 

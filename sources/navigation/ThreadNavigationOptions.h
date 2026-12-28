@@ -4,7 +4,6 @@
 
 namespace Mattermost::ThreadNavigation {
 inline constexpr auto messageClickKey = "navigation/openThreadOnMessageClick";
-inline constexpr auto messageLinkKey = "navigation/openThreadsOnChannelMessageLinks";
 inline constexpr auto currentTabKey = "navigation/openThreadsInCurrentTab";
 inline constexpr auto middleClickKey = "navigation/middleClickThreadInNewTab";
 

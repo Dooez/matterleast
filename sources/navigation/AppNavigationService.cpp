@@ -22,12 +22,17 @@
 #include "backend/types/BackendUser.h"
 #include "navigation/MattermostUrlRouter.h"
 #include "navigation/HashtagLink.h"
-#include "navigation/ThreadNavigationOptions.h"
 #include "options/MLOptions.h"
 #include "Settings.h"
 
 namespace Mattermost {
 namespace {
+
+bool automaticallyOpenThreads()
+{
+    return MLOptions::instance()->value<bool>(
+        OPEN_UNREAD_CONVERSATION_THREAD, OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
+}
 
 Q_LOGGING_CATEGORY(lcNavigationResolve, "mattermost.navigation.resolve", QtWarningMsg)
 
@@ -663,11 +668,9 @@ void AppNavigationService::openPost(const QString& postId)
 
 void AppNavigationService::openUnreadConversationPost(const QString& postId, bool targetAlreadyFetched)
 {
-    const bool openThread = MLOptions::instance()->value<bool>(
-        OPEN_UNREAD_CONVERSATION_THREAD, OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
     // A docked thread still needs the first unread root as the initial
     // position of its parent. Resolve that window before showing either pane.
-    const auto destination = !openThread ? PostTarget::ReplyThreadOnly
+    const auto destination = !automaticallyOpenThreads() ? PostTarget::ReplyThreadOnly
         : (backend && unreadContextRequired ? PostTarget::UnreadAutomatic : PostTarget::Automatic);
     openPostImpl(postId, false, destination, targetAlreadyFetched);
 }
@@ -691,8 +694,7 @@ void AppNavigationService::openThreadRootInChannel(QString channelId, QString ro
 bool AppNavigationService::openPostImpl(const QString& postId, bool inTab,
                                         PostTarget destination, bool targetAlreadyFetched)
 {
-    if (destination == PostTarget::MessageLink
-        && MLOptions::instance()->value<bool>(ThreadNavigation::messageLinkKey, true))
+    if (destination == PostTarget::MessageLink && automaticallyOpenThreads())
         destination = PostTarget::Automatic;
     const quint64 navigationGeneration = beginNavigation();
     if (postId.isEmpty()) {

@@ -311,10 +311,6 @@
         <translation>Открывать тред по щелчку на сообщении</translation>
     </message>
     <message>
-        <source>Open threads when following channel-level message links</source>
-        <translation>Открывать треды при переходе по ссылкам на сообщения верхнего уровня в канале</translation>
-    </message>
-    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="348"/>
         <source>Open threads in the current tab</source>
         <translation>Открывать ветки в текущей вкладке</translation>
@@ -445,8 +441,8 @@
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="361"/>
-        <source>Automatically open threads when entering unread conversations</source>
-        <translation>Автоматически открывать треды при входе в непрочитанные чаты</translation>
+        <source>Automatically open threads when navigating to a root message</source>
+        <translation>Автоматически открывать треды при переходе к корневому сообщению</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="367"/>
@@ -5228,6 +5224,10 @@
 </context>
 <context>
     <name>Mattermost::InlineThreadExcerpt</name>
+    <message>
+        <source>Thread starter</source>
+        <translation>Первое сообщение ветки</translation>
+    </message>
     <message>
         <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="91"/>
         <source>Loading thread starter…</source>

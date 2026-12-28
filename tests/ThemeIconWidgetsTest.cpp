@@ -667,66 +667,6 @@ private slots:
         }
     }
 
-    void destinationSelectionAccentsGlyphOnSurface()
-    {
-        ThemeIconButton button;
-        button.setFixedSize(48, 32);
-        button.setIconSize(QSize(26, 26));
-        button.setProperty(ThemeIconToolbarProperty, true);
-        button.setProperty(ThemeIconAccentSelectionProperty, true);
-        button.setCheckable(true);
-        for (const bool supplied : {false, true}) {
-            button.setIcon(supplied ? ChannelIcons::mentions() : QIcon());
-            button.setProperty(ThemeIconResourceProperty, supplied ? QString() : QStringLiteral(":/icons/edit"));
-            for (const bool dark : {false, true}) {
-                const QColor bg = dark ? Qt::black : Qt::white;
-                const QColor accent = dark ? Qt::cyan : Qt::red;
-                auto palette = button.palette();
-                palette.setColor(QPalette::Window, bg);
-                const QColor surface = dark ? QColor(32, 32, 32) : QColor(224, 224, 224);
-                palette.setColor(QPalette::Button, surface);
-                palette.setColor(QPalette::ButtonText, dark ? Qt::white : Qt::black);
-                palette.setColor(QPalette::Highlight, accent);
-                button.setPalette(palette);
-                button.setChecked(false);
-                const auto idle = renderButton(button);
-                button.setChecked(true);
-                const auto active = renderButton(button);
-                QCOMPARE(active.pixelColor(3, 16), surface);
-                QCOMPARE(idle.pixelColor(11, 16), bg);
-                QCOMPARE(active.pixelColor(11, 16), surface);
-                for (int x : {0, button.width() / 2, button.width() - 1}) {
-                    QCOMPARE(idle.pixelColor(x, 0), bg);
-                    QCOMPARE(active.pixelColor(x, 0), surface);
-                    QCOMPARE(active.pixelColor(x, 1), surface);
-                    QCOMPARE(active.pixelColor(x, 2), surface);
-                }
-                int normalInk = 0;
-                for (int y = 0; y < active.height(); ++y) {
-                    for (int x = 0; x < active.width(); ++x) {
-                        const int ink = qAbs(idle.pixelColor(x, y).green() - bg.green());
-                        normalInk += ink;
-                        const auto color = active.pixelColor(x, y);
-                        QCOMPARE(dark ? color.green() - color.red() : color.red() - color.green(), ink);
-                    }
-                }
-                QVERIFY(normalInk > 0);
-                button.setAttribute(Qt::WA_UnderMouse);
-                const auto hover = renderButton(button);
-                button.setDown(true);
-                const auto pressed = renderButton(button);
-                QVERIFY(hover != active);
-                QVERIFY(pressed != hover);
-                QVERIFY(pressed.pixelColor(3, 0) != accent);
-                button.setDown(false);
-                button.setAttribute(Qt::WA_UnderMouse, false);
-                button.setEnabled(false);
-                QCOMPARE(renderButton(button).pixelColor(11, 0), bg);
-                button.setEnabled(true);
-            }
-        }
-    }
-
     void draftBadgeFitsLowerRightCorner()
     {
         ThemeIconButton button;
@@ -737,9 +677,9 @@ private slots:
         palette.setColor(QPalette::Highlight, Qt::magenta);
         button.setPalette(palette);
         const QRgb fill = palette.color(QPalette::Highlight).rgba();
-        for (int extent : {26, 34}) {
+        for (int extent : {21, 29}) {
             auto font = QApplication::font();
-            if (extent == 34) font.setStretch(200);
+            if (extent == 29) font.setStretch(200);
             button.setFont(font);
             button.setIconSize(QSize(extent, extent));
             for (int count : {1, 12, 99, 100}) {

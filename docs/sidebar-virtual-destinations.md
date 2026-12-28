@@ -10,7 +10,7 @@ On desktop the four shortcuts live in a fixed footer below the sidebar tabs.
 From left to right they are Personal, Drafts, Saved and Recent Mentions.
 The current page determines the account in merged views, falling back to
 the selected server. Right-click a shortcut to choose a different account.
-Drafts uses that account's DraftCountRole, with no badge at zero. The footer
+Drafts shows the account's DraftCountRole at the lower right of the pencil and hides the badge at zero. The footer
 uses default single-line composer geometry, independent of draft height or
 the user's minimum. Text and unread filters never hide the buttons.
 
@@ -102,7 +102,9 @@ rootId      optional; non-empty means the origin is a thread
 
 In all desktop message collections, the leading jump icon and channel title
 form one link to the exact message or draft. For replies, a separate neutral balloon opens
-the thread. Drafts wrap the full thread starter beside the title and balloon.
+the thread. Thread drafts show a **Thread starter** preview below the title.
+It uses the two-line `QuotedPostPreview` with Show more and Show less.
+This identifies the discussion without implying that the draft quotes the root.
 Search, Saved, Recent Mentions and pinned previews keep a compact, single-line excerpt.
 
 The channel header reads the pin count directly from the channel. Opening

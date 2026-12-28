@@ -327,10 +327,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Open threads when following channel-level message links</source>
-        <translation>Open threads when following channel-level message links</translation>
-    </message>
-    <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="348"/>
         <source>Open threads in the current tab</source>
         <translation type="unfinished"></translation>
@@ -461,8 +457,8 @@
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="361"/>
-        <source>Automatically open threads when entering unread conversations</source>
-        <translation>Automatically open threads when entering unread conversations</translation>
+        <source>Automatically open threads when navigating to a root message</source>
+        <translation>Automatically open threads when navigating to a root message</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="367"/>
@@ -5101,6 +5097,10 @@
 </context>
 <context>
     <name>Mattermost::InlineThreadExcerpt</name>
+    <message>
+        <source>Thread starter</source>
+        <translation>Thread starter</translation>
+    </message>
     <message>
         <location filename="../sources/chat-area/InlineThreadExcerpt.cpp" line="91"/>
         <source>Loading thread starter…</source>

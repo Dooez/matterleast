@@ -1462,13 +1462,16 @@ private slots:
         QCOMPARE(navigation.first().at(2).toString(),
                  openThread ? server.unreadRootTarget : QString());
 
-        // The preference is scoped to conversation resume, not permalinks
-        // or a deliberate request to open a thread.
-        option->setValue(false);
+        // A permalink follows the same preference as the unread cursor.
         navigation.clear();
         account.navigation().openPost(server.unreadRootTarget);
         QTRY_COMPARE(navigation.count(), 1);
-        QCOMPARE(navigation.first().at(2).toString(), server.unreadRootTarget);
+        QCOMPARE(navigation.first().at(1).toString(), server.unreadRootTarget);
+        QCOMPARE(navigation.first().at(2).toString(),
+                 openThread ? server.unreadRootTarget : QString());
+
+        // Explicit thread actions remain available with auto-opening off.
+        option->setValue(false);
         navigation.clear();
         account.navigation().openThread(channel->id, server.unreadRootTarget);
         QTRY_COMPARE(navigation.count(), 1);
@@ -5984,7 +5987,8 @@ private slots:
         QSignalSpy requests(&navigation, &AppNavigationService::channelRequested);
         QSignalSpy tabs(&navigation, &AppNavigationService::tabRequested);
 
-        auto* links = MLOptions::instance()->optionObject<bool>(ThreadNavigation::messageLinkKey, true);
+        auto* links = MLOptions::instance()->optionObject<bool>(
+            OPEN_UNREAD_CONVERSATION_THREAD, OPEN_UNREAD_CONVERSATION_THREAD_DEFAULT);
         const auto previous = links->value();
         const auto restoreLinks = qScopeGuard([&] { links->setValue(previous); });
         links->setValue(true);
@@ -6010,7 +6014,7 @@ private slots:
         requests.clear();
         tabs.clear();
         SettingsWindow settings;
-        auto* toggle = settings.findChild<QCheckBox*>("openThreadsOnChannelMessageLinks");
+        auto* toggle = settings.findChild<QCheckBox*>("openUnreadConversationThread");
         QVERIFY(toggle && toggle->isChecked());
         toggle->click();
         settings.applyNewSettings();
@@ -7388,15 +7392,10 @@ private slots:
                 const auto point = viewport->mapTo(&window, viewport->rect().center());
                 QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
             }
-            const auto footer = bar->grab().toImage();
-            for (const auto* name : {"sidebarPersonal", "sidebarDrafts", "sidebarSaved"}) {
-                auto* shortcut = bar->findChild<QPushButton*>(QString::fromLatin1(name));
-                QVERIFY(shortcut);
-                const int x = shortcut->geometry().right() + 1;
-                for (int y : {1, bar->height() / 2, bar->height() - 1})
-                    QCOMPARE(footer.pixelColor(QPoint(x, y) * footer.devicePixelRatio()),
-                             palette.color(QPalette::Mid));
-            }
+            int buttonWidth = 0;
+            for (auto* shortcut : bar->findChildren<QPushButton*>())
+                buttonWidth += shortcut->width();
+            QCOMPARE(buttonWidth, bar->width());
             QCOMPARE(bar->palette().color(QPalette::Window),
                      bar->parentWidget()->palette().color(QPalette::Window));
         }
@@ -7445,8 +7444,7 @@ private slots:
         QCOMPARE(shortcuts.size(), 4);
         const int growth = qMax(0, QFontMetrics(QApplication::font()).height() - 20);
         for (auto* shortcut : shortcuts) {
-            QVERIFY(shortcut->property(ThemeIconAccentSelectionProperty).toBool());
-            const int extent = (shortcut->objectName() == QStringLiteral("sidebarSaved") ? 24 : 26) + growth;
+            const int extent = (shortcut->objectName() == QStringLiteral("sidebarSaved") ? 19 : 21) + growth;
             QCOMPARE(shortcut->iconSize(), QSize(extent, extent));
             if (shortcut->objectName() != QStringLiteral("sidebarDrafts"))
                 QVERIFY(!shortcut->property(ThemeIconCountProperty).isValid());

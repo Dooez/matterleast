@@ -19,6 +19,8 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QTextBrowser>
+#include <QToolButton>
+#include "chat-area/QuotedPostPreview.h"
 #include <QTextCursor>
 #include "backend/AttachmentService.h"
 #include "backend/types/BackendFile.h"
@@ -1414,33 +1416,30 @@ private slots:
         title->setAttribute(Qt::WA_UnderMouse, true);
         QVERIFY(normal != title->grab().toImage());
         auto* row = title->parentWidget();
-        QWidget* excerpt = nullptr;
-        for (auto* child : row->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
-            if (child->accessibleName() == starter) excerpt = child;
-        QVERIFY(excerpt);
-        const auto fits = [excerpt, &starter] {
-            const int required = excerpt->fontMetrics().boundingRect(
-                QRect(0, 0, excerpt->width(), QWIDGETSIZE_MAX),
-                Qt::TextWordWrap | Qt::TextWrapAnywhere, starter).height();
-            return required > excerpt->fontMetrics().height() && excerpt->height() >= required;
-        };
-        QTRY_VERIFY(fits());
-        const int wideHeight = excerpt->height();
+        auto* preview = row->findChild<QuotedPostPreview*>();
+        QVERIFY(preview);
+        QCOMPARE(preview->findChild<QLabel*>()->text(), QStringLiteral("Thread starter"));
+        auto* toggle = preview->findChild<QToolButton*>("quotedPostShowMore");
+        QTRY_VERIFY(toggle && toggle->isVisible());
+        auto* browser = preview->textBrowser();
+        const int collapsed = browser->height();
+        const int collapsedRow = row->height();
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QTRY_VERIFY(browser->height() > collapsed && row->height() > collapsedRow);
+        QCOMPARE(toggle->text(), QStringLiteral("Show less"));
+        QVERIFY(browser->toPlainText().contains(QStringLiteral("final line")));
+        const int expanded = browser->height();
         view.resize(400, 600);
-        QTRY_VERIFY(excerpt->height() > wideHeight && fits());
-        const int narrowHeight = excerpt->height();
-        const int narrowWidth = excerpt->width();
+        QTRY_VERIFY(browser->height() > expanded);
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QTRY_VERIFY(browser->height() < expanded);
         view.resize(640, 480);
-        // The scrollbar can change the available width after reflow.
-        QTRY_VERIFY(excerpt->width() > narrowWidth && excerpt->height() < narrowHeight && fits());
-        const auto width = excerpt->width();
-        const auto height = excerpt->heightForWidth(width);
         auto* root = channel->postIdToPost.value(QStringLiteral("root"));
         QVERIFY(root);
         root->message = QStringLiteral("Edited");
         emit channel->onPostEdited(*root);
-        QCOMPARE(excerpt->accessibleName(), root->message);
-        QVERIFY(excerpt->heightForWidth(width) < height);
+        QTRY_VERIFY(toggle->isHidden());
+        QCOMPARE(browser->toPlainText(), root->message);
         auto* balloon = row->findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(balloon);
         QCOMPARE(balloon->property(ThemeIconResourceProperty).toString(),

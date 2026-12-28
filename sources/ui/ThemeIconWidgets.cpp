@@ -405,8 +405,7 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
 
     const QPalette::ColorGroup group = isEnabled() || toolbarAction
         ? QPalette::Active : QPalette::Disabled;
-    const bool accentGlyph = toolbarAction && isChecked() && property(ThemeIconAccentSelectionProperty).toBool();
-    const bool checkedToolbarAction = toolbarAction && isChecked() && !accentGlyph;
+    const bool checkedToolbarAction = toolbarAction && isChecked();
     const bool subtext = property(ThemeIconSubtextProperty).toBool();
     QColor color = currentPalette.color(group, subtext ? QPalette::PlaceholderText : QPalette::ButtonText);
     if (checkedToolbarAction) {
@@ -422,9 +421,7 @@ void ThemeIconButton::paintEvent(QPaintEvent* event)
         color.setAlphaF(color.alphaF() * RestingOpacity);
     }
 
-    if (accentGlyph && isEnabled())
-        painter.fillRect(rect(), currentPalette.brush(QPalette::Button));
-    paintButtonFeedback(painter, *this, checkedToolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
+    paintButtonFeedback(painter, *this, toolbarAction ? ButtonSelection::Solid : ButtonSelection::None);
 
     const QString resource = symbolicResource();
     // Some toolbar glyphs are already supplied as symbolic QIcons by the

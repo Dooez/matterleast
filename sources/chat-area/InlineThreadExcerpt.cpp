@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "InlineThreadExcerpt.h"
+#include "QuotedPostPreview.h"
+#include <QVBoxLayout>
 #include <QEvent>
 #include <QResizeEvent>
 
@@ -60,18 +62,25 @@ private:
     QString root_;
 };
 
-constexpr int WrapFlags = Qt::TextWordWrap | Qt::TextWrapAnywhere;
 } // namespace
 
 InlineThreadExcerpt::InlineThreadExcerpt(Account& account, BackendChannel& channel, const QString& root,
                                          ThreadExcerptMode mode, QWidget* parent)
-    : QWidget(parent), channel_(&channel), root_(root), full_(mode == ThreadExcerptMode::Full)
+    : QWidget(parent), channel_(&channel), root_(root)
 {
     const bool preview = mode == ThreadExcerptMode::Composer;
-    QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    policy.setHeightForWidth(full_);
-    setSizePolicy(policy);
-    setAttribute(Qt::WA_TransparentForMouseEvents, !preview);
+    if (mode == ThreadExcerptMode::Draft) {
+        auto* layout = new QVBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        draftPreview_ = new QuotedPostPreview(this);
+        layout->addWidget(draftPreview_);
+        draftPreview_->setLinkActivatedCallback([&account](const QUrl& url) {
+            account.navigation().openUrl(url);
+        });
+    } else {
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        setAttribute(Qt::WA_TransparentForMouseEvents, !preview);
+    }
     if (preview) {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         link_ = new ThreadPreviewLink(root_, this);
@@ -102,24 +111,16 @@ InlineThreadExcerpt::InlineThreadExcerpt(Account& account, BackendChannel& chann
         text_ = tr("Loading thread starter…");
         refreshContext();
         missing_ = true;
-        if (mode == ThreadExcerptMode::Collection || full_) return;
+        if (mode == ThreadExcerptMode::Collection || draftPreview_) return;
         account.posts().loadPost(root, [guard = QPointer<InlineThreadExcerpt>(this)](const auto&) {
             if (guard) guard->refresh();
         });
     }
 }
 
-QSize InlineThreadExcerpt::sizeHint() const { return {100, fontMetrics().lineSpacing() + 4}; }
-
-int InlineThreadExcerpt::heightForWidth(int width) const
+QSize InlineThreadExcerpt::sizeHint() const
 {
-    if (!full_ || width <= 0) return -1;
-    if (labelWidth_ != width) {
-        labelWidth_ = width;
-        wrappedHeight_ = fontMetrics().boundingRect(QRect(0, 0, width, QWIDGETSIZE_MAX),
-                                                    WrapFlags, text_).height() + 4;
-    }
-    return wrappedHeight_;
+    return draftPreview_ ? QWidget::sizeHint() : QSize(100, fontMetrics().lineSpacing() + 4);
 }
 
 void InlineThreadExcerpt::refresh()
@@ -128,8 +129,8 @@ void InlineThreadExcerpt::refresh()
     missing_ = channel_ && !post;
     constexpr int limit = 256;
     QString snippet;
-    if (post) snippet = full_ ? post->message : post->message.left(limit).simplified();
-    if (!full_ && post && post->message.size() > limit) {
+    if (post) snippet = draftPreview_ ? post->message : post->message.left(limit).simplified();
+    if (!draftPreview_ && post && post->message.size() > limit) {
         snippet.truncate(limit - 1);
         if (!snippet.isEmpty() && snippet.at(snippet.size() - 1).isHighSurrogate())
             snippet.chop(1);
@@ -140,7 +141,6 @@ void InlineThreadExcerpt::refresh()
         : post->isDeleted ? tr("Deleted message")
         : snippet.isEmpty() ? tr("Attachment") : snippet;
     refreshContext();
-    if (full_) updateGeometry();
     update();
 }
 
@@ -166,6 +166,10 @@ bool InlineThreadExcerpt::hasReplies()
 
 void InlineThreadExcerpt::refreshContext()
 {
+    if (draftPreview_) {
+        draftPreview_->setPreview(tr("Thread starter"), text_);
+        return;
+    }
     if (!link_) {
         setAccessibleName(text_);
         return;
@@ -198,15 +202,12 @@ void InlineThreadExcerpt::changeEvent(QEvent* event)
 
 void InlineThreadExcerpt::paintEvent(QPaintEvent*)
 {
+    if (draftPreview_) return;
     QPainter painter(this);
     const auto metrics = fontMetrics();
     const QRect area = rect().adjusted(link_ ? link_->width() + 4 : 0, 0, 0, 0);
     if (area.isEmpty()) return;
     painter.setPen(palette().color(QPalette::PlaceholderText));
-    if (full_) {
-        painter.drawText(area, Qt::AlignVCenter | WrapFlags, text_);
-        return;
-    }
     if (area.width() != labelWidth_) {
         labelWidth_ = area.width();
         label_ = metrics.elidedText(text_, Qt::ElideRight, area.width());
