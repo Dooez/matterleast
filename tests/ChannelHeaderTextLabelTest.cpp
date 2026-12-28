@@ -495,6 +495,12 @@ void ChannelHeaderTextLabelTest::collapsedLabelShowsHoveredLinkTooltip()
     const auto second = repeated.find(QStringLiteral("Again"));
     QVERIFY(!second.isNull());
     QVERIFY(!second.charFormat().fontUnderline());
+    const int secondX = label.fontMetrics().horizontalAdvance(QStringLiteral("Documentation and A"));
+    hoverAt(label, QPoint(secondX, label.height() / 2));
+    repeated.setHtml(label.text());
+    QVERIFY(repeated.find(QStringLiteral("Again")).charFormat().fontUnderline());
+    QVERIFY(!underlined());
+    hoverAt(label, linkPoint);
 #endif
 
     // Prove the actual widget tooltip path works, not just that the HTML

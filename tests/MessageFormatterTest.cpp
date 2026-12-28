@@ -565,14 +565,17 @@ private slots:
             "[A :wave:](https://example.invalid/a) [:custom_a:](https://example.invalid/b) "
             "https://example.invalid/:wave:/a `:wave:`"), &registry);
         QCOMPARE(document.toPlainText().count(QStringLiteral(":wave:")), 2);
-        QVERIFY(blockHasImage(document.firstBlock()));
+        QString imageHref;
+        QString unicodeHref;
         for (auto it = document.begin().begin(); !it.atEnd(); ++it) {
             const auto fragment = it.fragment();
             if (fragment.charFormat().isImageFormat())
-                QCOMPARE(fragment.charFormat().anchorHref(), QStringLiteral("https://example.invalid/b"));
+                imageHref = fragment.charFormat().anchorHref();
             if (fragment.text().contains(QStringLiteral("👋")))
-                QCOMPARE(fragment.charFormat().anchorHref(), QStringLiteral("https://example.invalid/a"));
+                unicodeHref = fragment.charFormat().anchorHref();
         }
+        QCOMPARE(imageHref, QStringLiteral("https://example.invalid/b"));
+        QCOMPARE(unicodeHref, QStringLiteral("https://example.invalid/a"));
 #endif
     }
 

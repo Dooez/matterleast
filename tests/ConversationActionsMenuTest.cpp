@@ -292,6 +292,16 @@ private slots:
         QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
                           QPoint(link->width() + 7, excerpt->height() / 2));
         QCOMPARE(opened.size(), 1);
+        // The compact preview retains 255 source characters before its ellipsis.
+        const QString prefix = QStringLiteral("[A](https://example.invalid/");
+        const QString complete = prefix + QString(254 - int(prefix.size()), QLatin1Char('b')) + QLatin1Char(')');
+        QCOMPARE(complete.size(), 255);
+        root->message = complete + QStringLiteral(" more");
+        emit channel->onPostEdited(*root);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(opened.last().first().toUrl(), QUrl(complete.mid(4, 250)));
         root->message = QStringLiteral(":wave:").repeated(8);
         emit channel->onPostEdited(*root);
         auto* document = excerpt->findChild<QTextDocument*>();
