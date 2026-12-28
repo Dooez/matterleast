@@ -463,7 +463,7 @@ void ChannelHeaderTextLabelTest::collapsedLabelShowsHoveredLinkTooltip()
     // hover implementation independently of their Markdown feature set.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     label.setText(QStringLiteral(
-        "[Documentation](https://example.com/docs?x=1&y=2) and plain text"));
+        "[Documentation](https://example.com/docs?x=1&y=2) and [Again](https://example.com/docs?x=1&y=2) and plain text"));
 #else
     label.QLabel::setText(
         QStringLiteral("<a href=\"https://example.com/docs?x=1&amp;y=2\" "
@@ -490,6 +490,11 @@ void ChannelHeaderTextLabelTest::collapsedLabelShowsHoveredLinkTooltip()
     QVERIFY(hoverSpy.count() >= 1);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     QVERIFY(underlined());
+    QTextDocument repeated;
+    repeated.setHtml(label.text());
+    const auto second = repeated.find(QStringLiteral("Again"));
+    QVERIFY(!second.isNull());
+    QVERIFY(!second.charFormat().fontUnderline());
 #endif
 
     // Prove the actual widget tooltip path works, not just that the HTML

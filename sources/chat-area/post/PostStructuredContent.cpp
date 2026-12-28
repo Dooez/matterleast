@@ -8,18 +8,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
 #include <QPalette>
-#include <QPointer>
-#include <QSet>
-#include <QTextBrowser>
 #include <QVBoxLayout>
 
 #include "MessageContentWidget.h"
 #include "PostWidget.h"
 #include "PostStructuredProjection.h"
-#include "backend/Account.h"
-#include "navigation/AppNavigationService.h"
 
 namespace Mattermost {
 namespace {
@@ -87,32 +81,6 @@ private:
     QColor accent_;
 };
 
-void wireLinks(MessageContentWidget& content, PostWidget& postWidget)
-{
-    QPointer<PostWidget> guard(&postWidget);
-    for (QTextBrowser* browser : content.findChildren<QTextBrowser*>()) {
-        if (!browser) {
-            continue;
-        }
-
-        browser->setOpenLinks(false);
-        browser->setOpenExternalLinks(false);
-        QObject::connect(browser, &QTextBrowser::anchorClicked,
-                         browser, [guard](const QUrl& url) {
-            if (guard && guard->account())
-                guard->account()->navigation().openUrl(url);
-        });
-    }
-}
-
-void setStructuredMessage(MessageContentWidget* content, PostWidget& post, const QString& markdown)
-{
-    content->setEmojiRegistry(&post.account()->emojiRegistry());
-    QObject::connect(content, &MessageContentWidget::contentRebuilt, content,
-                     [content, &post] { wireLinks(*content, post); });
-    content->setMessage(markdown);
-}
-
 QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attachment)
 {
     auto* container = new QWidget(&postWidget);
@@ -126,7 +94,8 @@ QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attac
     const QString pretext = attachment.value(QStringLiteral("pretext")).toString().trimmed();
     if (!pretext.isEmpty()) {
         auto* pretextWidget = new MessageContentWidget(container);
-        setStructuredMessage(pretextWidget, postWidget, pretext);
+        postWidget.bindMessageContent(pretextWidget);
+        pretextWidget->setMessage(pretext);
         outerLayout->addWidget(pretextWidget);
     }
 
@@ -141,7 +110,8 @@ QWidget* createAttachmentWidget(PostWidget& postWidget, const QJsonObject& attac
     cardLayout->setContentsMargins(10, 5, 7, 5);
 
     auto* content = new MessageContentWidget(card);
-    setStructuredMessage(content, postWidget, cardMarkdown);
+    postWidget.bindMessageContent(content);
+    content->setMessage(cardMarkdown);
     cardLayout->addWidget(content, 1);
 
     outerLayout->addWidget(card);
@@ -160,7 +130,8 @@ QWidget* createBlocksFallback(PostWidget& postWidget, const QJsonValue& blocks)
     layout->setSpacing(2);
 
     auto* content = new MessageContentWidget(frame);
-    setStructuredMessage(content, postWidget, structuredBlocksMarkdown(blocks));
+    postWidget.bindMessageContent(content);
+    content->setMessage(structuredBlocksMarkdown(blocks));
     layout->addWidget(content);
     return frame;
 }
@@ -251,14 +222,8 @@ protected:
         }
 
         if (auto* postWidget = qobject_cast<PostWidget*>(watched)) {
-            if (event->type() == QEvent::PaletteChange
-                || event->type() == QEvent::ApplicationPaletteChange) {
-                // Accent visibility depends on the current palette; force a
-                // rebuild even though the structured JSON itself is unchanged.
-                postWidget->setProperty(structuredSignatureProperty, QByteArray());
-                refreshStructuredContent(*postWidget);
-            } else if (event->type() == QEvent::Show
-                       || event->type() == QEvent::LayoutRequest) {
+            if (event->type() == QEvent::Show
+                || event->type() == QEvent::LayoutRequest) {
                 refreshStructuredContent(*postWidget);
             }
         }

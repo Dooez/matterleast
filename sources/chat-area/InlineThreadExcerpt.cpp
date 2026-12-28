@@ -147,6 +147,7 @@ void InlineThreadExcerpt::refresh()
     constexpr int limit = 256;
     QString snippet;
     if (post) snippet = draftPreview_ ? post->message : post->message.left(limit);
+    const bool wasTruncated = truncated_;
     truncated_ = !draftPreview_ && post && !post->isDeleted && post->message.size() > limit;
     if (truncated_) {
         snippet.truncate(limit - 1);
@@ -154,11 +155,15 @@ void InlineThreadExcerpt::refresh()
             snippet.chop(1);
         snippet += QChar(0x2026);
     }
-    text_ = !post ? tr("Thread starter unavailable")
+    const QString next = !post ? tr("Thread starter unavailable")
         : post->isDeleted ? tr("Deleted message")
         : snippet.trimmed().isEmpty() ? tr("Attachment") : snippet;
-    refreshContext();
-    update();
+    if (text_ != next || wasTruncated != truncated_ || draftPreview_) {
+        text_ = next;
+        refreshContext();
+    } else if (link_) {
+        updateReplyLink();
+    }
 }
 
 bool InlineThreadExcerpt::hasReplies()
@@ -189,16 +194,20 @@ void InlineThreadExcerpt::refreshContext()
         return;
     }
     rebuildDocument();
-    const auto label = document_->toPlainText();
     if (!link_) {
-        setAccessibleName(label);
+        setAccessibleName(document_->toPlainText());
         return;
     }
+    updateReplyLink();
+}
+
+void InlineThreadExcerpt::updateReplyLink()
+{
     existing_ = hasReplies();
     link_->setText(existing_
         ? QCoreApplication::translate("InlineThreadExcerpt", "Replying in thread")
         : QCoreApplication::translate("InlineThreadExcerpt", "Starting a thread"));
-    setAccessibleName(link_->text() + QLatin1Char(' ') + label);
+    setAccessibleName(link_->text() + QLatin1Char(' ') + document_->toPlainText());
     positionLink();
 }
 
@@ -233,6 +242,13 @@ void InlineThreadExcerpt::rebuildDocument()
     // Keep only inline text, anchors and trusted emoji. Never load embedded media here.
     document_->clear();
     document_->setDefaultFont(font());
+    // A single URL may span multiple Markdown formats. Drop the whole
+    // occurrence containing the synthetic ellipsis, including earlier runs.
+    QTextCursor tail(&parsed);
+    tail.movePosition(QTextCursor::End);
+    const auto partial = truncated_
+        ? hoveredAnchor(&parsed, tail.position() - 1, tail.charFormat().anchorHref())
+        : QTextCursor();
     QTextCursor cursor(document_);
     for (auto block = parsed.begin(); block.isValid(); block = block.next()) {
         if (cursor.position() && !block.text().isEmpty())
@@ -246,7 +262,7 @@ void InlineThreadExcerpt::rebuildDocument()
                 format = source;
             }
             // Never navigate to a partial URL at the source length limit.
-            const bool cut = truncated_ && fragment.position() + fragment.length() >= parsed.characterCount() - 2;
+            const bool cut = !partial.isNull() && fragment.position() >= partial.selectionStart();
             if (source.isAnchor() && !cut) {
                 format.setAnchor(true);
                 format.setAnchorHref(source.anchorHref());
@@ -262,6 +278,7 @@ void InlineThreadExcerpt::rebuildDocument()
             cursor.insertText(text, format);
         }
     }
+    if (document_->toPlainText().trimmed().isEmpty()) document_->setPlainText(tr("Attachment"));
     EmojiPresentation::applyUnicode(*document_, EmojiPresentation::Mode::Inline);
     EmojiPresentation::apply(*document_, EmojiPresentation::Mode::Inline, registry);
     labelWidth_ = -1;

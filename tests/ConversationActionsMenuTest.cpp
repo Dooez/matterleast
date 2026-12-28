@@ -1,3 +1,5 @@
+#include <QTextDocument>
+#include <QTextBlock>
 #include <QtTest>
 
 #include <QAction>
@@ -285,6 +287,22 @@ private slots:
         QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
                           QPoint(link->width() + 7, excerpt->height() / 2));
         QCOMPARE(opened.size(), 1);
+        root->message = QStringLiteral("https://example.invalid/a**b**c") + QString(300, QLatin1Char('d'));
+        emit channel->onPostEdited(*root);
+        QTest::mouseClick(excerpt, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(link->width() + 7, excerpt->height() / 2));
+        QCOMPARE(opened.size(), 1);
+        root->message = QStringLiteral(":wave:").repeated(8);
+        emit channel->onPostEdited(*root);
+        auto* document = excerpt->findChild<QTextDocument*>();
+        QVERIFY(document);
+        QCOMPARE(document->toPlainText(), QStringLiteral("👋").repeated(8));
+        const auto first = document->begin().begin().fragment().charFormat().fontPointSize();
+        for (auto it = document->begin().begin(); !it.atEnd(); ++it)
+            QCOMPARE(it.fragment().charFormat().fontPointSize(), first);
+        root->message = QStringLiteral("![A](https://example.invalid/image)");
+        emit channel->onPostEdited(*root);
+        QCOMPARE(document->toPlainText(), QStringLiteral("Attachment"));
         root->message = QStringLiteral("Long starter A ").repeated(80);
         emit channel->onPostEdited(*root);
         QCOMPARE(excerpt->height(), excerpt->fontMetrics().lineSpacing() + 4);

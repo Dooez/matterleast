@@ -30,6 +30,7 @@ public:
 private:
     bool hasReplies();
     void refreshContext();
+    void updateReplyLink();
     void positionLink();
     void resizeEvent(QResizeEvent*) override;
     void changeEvent(QEvent*) override;

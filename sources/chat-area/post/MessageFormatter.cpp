@@ -720,16 +720,19 @@ bool rangeAlreadyFormattedAsLinkOrCode(QTextDocument& document, int position, in
                                        bool allowLabel = false)
 {
     QTextCursor cursor(&document);
+    QString labelHref;
     for (int i = 0; i < length; ++i) {
         cursor.setPosition(position + i + 1);
         const QTextCharFormat format = cursor.charFormat();
+        if (allowLabel && i && format.anchorHref() != labelHref)
+            return true;
         if (allowLabel && format.isAnchor() && i == 0) {
             // A bare URL is its own label. Keep its literal path intact.
-            const QString href = format.anchorHref();
+            labelHref = format.anchorHref();
             const int offset = position - cursor.block().position();
             const QString text = cursor.block().text();
-            const int start = text.lastIndexOf(href, offset);
-            if (start >= 0 && start + href.size() >= offset + length)
+            const int start = text.lastIndexOf(labelHref, offset);
+            if (start >= 0 && start + labelHref.size() >= offset + length)
                 return true;
         }
         if (format.fontFixedPitch() || (format.isAnchor() && !allowLabel)) {

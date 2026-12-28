@@ -1,3 +1,4 @@
+#include "navigation/AppNavigationService.h"
 #include "backend/LocalMessageCrypto.h"
 #include <QStandardPaths>
 #include <QMenu>
@@ -861,11 +862,21 @@ private slots:
         QVERIFY(!browser->toPlainText().contains(QStringLiteral(":wave:")));
         account.emojiRegistry().addCustomEmoji(QStringLiteral("custom_a"), QStringLiteral("/tmp/custom-emoji/a.png"));
         QTRY_VERIFY(card->findChild<QTextBrowser*>()->toPlainText().contains(QChar::ObjectReplacementCharacter));
-        // Rebuilding on palette changes must not accumulate old card widgets
-        // after they were reparented into the body by the new layout.
+        QSignalSpy opened(&account.navigation(), &AppNavigationService::externalUrlRequested);
+        auto* refreshed = card->findChild<QTextBrowser*>();
+        QTRY_VERIFY(refreshed->isVisible() && refreshed->viewport()->height() > 0);
+        const auto linkPoint = refreshed->cursorRect(QTextCursor(refreshed->document())).center() + QPoint(2, 0);
+        QCOMPARE(refreshed->anchorAt(linkPoint), QStringLiteral("https://example.invalid/a"));
+        QTest::mouseClick(refreshed->viewport(), Qt::LeftButton, Qt::NoModifier, linkPoint);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.first().first().toUrl(), QUrl(QStringLiteral("https://example.invalid/a")));
+        QPointer<QWidget> originalCard(card);
         QPalette palette = botWidget.palette();
         palette.setColor(QPalette::Window, QColor("#334455"));
         botWidget.setPalette(palette);
+        QCoreApplication::processEvents();
+        QVERIFY(originalCard);
+        QCOMPARE(botWidget.findChild<QWidget*>(QStringLiteral("attachmentCard")), originalCard.data());
         QTRY_COMPARE(botWidget.findChildren<QWidget*>(cardName).size(), 1);
     }
 

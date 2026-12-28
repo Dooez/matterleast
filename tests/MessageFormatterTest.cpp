@@ -544,6 +544,17 @@ private slots:
 #endif
     }
 
+    void shortcodeCannotCrossLinkBoundaries()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+        QTextDocument document;
+        MessageFormatter::buildMarkdownDocument(document, QStringLiteral(
+            "[:wa](https://example.invalid/a)[ve:](https://example.invalid/b) "
+            "[:wave](https://example.invalid/a): :[wave:](https://example.invalid/b)"));
+        QCOMPARE(document.toPlainText(), QStringLiteral(":wave: :wave: :wave:"));
+#endif
+    }
+
     void emojiLinkLabels()
     {
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)

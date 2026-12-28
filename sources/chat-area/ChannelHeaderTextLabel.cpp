@@ -26,6 +26,7 @@
 #include <QAbstractAnimation>
 #include <QApplication>
 #include <QAbstractTextDocumentLayout>
+#include "LinkHover.h"
 #include <QDesktopServices>
 #include <QEasingCurve>
 #include <QEvent>
@@ -33,10 +34,9 @@
 #include <QPropertyAnimation>
 #include <QScrollArea>
 #include <QStyle>
-#include <QSet>
+#include <memory>
 #include <QSizePolicy>
 #include <QTextBlock>
-#include <QTextBoundaryFinder>
 #include <QTextBrowser>
 #include <QTextCharFormat>
 #include <QTextCursor>
@@ -47,7 +47,6 @@
 #include <QVBoxLayout>
 
 #include "ChatArea.h"
-#include "backend/emoji/EmojiInfo.h"
 #include "backend/Account.h"
 #include "backend/Backend.h"
 #include "backend/emoji/EmojiRegistry.h"
@@ -97,36 +96,6 @@ void ensureHeaderPaletteMonitor()
 constexpr int PopoverAnimationDurationMs = 180;
 constexpr int PopoverHorizontalMargin = 16;
 constexpr int PopoverBottomMargin = 8;
-
-const QSet<QString>& unicodeEmojiStrings()
-{
-    static const QSet<QString> emojiStrings = [] {
-        QSet<QString> result;
-
-        for (int category = 0; category < EmojiCategory::COUNT; ++category) {
-            if (category == EmojiCategory::custom) {
-                continue;
-            }
-
-            const int skinToneCount = category == EmojiCategory::people
-                ? EmojiSkinTone::COUNT
-                : 1;
-            for (int skinTone = 0; skinTone < skinToneCount; ++skinTone) {
-                const QVector<Emoji> emojis = EmojiInfo::getAllBuiltInEmojis(category, skinTone);
-                for (const Emoji& emoji : emojis) {
-                    const QString glyph = emoji.unicodeString.trimmed();
-                    if (!glyph.isEmpty() && !glyph.contains(QStringLiteral("<img"))) {
-                        result.insert(glyph);
-                    }
-                }
-            }
-        }
-
-        return result;
-    }();
-
-    return emojiStrings;
-}
 
 void applyCollapsedColors(QTextDocument& document, const QPalette& palette)
 {
@@ -188,41 +157,7 @@ QString formatCollapsedTopic(QTextDocument& document, const QString& text,
     }
 #endif
 
-    const QString plainText = document.toPlainText();
-    if (!plainText.isEmpty()) {
-        const qreal scale = EmojiPresentation::fontScale(EmojiPresentation::Mode::Inline);
-        const QSet<QString>& emojiStrings = unicodeEmojiStrings();
-        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, plainText);
-        finder.toStart();
-
-        int start = 0;
-        while (true) {
-            const int end = finder.toNextBoundary();
-            if (end < 0) {
-                break;
-            }
-
-            const QString grapheme = plainText.mid(start, end - start);
-            if (emojiStrings.contains(grapheme)) {
-                QTextCursor cursor(&document);
-                cursor.setPosition(start);
-
-                qreal pointSize = cursor.charFormat().fontPointSize();
-                if (pointSize <= 0.0) {
-                    pointSize = document.defaultFont().pointSizeF();
-                }
-
-                if (pointSize > 0.0) {
-                    cursor.setPosition(end, QTextCursor::KeepAnchor);
-                    QTextCharFormat emojiFormat;
-                    emojiFormat.setFontPointSize(pointSize * scale);
-                    cursor.mergeCharFormat(emojiFormat);
-                }
-            }
-
-            start = end;
-        }
-    }
+    EmojiPresentation::applyUnicode(document, EmojiPresentation::Mode::Inline);
 
     // Use the same ~channel/@user linkification rules as post messages,
     // after the rich-text/emoji document has been constructed.
@@ -253,7 +188,6 @@ ChannelHeaderTextLabel::ChannelHeaderTextLabel(QWidget* parent)
     // which anchor is under the mouse and exposes it through linkHovered.
     // Reuse that hit testing rather than re-parsing HTML or tracking pixels.
     connect(this, &QLabel::linkHovered, this, [this](const QString& href) {
-        if (!hasSelectedText()) displayTopic(href);
         // QLabel may suppress a repeated linkHovered for the same href after
         // leave/re-enter. Cache the href independently from the QWidget
         // tooltip, which Qt may clear during Leave processing.
@@ -277,19 +211,40 @@ ChannelHeaderTextLabel::ChannelHeaderTextLabel(QWidget* parent)
     updateCollapsedHeight();
 }
 
-void ChannelHeaderTextLabel::displayTopic(const QString& hovered)
+void ChannelHeaderTextLabel::displayTopic(int position)
 {
     if (formattedText.isEmpty()) return;
-    // QLabel imports anchors with its own default underline. Override it
-    // only in the displayed HTML, keeping the source document unchanged.
+    _hoveredStart = position;
     QString html = formattedText;
-    html.replace(QStringLiteral("<a href="), QStringLiteral("<a style=\"text-decoration:none\" href="));
-    if (!hovered.isEmpty()) {
-        const auto target = QStringLiteral(" href=\"") + hovered.toHtmlEscaped() + QLatin1Char('"');
-        html.replace(QStringLiteral("<a style=\"text-decoration:none\"") + target,
-                     QStringLiteral("<a style=\"text-decoration:underline\"") + target);
+    if (position >= 0) {
+        // Export only this occurrence with an underline. Keep the source
+        // document intact for asynchronous display-name resolution.
+        std::unique_ptr<QTextDocument> copy(_collapsedDocument->clone());
+        QTextCursor cursor(copy.get());
+        cursor.setPosition(position + 1);
+        cursor = hoveredAnchor(copy.get(), position, cursor.charFormat().anchorHref());
+        QTextCharFormat underline;
+        underline.setFontUnderline(true);
+        cursor.mergeCharFormat(underline);
+        html = MessageFormatter::htmlWithLinkToolTips(copy->toHtml());
     }
+    html.replace(QStringLiteral("<a href="), QStringLiteral("<a style=\"text-decoration:none\" href="));
     QLabel::setText(html);
+}
+
+void ChannelHeaderTextLabel::mouseMoveEvent(QMouseEvent* event)
+{
+    QLabel::mouseMoveEvent(event);
+    if (hasSelectedText() || formattedText.isEmpty() || event->buttons()) return;
+    int start = -1;
+    if (!_hoveredLinkHref.isEmpty()) {
+        const QPointF local = event->pos() - contentsRect().topLeft();
+        const QPointF point(local.x(), local.y() - (contentsRect().height() - _collapsedDocument->size().height()) / 2);
+        const int pos = _collapsedDocument->documentLayout()->hitTest(point, Qt::ExactHit);
+        const auto cursor = hoveredAnchor(_collapsedDocument, pos, _hoveredLinkHref);
+        if (!cursor.isNull()) start = cursor.selectionStart();
+    }
+    if (start != _hoveredStart) displayTopic(start);
 }
 
 void ChannelHeaderTextLabel::setText(const QString& text)
