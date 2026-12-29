@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 #include "Backend.h"
+#include "PersonSearch.h"
 #include "Storage.h"
 #include "types/BackendChannel.h"
 #include "types/BackendUser.h"
@@ -87,7 +88,7 @@ bool UserDiscovery::matchesSearch(const BackendUser& user) const
 bool UserDiscovery::matchesSearch(const BackendChannel& channel) const
 {
     return searchTerm.isEmpty()
-        || channel.display_name.contains(searchTerm, Qt::CaseInsensitive);
+        || PersonSearch::contains(channel.display_name, searchTerm);
 }
 
 void UserDiscovery::setSearchText(const QString& text)
