@@ -529,3 +529,17 @@ keeps the test driver separate from the mobile entry point and release package.
 See [B5](android/b5-mobile-lifecycle.md) for browser return and cancellation.
 The shared QtCore/Network sign-in code owns provider selection rules and
 one-time exchanges. Quick owns form state and Android handles browser launch.
+
+### Shared channel bookmarks
+
+The desktop and Quick clients use the same session-bound ChannelBookmarks
+controller for the Mattermost channel bookmarks API. MobileController routes
+link activation through the current account. The existing attachment popup
+owns file actions. See [channel controls](android/b2-basic-text-client.md#channel-bookmarks)
+for visibility, lifecycle and verification.
+
+Markdown pages share the bookmark controller's session fence and upload transport.
+The Quick editor and Widgets preview use the same Markdown formatter. See
+[page lifecycle and conflict handling](android/b2-basic-text-client.md#markdown-pages).
+Qt 6 syntax, QML compilation and isolated merge checks passed. Live concurrent
+editing and Android document-provider checks remain outstanding.
