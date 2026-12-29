@@ -149,7 +149,10 @@ presentation, search and mail matching without reconnecting. Existing source
 IDs are preserved. Automatic (new default) uses a validated surname-first
 Russian full name in description, then displayName, then cn. Only validated
 names can be shortened or reordered. Profiles keep the full name even when
-chat authors and DMs use initials. Description prefix search still requires
+chat authors and DMs use initials. The desktop DM header and its thread link
+use the peer's session-local directory name and fall back to the server title.
+Only visible headers request lookups. Never write the local name to the channel
+or its persisted metadata. Description prefix search still requires
 explicit selection of the Russian source and opt-in to directory search.
 Enable only for an organization where Mattermost usernames correspond to domain
 logins. Connect checks the current domain user first. The binding includes the
@@ -169,7 +172,19 @@ directory values in labeled rows. Comparison ignores case, repeated spaces
 and reversed first/last name order. Apply this to a copy on each refresh
 so shared directory cache entries retain all fields. Manager and login
 provenance remain visible even if their text matches another field.
-Names and organization details stay in memory and never replace server fields.
+The sidebar cache stores only positive login-to-name entries (display name,
+common name and validated personal name). Version 1 stores the original
+four-hour profile deadline. Names refresh on demand after 24 hours and
+remain visible for up to 30 days from the last successful lookup, including
+during a background refresh or a transport failure. A confirmed missing
+login replaces the old name with a short negative entry. Saving the sidebar
+never extends these deadlines. Profile details still expire after four hours.
+The account identity, active provider and configured domain must match.
+Provisional peers may display names by cached username but cannot trigger
+directory requests. After login the same entries seed name resolution, with
+the current name format applied. They never count as complete profile cards.
+Organization details, phone, email, manual bindings and negative results stay
+in memory. Directory values never replace server fields.
 In-flight native calls can finish after disable, but their results are discarded.
 
 Optional conversation search sends prefixes to the domain after 850 ms and

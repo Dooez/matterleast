@@ -113,7 +113,41 @@ void run(ActiveDirectory* owner, const std::shared_ptr<std::atomic_bool>& cancel
     provider->lookup(args, reply);
 }
 
+constexpr qint64 Hour = 60 * 60 * 1000;
+constexpr qint64 ProfileLifetime = 4 * Hour;
+constexpr qint64 NameRefreshInterval = 24 * Hour;
+constexpr qint64 NameMaxAge = 30 * NameRefreshInterval;
+
+// Version 1 stores the four-hour profile deadline. Derive the original
+// lookup time so reading or saving the sidebar never renews a name.
+bool nameWithinAge(double expiry, qint64 time, qint64 maxAge)
+{
+    const auto fetched = expiry - ProfileLifetime;
+    return fetched <= time && fetched > time - maxAge;
+}
+
 qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
+
+bool matches(const QJsonObject& data, const QString& domain, const QString& provider)
+{
+    return !provider.isEmpty() && DirectoryPolicy::dns(domain) && data.value("version").toInt() == 1
+        && data.value("domain").toString() == domain && data.value("provider").toString() == provider
+        && data.value("names").toObject().size() <= 512;
+}
+
+Entry readName(const QString& login, const QJsonObject& data, qint64 time)
+{
+    const double expiry = data.value("expires").toDouble();
+    if (!DirectoryPolicy::validLogin(login) || !nameWithinAge(expiry, time, NameMaxAge)) return {};
+    Entry entry;
+    entry.login = login;
+    entry.expires = qint64(expiry);
+    entry.display = data.value("display").toString().simplified().left(180);
+    entry.common = data.value("common").toString().simplified().left(180);
+    entry.personal = DirectoryPolicy::personalName(data.value("personal").toString().left(180));
+    if (entry.display.isEmpty() && entry.common.isEmpty() && entry.personal.isEmpty()) return {};
+    return entry;
+}
 }
 
 void ActiveDirectory::localIdentity(QObject* context, std::function<void(QString, QString)> done)
@@ -132,17 +166,23 @@ void ActiveDirectory::localIdentity(QObject* context, std::function<void(QString
     directory->localIdentity(reply);
 }
 
+QString ActiveDirectory::settingsKey(const QString& account, const QString& identity)
+{
+    return QStringLiteral("directory/") + QString::fromLatin1(QCryptographicHash::hash(
+        account.toUtf8() + '\0' + identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
 ActiveDirectory::ActiveDirectory(Backend& session, const QString& account, const QString& identity)
     : QObject(&session), canceled(std::make_shared<std::atomic_bool>(false))
 {
     if (identity.isEmpty() || account.isEmpty()) return;
-    key = QStringLiteral("directory/") + QString::fromLatin1(QCryptographicHash::hash(
-        account.toUtf8() + '\0' + identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+    key = settingsKey(account, identity);
     auto* settings = MLOptions::instance();
     if (auto* manager = PluginManager::instance()) {
         connect(manager, &PluginManager::pluginActivated, this, &ActiveDirectory::syncProvider);
         connect(manager, &PluginManager::pluginDeactivated, this, &ActiveDirectory::syncProvider);
         provider = activeProvider();
+        providerId = manager->enabledPluginId(provider);
     }
     if (provider)
         realm = settings->value<QString>(key + "/domain");
@@ -175,6 +215,7 @@ void ActiveDirectory::syncProvider()
     auto* current = activeProvider();
     if (key.isEmpty() || current == provider) return;
     provider = current;
+    providerId = current ? PluginManager::instance()->enabledPluginId(current) : QString();
     reset();
     if (provider) {
         realm = MLOptions::instance()->value<QString>(key + "/domain");
@@ -291,8 +332,50 @@ void ActiveDirectory::setLogin(const BackendUser& user, const QString& login)
 QString ActiveDirectory::name(const QString& login) const
 {
     const auto entry = cache.object(login.toLower());
-    if (!entry || entry->expires <= now()) return {};
+    if (!entry || entry->login.isEmpty() || !nameWithinAge(entry->expires, now(), NameMaxAge)) return {};
     return DirectoryPolicy::formatName(entry->personal, entry->display, entry->common, source, format);
+}
+
+QJsonObject ActiveDirectory::nameSnapshot() const
+{
+    if (!enabled() || providerId.isEmpty()) return {};
+    const auto time = now();
+    QJsonObject names;
+    const auto keys = cache.keys();
+    for (const auto& login : keys) {
+        const auto* entry = cache.object(login);
+        if (!entry || entry->login != login || !nameWithinAge(entry->expires, time, NameMaxAge)) continue;
+        names.insert(login, QJsonObject{{"expires", double(entry->expires)}, {"display", entry->display},
+                                      {"common", entry->common}, {"personal", entry->personal}});
+    }
+    if (names.isEmpty()) return {};
+    return {{"version", 1}, {"provider", providerId}, {"domain", realm}, {"names", names}};
+}
+
+void ActiveDirectory::restoreNames(const QJsonObject& snapshot)
+{
+    if (!matches(snapshot, realm, providerId)) return;
+    const auto time = now();
+    const auto names = snapshot.value("names").toObject();
+    for (auto it = names.begin(); it != names.end(); ++it) {
+        const auto entry = readName(it.key(), it.value().toObject(), time);
+        // The profile is deliberately incomplete. Opening a card still requests details.
+        if (!entry.login.isEmpty()) cache.insert(entry.login, new Entry(entry));
+    }
+}
+
+QString ActiveDirectory::provisionalName(const QJsonObject& snapshot, const QString& key, const QString& login)
+{
+    if (snapshot.isEmpty()) return {};
+    auto* current = activeProvider();
+    if (!current) return {};
+    auto* settings = MLOptions::instance();
+    if (!matches(snapshot, settings->value<QString>(key + "/domain"),
+                 PluginManager::instance()->enabledPluginId(current))) return {};
+    const auto entry = readName(login, snapshot.value("names").toObject().value(login).toObject(), now());
+    return DirectoryPolicy::formatName(entry.personal, entry.display, entry.common,
+        settings->value<int>(key + "/source", int(DirectoryPolicy::Automatic)),
+        settings->value<int>(key + "/format", int(DirectoryPolicy::Full)));
 }
 
 DirectoryPolicy::Profile ActiveDirectory::profile(const BackendUser& user) const
@@ -318,7 +401,12 @@ void ActiveDirectory::request(QString login, bool full, const QString& mail)
     if (!enabled() || !DirectoryPolicy::validLogin(login)) return;
     login = login.toLower();
     const auto entry = cache.object(login);
-    if (entry && entry->expires > now() && (!full || entry->full)) return;
+    if (entry) {
+        const auto time = now();
+        if (entry->expires > time && (!full || entry->full)) return;
+        if (!full && !entry->login.isEmpty() && nameWithinAge(entry->expires, time, NameRefreshInterval))
+            return;
+    }
     if (full) {
         if (profiles.size() >= 12) return;
         profiles.insert(login, allowMail ? mail : QString());
@@ -361,7 +449,7 @@ void ActiveDirectory::flush()
                 fallback.expires = now() + 900000;
                 emailProfiles.insert(login + "/" + mail, new Entry(fallback));
             }
-            value.expires = now() + (value.login.isEmpty() ? 900000 : 14400000);
+            value.expires = now() + (value.login.isEmpty() ? 900000 : ProfileLifetime);
             cache.insert(login, new Entry(value));
         }
         if (!pending.isEmpty() || !profiles.isEmpty()) timer.start(1);
@@ -384,7 +472,7 @@ void ActiveDirectory::search(const QString& term, std::function<void(QStringList
             logins.append(row.login);
             const auto existing = cache.object(row.login);
             if (existing && existing->full && existing->expires > now()) continue;
-            row.expires = now() + 14400000;
+            row.expires = now() + ProfileLifetime;
             cache.insert(row.login, new Entry(row));
         }
         if (!logins.isEmpty()) emit changed();

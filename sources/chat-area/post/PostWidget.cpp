@@ -82,6 +82,7 @@
 #include "ForwardPostDialog.h"
 #include "Settings.h"
 #include "graphics/AppearancePalette.h"
+#include "graphics/BubbleSurface.h"
 #include "options/AppearanceScheme.h"
 #include "ui/ApplicationAppearance.h"
 #include "MessageFormatter.h"
@@ -685,7 +686,8 @@ void PostWidget::bindSession(Backend* transport)
     sessionConnections_ = nullptr;
     session_ = transport;
 #ifdef MATTERLEAST_HAS_DIRECTORY
-    ui->authorName->setText(post.getDisplayAuthorName());
+    if (post.author && !post.poll) refreshDirectoryName(false);
+    else ui->authorName->setText(post.getDisplayAuthorName());
 #endif
     authorDialogPending_ = false;
     if (postThreadFollow_) postThreadFollow_->clear();
@@ -1015,55 +1017,14 @@ void PostWidget::paintEvent(QPaintEvent* event)
         painter.setRenderHint(QPainter::Antialiasing);
         const QColor fill = bubbleOutgoing() ? bubbleOutgoingColor_ : bubbleIncomingColor_;
         const QColor text = palette().color(QPalette::Text);
-        const auto drawSurface = [&](const QPainterPath& path, const QColor& surface) {
-            // A thin tone-matched outline keeps near-white surfaces distinct.
-            // Two translucent offset fills give a shallow shadow without a
-            // QGraphicsEffect, intermediate pixmap or per-row blur.
-            const bool light = surface.lightnessF() > 0.5;
-            QColor shadow(Qt::black);
-            shadow.setAlpha(light ? 12 : 18);
-            painter.fillPath(path.translated(0, 2), shadow);
-            shadow.setAlpha(light ? 20 : 24);
-            painter.fillPath(path.translated(0, 1), shadow);
-            const qreal amount = light ? 0.17 : 0.12;
-            const QColor border = QColor::fromRgbF(
-                surface.redF() * (1 - amount) + text.redF() * amount,
-                surface.greenF() * (1 - amount) + text.greenF() * amount,
-                surface.blueF() * (1 - amount) + text.blueF() * amount);
-            painter.setPen(QPen(border, 1.0));
-            painter.setBrush(surface);
-            painter.drawPath(path);
-        };
-        const QRectF bubble = QRectF(ui->postBody->geometry()).adjusted(0.5, 0.5, -0.5, -0.5);
-        if (!bubble.isEmpty()) {
-            QPainterPath path;
-            const qreal radius = std::min({10.0, bubble.width() / 2, bubble.height() / 2});
-            const bool avatarOnRight = bubbleTrailing_
-                != (layoutDirection() == Qt::RightToLeft);
-            const qreal left = avatarOnRight ? radius : 0;
-            const qreal right = avatarOnRight ? 0 : radius;
-            // Trace one closed outline so the square avatar-side corner
-            // does not introduce an internal seam when stroking the path.
-            path.moveTo(bubble.left() + left, bubble.top());
-            path.lineTo(bubble.right() - right, bubble.top());
-            if (right > 0)
-                path.quadTo(bubble.topRight(), QPointF(bubble.right(), bubble.top() + right));
-            path.lineTo(bubble.right(), bubble.bottom() - radius);
-            path.quadTo(bubble.bottomRight(), QPointF(bubble.right() - radius, bubble.bottom()));
-            path.lineTo(bubble.left() + radius, bubble.bottom());
-            path.quadTo(bubble.bottomLeft(), QPointF(bubble.left(), bubble.bottom() - radius));
-            path.lineTo(bubble.left(), bubble.top() + left);
-            if (left > 0)
-                path.quadTo(bubble.topLeft(), QPointF(bubble.left() + left, bubble.top()));
-            path.closeSubpath();
-            drawSurface(path, fill);
-        }
+        const bool avatarOnRight = bubbleTrailing_ != (layoutDirection() == Qt::RightToLeft);
+        BubbleSurface::drawMessage(painter, ui->postBody->geometry(), avatarOnRight, fill, text);
         if (dayBoundaryLabel_ && !dayBoundaryWidget_->isHidden()) {
             const QRectF date(dayBoundaryLabel_->mapTo(this, QPoint(0, 0)),
                               dayBoundaryLabel_->size());
             QPainterPath path;
             path.addRoundedRect(date.adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
-            drawSurface(path, bubbleIncomingColor_);
+            BubbleSurface::draw(painter, path, bubbleIncomingColor_, text);
         }
     }
     if (hovered_ && (inlineReply || starter)) {
@@ -3067,20 +3028,18 @@ void PostWidget::setPendingDeliveryPresentation(
     });
 }
 
-void PostWidget::refreshDirectoryName()
+void PostWidget::refreshDirectoryName(bool request)
 {
 #ifdef MATTERLEAST_HAS_DIRECTORY
-    if (!post.author || post.poll) return;
-    auto* directory = ActiveDirectory::forSession(session());
-    if (!directory) return;
-    const auto login = directory->loginFor(*post.author);
-    const auto local = directory->name(login);
+    if (!_account || !post.author || post.poll) return;
+    const auto local = _account->directoryName(*post.author, request && session() && isVisible());
     const auto text = local.isEmpty() ? post.getDisplayAuthorName() : local;
     if (ui->authorName->text() != text) {
         ui->authorName->setText(text);
         updateBubbleWidth();
     }
-    if (directory->enabled() && isVisible()) directory->request(login);
+#else
+    Q_UNUSED(request);
 #endif
 }
 
@@ -3102,8 +3061,9 @@ void PostWidget::setAuthor(const BackendUser* user)
     ui->authorName->setText(post.getDisplayAuthorName());
 #ifdef MATTERLEAST_HAS_DIRECTORY
     ui->authorName->setTextFormat(Qt::PlainText);
+    refreshDirectoryName(false);
     if (auto* directory = ActiveDirectory::get(session()); directory && directory->enabled())
-        QTimer::singleShot(240, this, &PostWidget::refreshDirectoryName);
+        QTimer::singleShot(240, this, [this] { refreshDirectoryName(); });
 #endif
     updateBubbleWidth();
     updateAuthorStatusEmoji();

@@ -6133,6 +6133,88 @@ private slots:
                  QCoreApplication::translate("Mattermost::ChannelTree", "Unread: %1").arg(3));
     }
 
+#ifdef MATTERLEAST_HAS_DIRECTORY
+    void directHeadersFollowDirectoryChanges()
+    {
+        Server server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        SingleAccountTestSession fixture(QStringLiteral("direct-header"));
+        auto& backend = fixture.backend;
+        backend.networkSession().setHost(serverBaseUrl(server));
+        QVERIFY(AccountTestSession::seedLoginUser(backend, {{"id", "user"}, {"username", "user-a"}}));
+        auto& storage = backend.getStorage();
+        QVERIFY(storage.addUser({{"id", "peer"}, {"username", "user-b"}}));
+        auto* dm = storage.addDirectChannel({{"id", "dm"}, {"name", "peer__user"}, {"type", "D"}});
+        QVERIFY(dm);
+        const auto original = dm->display_name;
+        auto* directory = new ActiveDirectory(backend, fixture.account.id(), QStringLiteral("test-identity"));
+        ChatArea chat(&fixture.account, *dm, {}, false);
+        ChatArea thread(&fixture.account, *dm, QStringLiteral("root"), &chat);
+        chat.show();
+        thread.show();
+        auto* title = chat.findChild<QLabel*>("titleLabel");
+        auto* link = thread.findChild<QLabel*>("titleLabel");
+        QVERIFY(title && link);
+        QCOMPARE(title->text(), original);
+        const QString local = QStringLiteral("User B & <Team A>");
+        AccountTestSession::seedDirectoryName(*directory, QStringLiteral("user-b"), local);
+        QCOMPARE(title->text(), local);
+        QCOMPARE(title->textFormat(), Qt::PlainText);
+        QVERIFY(link->text().contains(local.toHtmlEscaped()));
+        link->linkHovered(QStringLiteral("channel"));
+        QVERIFY(link->text().contains(local.toHtmlEscaped()));
+        QCOMPARE(dm->display_name, original);
+        const auto snapshot = directory->nameSnapshot();
+        const auto bytes = QJsonDocument(snapshot).toJson();
+        QVERIFY(!bytes.contains("private-field"));
+        directory->setConnected(false);
+        QCOMPARE(title->text(), original);
+        QVERIFY(!link->text().contains(local.toHtmlEscaped()));
+
+        // Simulate a fresh session with a provisional DM peer.
+        auto* peer = storage.getUserById("peer");
+        QVERIFY(peer);
+        peer->cachedSidebarProfile = true;
+        AccountTestSession::seedDirectoryName(*directory, "user-c", "User C");
+        auto other = snapshot;
+        other.insert("domain", "other.invalid");
+        directory->restoreNames(other);
+        QVERIFY(fixture.account.directoryName(*peer, true).isEmpty());
+        other = snapshot;
+        other.insert("provider", "other");
+        directory->restoreNames(other);
+        QVERIFY(fixture.account.directoryName(*peer, true).isEmpty());
+        const auto saved = QJsonDocument::fromJson(bytes).object();
+        const auto aged = [&](int hours) {
+            auto data = saved;
+            auto row = data.value("names").toObject().value("user-b").toObject();
+            row.insert("expires", double(QDateTime::currentMSecsSinceEpoch() + (4LL - hours) * 3600000));
+            data.insert("names", QJsonObject{{"user-b", row}});
+            return data;
+        };
+        directory->restoreNames(aged(31 * 24));
+        QVERIFY(fixture.account.directoryName(*peer, true).isEmpty());
+        directory->restoreNames(aged(16));
+        peer->cachedSidebarProfile = false;
+        QCOMPARE(fixture.account.directoryName(*peer, true), local);
+        QVERIFY(!AccountTestSession::directoryRequestPending(*directory, "user-b"));
+
+        // A weekend-old name is visible even before the peer is confirmed.
+        const auto weekend = aged(72);
+        directory->restoreNames(weekend);
+        peer->cachedSidebarProfile = true;
+        QCOMPARE(fixture.account.directoryName(*peer, true), local);
+        QVERIFY(!AccountTestSession::directoryRequestPending(*directory, "user-b"));
+        directory->setPreferences(DirectoryPolicy::Russian, DirectoryPolicy::Initials, false, false);
+        peer->cachedSidebarProfile = false;
+        QCOMPARE(fixture.account.directoryName(*peer, true), QStringLiteral("Фамилия И. О."));
+        QVERIFY(AccountTestSession::directoryRequestPending(*directory, "user-b"));
+        QCOMPARE(directory->nameSnapshot().value("names").toObject().value("user-b"),
+                 weekend.value("names").toObject().value("user-b"));
+        directory->setConnected(false);
+    }
+#endif
+
     void threadHeaderTargetsParentTimeline()
     {
         Server server;

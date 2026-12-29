@@ -417,7 +417,9 @@ The design follows the distinction between a persistent Psi account and its opti
   configured accounts, embed the login form in the desktop chat stack. Reuse
   that form for Add server until authentication succeeds. AccountManager owns
   the pending server and reports failures back to the form. Only an interactive
-  first login opens appearance and optional corporate setup. Next commits the
+  first login opens appearance and optional corporate setup. Binding the first
+  empty view must keep the embedded form in place until accountConnected
+  switches it to the appearance step. Next commits the
   previewed appearance. Finish saves mirrors on the original account. Switching
   away from setup retires the page without selecting a conversation or saving
   unfinished edits. Restored sessions do not trigger setup.
@@ -611,7 +613,7 @@ Opening the desktop or Android Edit server form is observational: it does not ca
 
 ### Empty catalog startup and conversation icons
 
-After successful catalog loading and completion of legacy migration, an empty catalog emits the one-shot `ApplicationStartup::firstAccountRequired` signal. Desktop opens the existing Add Server dialog; cancellation leaves the Servers page available and does not reopen the dialog in the same process. A configured catalog (even if disconnected), an invalid catalog or an unsupported/unavailable migration never triggers this automatic prompt. Android retains its existing empty-catalog login page. Public channels and group conversations use a shared monochrome outline glyph generated from the current text palette, not the distribution's `system-users` theme icon. Existing palette-change handling refreshes the sidebar icons.
+After successful catalog loading and completion of legacy migration, an empty catalog emits the one-shot `ApplicationStartup::firstAccountRequired` signal. Desktop embeds the first login in the chat area and reuses it for Add server while the catalog is empty. A configured catalog (even if disconnected), an invalid catalog or an unsupported/unavailable migration never triggers this automatic prompt. Android retains its existing empty-catalog login page. Public channels and group conversations use a shared monochrome outline glyph generated from the current text palette, not the distribution's `system-users` theme icon. Existing palette-change handling refreshes the sidebar icons.
 
 ## Editing the topology
 
@@ -643,3 +645,15 @@ the dedicated button. Treat that URL as a secret. Never log it. Match state,
 origin and subpath before consuming a code once. Exchange it over HTTPS
 without redirects and pass the session through AccountManager's ordinary
 token verification. No server is saved on failed discovery or exchange.
+
+## Optional sidebar cache extensions
+
+The version 1 sidebar JSON accepts an optional `extensions` object alongside
+`catalog` and `sidebar`. The host owns `directory`. Native modules share
+`plugins` with separate keys derived from their metadata IDs. Older files
+without extensions remain valid. The existing account identity check, write
+queue, file permissions and logout cleanup apply to the entire snapshot.
+The provisional read scope must also match the identity confirmed at login.
+Only the host can show cached directory names before authentication. Plugin
+access waits for confirmation. If extensions would take the snapshot over
+8 MiB, retry serialization without them so the core sidebar still restores.
