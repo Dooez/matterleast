@@ -57,6 +57,11 @@ constexpr int SidebarEdgeInset = 4;
 constexpr int CategoryActionExtent = 20;
 constexpr int CategoryActionHitWidth = 30;
 
+QRect categoryActionRect(const QRect& row, int slot)
+{
+    return {row.right() + 1 - (slot + 1) * CategoryActionHitWidth, row.top(), CategoryActionHitWidth, row.height()};
+}
+
 QColor blend(const QColor& base, const QColor& ink, int percent)
 {
     const auto mix = [percent](int a, int b) { return (a * (100 - percent) + b * percent + 50) / 100; };
@@ -248,7 +253,7 @@ int channelType(const QModelIndex& index)
 bool isCategoryRow(const QModelIndex& index)
 {
     const int kind = index.data(SidebarItem::KindRole).toInt();
-    return kind == SidebarItem::Category || kind == SidebarItem::SharedConversations;
+    return SidebarItem::isCategory(kind);
 }
 
 bool isConversationRow(const QModelIndex& index)
@@ -421,8 +426,14 @@ void ChannelItemDelegate::clearDragGeometry()
             emit sizeHintChanged(index);
 }
 
-bool ChannelItemDelegate::setCategoryHover(const QModelIndex& index, bool add, bool menu)
+bool ChannelItemDelegate::setCategoryHover(const QModelIndex& index, const QPoint& pos)
 {
+    const bool hasAdd = index.data(SidebarItem::CategoryActionRole).toBool();
+    const bool hasMenu = index.data(SidebarItem::CategoryMenuRole).toBool();
+    const QRect row = view_ && (hasAdd || hasMenu) ? view_->visualRect(index) : QRect();
+    const bool add = hasAdd && categoryActionRect(row, 0).contains(pos);
+    // Reveal the menu anywhere over its row.
+    const bool menu = hasMenu && row.contains(pos);
     const QPersistentModelIndex hovered(add || menu ? index : QModelIndex());
     if (hoverIndex_ == hovered && addHovered_ == add && menuHovered_ == menu)
         return false;
@@ -436,8 +447,10 @@ void ChannelItemDelegate::initStyleOption(QStyleOptionViewItem* option,
                                           const QModelIndex& index) const
 {
     QStyledItemDelegate::initStyleOption(option, index);
-    if (isCategoryRow(index))
+    if (isCategoryRow(index)) {
         option->text = option->text.toUpper();
+        option->font.setBold(true);
+    }
     if (!isConversationRow(index)) {
         return;
     }
@@ -508,18 +521,23 @@ void ChannelItemDelegate::paint(QPainter* painter,
     const int statusSize = StatusSize + growth / 2;
     const int muteExtent = MuteIconSize + growth;
     QStyleOptionViewItem content(option);
-    const bool server = index.data(SidebarItem::KindRole).toInt() == SidebarItem::AccountRoot;
+    const int kind = index.data(SidebarItem::KindRole).toInt();
+    const bool category = SidebarItem::isCategory(kind);
+    if (category)
+        content.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_Sunken);
+    const bool server = kind == SidebarItem::AccountRoot;
     // Indentation and edge padding belong to the foreground only.
     QRect rowBackground = option.rect.adjusted(0, geometry.before, 0, -geometry.after);
     if (view_) {
         // The view supplies the style option, but the viewport owns the list brush.
         const auto* viewport = view_->viewport();
-        content.palette.setBrush(QPalette::Base, viewport->palette().brush(
-            content.palette.currentColorGroup(), viewport->backgroundRole()));
+        const auto group = content.palette.currentColorGroup();
+        content.palette.setBrush(QPalette::Base, viewport->palette().brush(group, viewport->backgroundRole()));
+        content.palette.setBrush(QPalette::Text, viewport->palette().brush(group, QPalette::Text));
         rowBackground.setLeft(0);
         rowBackground.setRight(viewport->width() - 1);
     }
-    const int rowInset = (isCategoryRow(index) || server) ? 0 : SidebarEdgeInset;
+    const int rowInset = (category || server) ? 0 : SidebarEdgeInset;
     content.rect.adjust(rowInset, geometry.before, -rowInset, -geometry.after);
 #ifdef Q_OS_WIN
     // Native Windows highlight brushes sometimes produce white selected text
@@ -559,7 +577,7 @@ void ChannelItemDelegate::paint(QPainter* painter,
     hoverColor.setAlphaF(0.12f);
     if (selected)
         painter->fillRect(rowBackground, content.palette.brush(QPalette::Highlight));
-    else if (hovered)
+    else if (hovered && !category)
         painter->fillRect(rowBackground, hoverColor);
 
     if (!isConversationRow(index)) {
@@ -570,25 +588,19 @@ void ChannelItemDelegate::paint(QPainter* painter,
         QStyleOptionViewItem labelOption(content);
         labelOption.rect.adjust(0, 0, -(showAdd ? CategoryActionHitWidth : 0)
                                         - (showMenu ? CategoryActionHitWidth : 0), 0);
-        if (index.data(SidebarItem::MutedRole).toBool()) {
-            QColor mutedText = labelOption.palette.color(QPalette::Text);
-            mutedText.setAlphaF(mutedText.alphaF() * 0.65);
-            labelOption.palette.setColor(QPalette::Text, mutedText);
-        }
-        if (server || isCategoryRow(index)) {
+        const auto role = selected ? QPalette::HighlightedText
+            : category && hovered ? QPalette::Highlight : QPalette::Text;
+        QColor foreground = content.palette.color(role);
+        if (index.data(SidebarItem::MutedRole).toBool())
+            foreground.setAlphaF(foreground.alphaF() * 0.65);
+        if (server || category) {
             // Accessory space constrains the label, not the selection.
             initStyleOption(&labelOption, index);
-            QColor foreground = content.palette.color(selected
-                ? QPalette::HighlightedText : QPalette::Text);
-            if (index.data(SidebarItem::MutedRole).toBool())
-                foreground.setAlphaF(foreground.alphaF() * 0.65);
             QRect textRect = labelOption.rect.adjusted(HorizontalMargin, 0, -HorizontalMargin, 0);
             {
                 const auto* style = content.widget ? content.widget->style() : QApplication::style();
-                if (!compact && !server) {
+                if (!compact && !server)
                     labelOption.font = secondaryFont(labelOption.font);
-                    if (!selected) foreground.setAlphaF(foreground.alphaF() * 0.78f);
-                }
                 if (!compact) labelOption.font.setBold(true);
                 const bool rtl = content.direction == Qt::RightToLeft;
                 const auto takeSlot = [&](int size) {
@@ -633,15 +645,13 @@ void ChannelItemDelegate::paint(QPainter* painter,
                 }
             }
         } else {
+            labelOption.palette.setColor(role, foreground);
             QStyledItemDelegate::paint(painter, labelOption, index);
         }
         const auto drawAction = [painter, &content, actionExtent](const QString& resource,
                                                     int slot,
                                                     bool actionHovered) {
-            const QRect hitRect(content.rect.right()
-                                    - (slot + 1) * CategoryActionHitWidth + 1,
-                                content.rect.top(), CategoryActionHitWidth,
-                                content.rect.height());
+            const QRect hitRect = categoryActionRect(content.rect, slot);
             const QRect iconRect(hitRect.center().x() - actionExtent / 2,
                                  hitRect.center().y() - actionExtent / 2,
                                  actionExtent, actionExtent);
@@ -936,20 +946,14 @@ bool ChannelItemDelegate::editorEvent(QEvent* event, QAbstractItemModel* model,
         if (mouse->button() == Qt::LeftButton) {
             const bool showAdd =
                 index.data(SidebarItem::CategoryActionRole).toBool();
-            const auto slotRect = [&option](int slot) {
-                return QRect(option.rect.right()
-                                 - (slot + 1) * CategoryActionHitWidth + 1,
-                             option.rect.top(), CategoryActionHitWidth,
-                             option.rect.height());
-            };
-            if (showAdd && slotRect(0).contains(mouse->pos())) {
+            if (showAdd && categoryActionRect(option.rect, 0).contains(mouse->pos())) {
                 emit categoryActionRequested(
                     index.data(SidebarItem::AccountIdRole).toString(),
                     index.data(SidebarItem::TeamIdRole).toString(),
                     index.data(SidebarItem::IdRole).toString());
                 return true;
             }
-            if (slotRect(showAdd ? 1 : 0).contains(mouse->pos())) {
+            if (categoryActionRect(option.rect, showAdd ? 1 : 0).contains(mouse->pos())) {
                 emit categoryMenuRequested(
                     index.data(SidebarItem::AccountIdRole).toString(),
                     index.data(SidebarItem::TeamIdRole).toString(),

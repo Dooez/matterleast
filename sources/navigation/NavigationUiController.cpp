@@ -1,6 +1,8 @@
 #include "navigation/ThreadNavigationOptions.h"
 #include "ui/ShortcutBindings.h"
 #include "ui/ThemeIconWidgets.h"
+#include "ui/DocumentTabBar.h"
+#include "ui/ApplicationAppearance.h"
 #include "NavigationUiController.h"
 
 #include <algorithm>
@@ -75,23 +77,39 @@ ThemeToolButton* makeCloseButton(QWidget* parent, const QString& label)
     return button;
 }
 
-class NavigationTabBar final : public QTabBar
+class NavigationTabBar final : public DocumentTabBar
 {
 public:
-    using QTabBar::QTabBar;
+    explicit NavigationTabBar(QWidget* parent) : DocumentTabBar(Area::Navigation, parent)
+    {
+        connect(this, &QTabBar::currentChanged, this, [this] { refreshCloseButtons(); });
+    }
 
 protected:
+    void changeEvent(QEvent* event) override
+    {
+        // QTabBar measures its side widgets during the style/font refresh.
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+            for (int i = 0; i < count(); ++i) {
+                if (auto* close = tabButton(i, QTabBar::RightSide))
+                    sizeCloseButton(close);
+            }
+        }
+        DocumentTabBar::changeEvent(event);
+        if (event->type() == QEvent::PaletteChange)
+            refreshCloseButtons();
+    }
+
     void tabInserted(int tab) override
     {
         QTabBar::tabInserted(tab);
         auto* close = makeCloseButton(this, QCoreApplication::translate("Shortcuts", "Close tab"));
         close->setFocusPolicy(Qt::NoFocus);
         close->setProperty(ThemeTabCloseProperty, true);
-        followInterfaceFont(close, [close](const QFont& font) {
-            close->setFont(font);
-            close->resize(close->sizeHint());
-        });
+        sizeCloseButton(close);
         setTabButton(tab, QTabBar::RightSide, close);
+        if (tab == currentIndex())
+            close->setPalette(documentHeaderPalette(palette()));
         connect(close, &QToolButton::clicked, this, [this, close] {
             // Tabs can move after the button is created.
             for (int i = 0; i < count(); ++i) {
@@ -101,6 +119,24 @@ protected:
                 }
             }
         });
+    }
+
+private:
+    void refreshCloseButtons()
+    {
+        for (int i = 0; i < count(); ++i)
+            if (auto* close = tabButton(i, QTabBar::RightSide))
+                close->setPalette(i == currentIndex() ? documentHeaderPalette(palette()) : QPalette());
+    }
+
+    void sizeCloseButton(QWidget* close) const
+    {
+        // A tool button's size hint includes a second set of frame margins.
+        const int extent = std::max({18, fontMetrics().height(),
+            style()->pixelMetric(QStyle::PM_TabCloseIndicatorWidth, nullptr, this),
+            style()->pixelMetric(QStyle::PM_TabCloseIndicatorHeight, nullptr, this)});
+        close->setFont(font());
+        close->setFixedSize(extent, extent);
     }
 };
 
@@ -254,22 +290,18 @@ void NavigationUiController::setupMainWindow()
         connect(&pages, &ChannelPageHost::channelActivated,
                 this, [this] {
             if (switchingTabs || restoringSession) return;
-            QTimer::singleShot(0, this, [this] {
-                // A deferred channel activation must not steal an independently
-                // activated thread tab (including startup session replay).
-                if (mainStack && (!navigationSurfaceStack
-                    || navigationSurfaceStack->currentWidget() == mainStack)) {
-                    recordArea(currentChannelPage());
-                }
+            // A real channel activation can replace a visible thread. Never let
+            // delayed work take over a different page or a newer thread tab.
+            const QPointer<ChatArea> page = currentChannelPage();
+            const QPointer<QWidget> surface = navigationSurfaceStack
+                ? navigationSurfaceStack->currentWidget() : nullptr;
+            QTimer::singleShot(0, this, [this, page, surface] {
+                if (page && currentChannelPage() == page
+                    && (!navigationSurfaceStack || (surface && navigationSurfaceStack->currentWidget() == surface)))
+                    recordArea(page);
             });
         });
         recordArea(currentChannelPage());
-    }
-    if (channelTree) {
-        channelTree->installEventFilter(this);
-        if (channelTree->viewport()) {
-            channelTree->viewport()->installEventFilter(this);
-        }
     }
 
     connect(qApp, &QApplication::aboutToQuit, this, [this] {
@@ -2127,6 +2159,9 @@ void NavigationUiController::ensureThreadButton(ChatArea* area)
         sizeInterfaceAction(closeButton, 16);
         addHeaderButton(closeButton);
 
+        connect(area, &ChatArea::headerPaletteChanged, this, [this, area] {
+            refreshThreadButtonIcons(area);
+        });
         threadCloseOwners.insert(area);
         connect(area, &QObject::destroyed, this, [this, area] {
             threadCloseOwners.remove(area);
@@ -2169,7 +2204,7 @@ void NavigationUiController::updateThreadButton(ChatArea* area)
 
 void NavigationUiController::refreshThreadButtonIcons(ChatArea* area)
 {
-    const auto palette = QApplication::palette();
+    const auto& palette = area->headerPalette();
     if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadPresentationButton")))
         button->setIcon(threadHeaderIcon(palette, true));
     if (auto* button = area->findChild<QToolButton*>(QStringLiteral("threadTabButton")))
@@ -2886,24 +2921,6 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
             }, Qt::QueuedConnection);
         }
     }
-    if (watched == qApp && event && event->type() == QEvent::ApplicationPaletteChange
-        && !headerPaletteRefreshPending_) {
-        headerPaletteRefreshPending_ = true;
-        // Child events may be masked by a stylesheet's resolved palette.
-        // Refresh once after the application palette is installed.
-        QTimer::singleShot(0, this, [this] {
-            headerPaletteRefreshPending_ = false;
-            if (shuttingDown)
-                return;
-            for (auto* widget : QApplication::allWidgets()) {
-                if (auto* area = qobject_cast<ChatArea*>(widget)) {
-                    area->refreshHeaderAppearance();
-                    if (area->isThread)
-                        refreshThreadButtonIcons(area);
-                }
-            }
-        });
-    }
     if (event && (event->type() == QEvent::Move || event->type() == QEvent::Resize)) {
         auto* area = qobject_cast<ChatArea*>(watched);
         if (area && area->property("sessionTracked").toBool()
@@ -2922,17 +2939,6 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
                 return true;
             }
         }
-    }
-
-    // Only a mouse release needs the sidebar viewport. Other events include
-    // child destruction while the main window is tearing down that sidebar.
-    if (event && event->type() == QEvent::MouseButtonRelease && channelTree
-        && (watched == channelTree || watched == channelTree->viewport())) {
-        QTimer::singleShot(0, this, [this] {
-            if (channelTree) {
-                recordArea(currentChannelPage());
-            }
-        });
     }
 
     if (event && event->type() == QEvent::Show) {

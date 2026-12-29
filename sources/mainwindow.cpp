@@ -91,6 +91,7 @@
 #include "options/MLOptions.h"
 #include "post-collection/PostCollectionView.h"
 #include "plugins/PluginManagerDesktop.h"
+#include "ui/ApplicationAppearance.h"
 #include "ui/IconUtils.h"
 #include "ui/ThemeIconWidgets.h"
 #include "ui/EmojiPresentation.h"
@@ -694,8 +695,17 @@ void MainWindow::setupChannelTabs()
         ui->teamSelectorLabel->createTeamToolbar(channelsPage, unreadFilterButton);
     // The toolbar itself receives palette updates even when a button's
     // stylesheet prevents it from inheriting the new palette correctly.
+    teamToolbar->setAutoFillBackground(true);
     teamToolbar->installEventFilter(this);
-    channelsLayout->addWidget(teamToolbar);
+    const auto addSidebarHeader = [](QVBoxLayout* layout, QWidget* toolbar) {
+        layout->addWidget(toolbar);
+        auto* divider = new QWidget(toolbar->parentWidget());
+        divider->setFixedHeight(1);
+        divider->setBackgroundRole(QPalette::Mid);
+        divider->setAutoFillBackground(true);
+        layout->addWidget(divider);
+    };
+    addSidebarHeader(channelsLayout, teamToolbar);
     ui->channelList->setFrameShape(QFrame::NoFrame);
     channelsLayout->addWidget(ui->channelList, 1);
 
@@ -707,6 +717,8 @@ void MainWindow::setupChannelTabs()
     unreadLayout->setContentsMargins(0, 0, 0, 0);
     unreadLayout->setSpacing(0);
     auto* unreadFilterRow = new QWidget(_unreadPage);
+    unreadFilterRow->setObjectName(QStringLiteral("activityFilterToolbar"));
+    unreadFilterRow->setAutoFillBackground(true);
     auto* unreadFilterLayout = new QHBoxLayout(unreadFilterRow);
     unreadFilterLayout->setContentsMargins(4, 2, 3, 2);
     unreadFilterLayout->setSpacing(4);
@@ -750,7 +762,7 @@ void MainWindow::setupChannelTabs()
     unreadFilterLayout->addWidget(_unreadChannelsButton);
     unreadFilterLayout->addWidget(_unreadMutedButton);
     unreadFilterLayout->addStretch(1);
-    unreadLayout->addWidget(unreadFilterRow);
+    addSidebarHeader(unreadLayout, unreadFilterRow);
 
     auto savedFilters = SidebarQueueSources::loadUnreadFilters();
     savedFilters.direct = MLOptions::instance()->value<bool>(UNREAD_VIEW_DIRECT, savedFilters.following);
@@ -918,7 +930,7 @@ void MainWindow::setupChannelTabs()
 #endif
 
     leftLayout->addWidget(createDestinationBar(leftSidebar));
-    refreshSidebarBackground();
+    followApplicationAppearance(this, [this] { refreshSidebarBackground(); });
 
 	sidebarSplitter = new ThinSplitter(Qt::Horizontal, ui->centralwidget);
 	sidebarSplitter->setChildrenCollapsible(false);
@@ -1022,6 +1034,10 @@ void MainWindow::clearSidebarSearch()
 
 void MainWindow::openSidebarResult(SidebarTreeView* tree, const QModelIndex& index, bool newTab)
 {
+    if (tree == ui->channelList && SidebarItem::isCategory(index.data(SidebarItem::KindRole).toInt())) {
+        ui->channelList->toggleBranch(index);
+        return;
+    }
     auto* item = tree->itemFromIndex(index);
     if (!item) return;
     const QPersistentModelIndex target(index);

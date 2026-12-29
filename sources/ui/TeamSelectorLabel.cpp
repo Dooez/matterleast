@@ -201,6 +201,7 @@ QWidget* TeamSelectorLabel::createTeamToolbar(QWidget* parent, QWidget* leadingC
     // Keep the team row at the same left edge as the channel list.
     _teamButtonsLayout->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     scroll->setWidget(_teamButtonsHost);
+    _teamButtonsHost->setAutoFillBackground(false);
     outer->addWidget(scroll, 1);
 
     auto* next = new ThemeToolButton(bar);
@@ -980,7 +981,7 @@ void TeamSelectorLabel::rebuildMergedToolbar()
         button->setAccessibleName(button->toolTip());
         button->setText(button->fontMetrics().elidedText(name, Qt::ElideRight, 175));
         const int index = accounts.indexOf(accountId);
-        const bool dark = button->palette().color(QPalette::Base).lightness() < 128;
+        const bool dark = button->palette().color(QPalette::Window).lightness() < 128;
         const QColor tint = multipleTeams ? QColor::fromHsl((index * 137 + 205) % 360, 175, dark ? 185 : 88) : QColor();
         button->setProperty("teamColor", tint);
         QFont bold = button->font();

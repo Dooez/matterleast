@@ -8,7 +8,6 @@
 #include <QJsonArray>
 #include <QPalette>
 #include <QString>
-#include <array>
 #include <QVector>
 #include "options/AppearanceCatalog.h"
 
@@ -89,25 +88,18 @@ struct AppearancePalette {
     } chat;
     ThreadColors threads{};
     QColor unreadChannel = text;
-
-    std::array<QColor*, 16> colorRoles()
-    {
-        return {&window, &surface, &header, &headerText, &text, &muted, &placeholder,
-                &link, &accent, &accentText, &divider, &avatar, &unreadChannel,
-                &chat.background, &chat.incoming, &chat.outgoing};
-    }
+    QColor sidebarBackground = chat.background;
+    QColor sidebarText = text;
+    QColor sidebarHeader = window;
+    QColor sidebarHeaderText = headerText;
 
     QJsonObject toEntry(const QString& name, bool dark) const
     {
-        auto copy = *this;
-        const auto roles = copy.colorRoles();
         QJsonObject colors, decoration;
-        const auto interfaceKeys = AppearanceCatalog::interfaceRoles();
-        const auto chatKeys = AppearanceCatalog::chatRoles();
-        for (int i = 0; i < interfaceKeys.size(); ++i)
-            colors.insert(interfaceKeys.at(i), roles[size_t(i)]->name());
-        for (int i = 0; i < chatKeys.size(); ++i)
-            decoration.insert(chatKeys.at(i), roles[size_t(interfaceKeys.size() + i)]->name());
+        using Group = AppearanceCatalog::ColorGroup;
+        AppearanceCatalog::visitColors([&](Group group, const char* key, const char*, auto field) {
+            (group == Group::Chat ? decoration : colors).insert(key, field(*this).name());
+        });
         decoration.insert("patternOpacity", chat.patternOpacity);
         decoration.insert("randomThreadColors", threads.randomHues);
         if (!threads.accents.isEmpty() && threads.accents.front().isValid()) {
@@ -125,16 +117,20 @@ struct AppearancePalette {
         auto result = builtinForScheme(QStringLiteral("dark"));
         if (!AppearanceCatalog::validEntry(entry))
             return result;
-        const auto roles = result.colorRoles();
-        const auto interfaceKeys = AppearanceCatalog::interfaceRoles();
-        const auto chatKeys = AppearanceCatalog::chatRoles();
         const auto colors = entry.value("colors").toObject();
         const auto decoration = entry.value("chat").toObject();
-        for (int i = 0; i < interfaceKeys.size(); ++i)
-            *roles[size_t(i)] = QColor(colors.value(interfaceKeys.at(i)).toString());
-        for (int i = 0; i < chatKeys.size(); ++i)
-            *roles[size_t(interfaceKeys.size() + i)] = QColor(decoration.value(chatKeys.at(i)).toString());
-        if (!colors.contains("unreadChannel")) result.unreadChannel = result.text;
+        using Group = AppearanceCatalog::ColorGroup;
+        AppearanceCatalog::visitColors([&](Group group, const char* key, const char*, auto field) {
+            const auto& source = group == Group::Chat ? decoration : colors;
+            field(result) = QColor(source.value(key).toString());
+        });
+        if (!result.sidebarBackground.isValid()) result.sidebarBackground = result.chat.background;
+        if (!result.sidebarHeader.isValid()) result.sidebarHeader = result.header;
+        if (!result.sidebarText.isValid())
+            result.sidebarText = receiptColor(result.text, result.sidebarBackground);
+        if (!result.sidebarHeaderText.isValid())
+            result.sidebarHeaderText = receiptColor(result.headerText, result.sidebarHeader);
+        if (!result.unreadChannel.isValid()) result.unreadChannel = result.sidebarText;
         const auto accents = decoration.value("threadAccents").toArray();
         result.threads.accents.clear();
         result.threads.randomHues = decoration.value("randomThreadColors").toBool(accents.isEmpty());
@@ -151,7 +147,23 @@ struct AppearancePalette {
         return entry.isEmpty() ? builtinForScheme(scheme) : fromEntry(entry);
     }
 
+    static AppearancePalette mobileForScheme(const QString& scheme)
+    {
+        const auto entry = AppearanceCatalog::current().entry(scheme);
+        return entry.isEmpty() ? preset(scheme) : fromEntry(entry);
+    }
+
     static AppearancePalette builtinForScheme(const QString& scheme)
+    {
+        auto colors = preset(scheme);
+        // Desktop joins document tabs and toolbars to the window. Quick keeps
+        // its original header color. Explicit custom headers apply to both.
+        colors.header = colors.window;
+        return colors;
+    }
+
+private:
+    static AppearancePalette preset(const QString& scheme)
     {
         if (scheme == QLatin1String("nordic")) {
             return {
@@ -208,6 +220,7 @@ struct AppearancePalette {
         };
     }
 
+public:
     static qreal contrastRatio(const QColor& first, const QColor& second)
     {
         const auto luminance = [](const QColor& color) {

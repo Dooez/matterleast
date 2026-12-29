@@ -2,9 +2,10 @@
 
 The shared QtCore `AppearanceCatalog` owns scheme IDs, translated built-in
 names, light/dark classification and validated user entries. The shared
-QtGui `AppearancePalette` owns the built-in color definitions and maps the
-same 16 roles and pattern opacity to Widgets and Quick. No backend, account
-or server setting owns UI appearance.
+QtGui `AppearancePalette` owns the built-in colors. Catalog validation, JSON
+conversion and the desktop editor share `AppearanceCatalog::visitColors`.
+Each entry binds its storage key and translated label to a named palette
+field. No backend, account or server setting owns UI appearance.
 
 ## Storage and selection
 
@@ -14,9 +15,10 @@ or server setting owns UI appearance.
 ```
 The example omits the required role values. `colors` contains window,
 surface, header, headerText, text, muted, placeholder, link, accent,
-accentText, divider, avatar and unreadChannel; `chat` contains background, incoming,
-outgoing and patternOpacity. Built-ins and older schemes without unreadChannel
-use the text color for unread channels. Desktop applies this role to unread
+accentText, divider, avatar and the optional Widgets sidebar roles
+sidebarBackground, sidebarText, sidebarHeader, sidebarHeaderText and
+unreadChannel. The `chat` group contains background, incoming, outgoing and
+patternOpacity. Missing unreadChannel falls back to sidebarText. Desktop applies this role to unread
 and mentioned channel and Activity thread labels and symbolic icons. Selection uses the highlighted
 foreground instead. Native themes use the current palette text color. Optional chat fields randomThreadColors (boolean), threadAccents (12 colors) and
 threadBackgroundOpacity (0 to 1) customize inline threads. Every color is an opaque six-digit HEX value,
@@ -58,9 +60,10 @@ other mapping and Android's existing global selector remain unchanged.
 
 ## Desktop editor
 
-Appearance → Edit schemes opens a modal, local editing session. Fifteen
-swatches in a two-column grid open QColorDialog; a separate opacity control
-and Dark scheme checkbox follow the grid. The collapsed Thread accents
+Appearance → Edit schemes opens a modal, local editing session. The two-column
+grid groups swatches under Interface, Sidebar and Chat. Sidebar pairs the
+list and header backgrounds with their text colors above Unread channel. Each swatch opens
+QColorDialog. Pattern opacity and the Dark scheme checkbox follow the colors. The collapsed Thread accents
 section includes Random thread colors and shared reply background opacity.
 Unchecking Random thread colors reveals an editable list of one to 64 swatches. Switching
 modes preserves the fixed palette. Schemes without an explicit mode use
@@ -110,10 +113,42 @@ media controls retain a translucent surface beneath the interaction tint.
 
 ## Desktop backgrounds
 
-The sidebar header, shortcut footer and composer use the inherited
+Channel and thread headers and the selected navigation tab use **Header**.
+The selected sidebar tab and the Channels and Activity toolbars use **Sidebar header**.
+Built-in schemes use **Window** for both **Header** and **Sidebar header**.
+Quick preserves the original built-in headers. Explicit custom headers apply
+to both frontends. Older schemes inherit **Header** for the sidebar header,
+**Header text** for its foreground and **Text** for sidebar rows. Missing
+foregrounds are adjusted for contrast against their respective backgrounds.
+
+Local header palettes pair Window with WindowText, Text and ButtonText.
+Use the same foreground for symbolic icons and the active tab close button.
+Links that would disappear against the header use its foreground. The
+expanded topic popup keeps its own window palette. Native inherits platform
+roles. ApplicationAppearance notifies the sidebar after resolving a scheme,
+including changes of server or OS mode that leave the Qt palette unchanged.
+Tab colors are inputs to the widget style. The selected tab uses its header
+brush and inactive tabs use **Surface**. Inactive navigation labels use
+**Placeholder**, while sidebar labels retain **Text**. Native keeps the
+system palette and uses Window for headers. Qt paints the complete tabs,
+including shading, hover feedback, overlap and outlines. Do not overpaint
+the interior with a rectangle. The standalone navigation bar uses the
+height from SE_TabWidgetTabBar so styles such as Breeze have room for
+the baseline. The sidebar already gets this geometry from QTabWidget.
+Document mode has no pane frame. Clear HasFrame on the tab option even
+in Native so Fusion joins the selected tab to the toolbar using Window
+instead of the shaded panel color derived from Button.
+Navigation tab close targets follow the style's close indicator and
+interface font. Balance the centered title against the visible cross,
+including the space inside its hit target.
+A separate **Divider** sits beneath each sidebar toolbar.
+
+The sidebar account row, shortcut footer and composer use the inherited
 `QPalette::Window` brush. Only the scrolling viewports of Channels and
-Activity use `QPalette::Base`. In light themes with a custom chat background,
-override Base on those viewports to match the chat without its wallpaper.
+Activity use **Sidebar background** and **Sidebar text** for `Base` and `Text`.
+Built-ins default to the desktop chat color without wallpaper. Native keeps
+the system Base brush. Older custom schemes without `colors.sidebarBackground`
+use `chat.background`. Once saved in the editor, the two colors are independent.
 The frame and scroll bars retain their original palette.
 Desktop post lists, including the channel and thread, use `QPalette::Base`
 in Native and unedited Light and Dark schemes. Named presets and saved
@@ -143,8 +178,10 @@ catalog rollback, live selector updates, light/dark filtering and deletion
 of an active scheme. Real editor layout, native QColorDialog behavior and
 platform-specific palette rendering still need interactive acceptance.
 
-The desktop chat header uses a one-pixel divider with the live palette's
-`Mid` role. Splitters respect the configured divider except for dark
+The desktop chat header paints a one-pixel `Mid` divider directly above
+the timeline or pinned list so no layout gap exposes the window background.
+When either list moves, repaint both divider positions because the old line
+lies outside the child’s exposed region. Splitters respect the configured divider except for dark
 palettes where it is nearly indistinguishable from the window background.
 
 Inline threads use a stable FNV-1a hash over the starter ID's UTF-16 code

@@ -115,6 +115,13 @@ void ChannelHeaderTextLabelTest::existingHeaderFollowsPaletteChanges()
         return plain && link;
     };
     QTRY_VERIFY(hasColors(dark));
+    auto local = dark;
+    local.setColor(QPalette::WindowText, QColor("#102030"));
+    local.setColor(QPalette::Link, QColor("#205080"));
+    host.setPalette(local);
+    QTRY_VERIFY(hasColors(local));
+    host.setPalette(QPalette());
+    QTRY_VERIFY(hasColors(dark));
     QVERIFY(showPopover(label));
     auto* popup = host.findChild<QScrollArea*>(QStringLiteral("channelHeaderTextPopover"));
     QVERIFY(popup);
@@ -282,6 +289,12 @@ void ChannelHeaderTextLabelTest::popoverReverseKeepsRenderedChildren()
     QVERIFY(popover->isVisible());
     QTRY_VERIFY_WITH_TIMEOUT(animation->state() == QAbstractAnimation::Stopped, 1000);
     QVERIFY(popover->isVisible());
+
+    // Late layout and content callbacks must not act like pointer re-entry.
+    QVERIFY(hidePopover(label));
+    label.resize(label.width() - 10, label.height());
+    QVERIFY(QMetaObject::invokeMethod(content, "dimensionsChanged", Qt::DirectConnection));
+    QTRY_VERIFY_WITH_TIMEOUT(!popover->isVisible(), 1000);
 }
 
 void ChannelHeaderTextLabelTest::collapsedAndExpandedEmojiUseSameScale()

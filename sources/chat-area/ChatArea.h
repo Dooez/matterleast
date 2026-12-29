@@ -103,7 +103,7 @@ public:
     // Temporary accessor for navigation callers that still require a live session.
 	BackendChannel& getChannel ();
     QMenu* headerActionsMenu() const { return chatActionsMenu; }
-    void refreshHeaderAppearance();
+    const QPalette& headerPalette() const;
     bool cancelMessageSelection();
     void openFind();
     void attachFileFromKeyboard();
@@ -195,6 +195,7 @@ signals:
     void threadToggleRequested(const QString& rootId);
     void threadInCurrentTabRequested(const QString& rootId);
     void headerActionsChanged();
+    void headerPaletteChanged();
 
 private slots:
     void on_userAvatar_clicked();
@@ -208,6 +209,7 @@ private:
     void retireThreadSource();
     bool eventFilter(QObject* watched, QEvent* event) override;
 	void changeEvent(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 	void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 	void resizeEvent (QResizeEvent* event) override;
@@ -219,7 +221,9 @@ private:
     EmojiRegistry& emojiRegistry() const;
 	void setupHeaderUi();
 	void updateHeaderTitleFont();
+    void refreshHeaderAppearance();
     void refreshHeaderTitle(bool hovered = false);
+    void updateHeaderActionHeight();
     void rebuildHeaderActions();
     void setTeamContextId(const QString& teamId);
     void bindSession(Backend* session);

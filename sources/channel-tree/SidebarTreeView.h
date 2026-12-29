@@ -25,6 +25,7 @@ public:
     // Flat Attention/Unread projections retain their local search filter as
     // rows are inserted, moved or renamed. Channels uses its own team policy.
     void setFlatTextFilter(const QString& term);
+    static bool highlightTarget(const QModelIndex& index, bool includeCategories = true);
     void moveHighlight(int direction = 0);
     void clearHighlight();
     QModelIndex highlightedIndex() const;
@@ -53,6 +54,7 @@ signals:
     void itemCollapsed(SidebarTreeNode* row);
 
 protected:
+    void setHighlight(const QModelIndex& index);
     void focusInEvent(QFocusEvent* event) override;
     void currentChanged(const QModelIndex& current, const QModelIndex& previous) override;
 

@@ -40,6 +40,9 @@
 #include <QLocale>
 #include <QMargins>
 #include <QMouseEvent>
+#include <QMoveEvent>
+#include <QPainter>
+#include <QPaintEvent>
 #include <QKeyEvent>
 #include <QPointer>
 #include <QResizeEvent>
@@ -114,15 +117,8 @@ EmojiRegistry& ChatArea::emojiRegistry() const
 
 QRect ChatArea::composerFocusBounds() const
 {
-    QRect bounds = ui->composerPanelLayout->geometry();
-    const auto include = [&](QWidget* child) {
-        if (child && !child->isHidden())
-            bounds |= QRect(child->mapTo(this, QPoint()), child->size());
-    };
-    include(ui->outgoingPostCreator);
-    for (int i = 0; i < ui->composerLayout->count(); ++i)
-        include(ui->composerLayout->itemAt(i)->widget());
-    return bounds;
+    // The panel is a direct child. Its layout uses panel-local coordinates.
+    return ui->composerPanel->geometry();
 }
 
 ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContextId, bool initialize)
@@ -211,9 +207,13 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString teamContex
     ui->statusLabel->setText(channel.getChannelDescription());
 
     ui->userAvatar->hide();
-    if (channel.type == BackendChannel::directChannel)
+    if (channel.type == BackendChannel::directChannel) {
+        // The peer can arrive after the first layout.
+        auto policy = ui->userAvatar->sizePolicy();
+        policy.setRetainSizeWhenHidden(true);
+        ui->userAvatar->setSizePolicy(policy);
         bindDirectPeer();
-    ui->usersButton->hide();
+    }
     connect(&account_, &Account::sessionChanged, this, &ChatArea::bindSession);
     bindSession(account_.backend());
 
@@ -296,7 +296,8 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString rootId, Ch
     const QString teamId = ThreadFollowModel::teamFor(account_, channel, root_id, this->teamContextId());
 
     if (!root_id.isEmpty() && !teamId.isEmpty()) {
-        threadFollowButton = new ThemeIconButton(this);
+        threadFollowButton = new ThemeIconButton(ui->headerPanel);
+        threadFollowButton->setProperty(ThemeIconToolbarProperty, true);
         threadFollowButton->setObjectName(QStringLiteral("threadFollowButton"));
         sizeInterfaceAction(threadFollowButton, HeaderActionIconExtent, {24, 24});
         threadFollowButton->setProperty(ThemeIconResourceProperty,
@@ -322,10 +323,6 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString rootId, Ch
     connect(&account_, &Account::sessionChanged, this, &ChatArea::bindSession);
     bindSession(account_.backend());
 
-    ui->pinnedPostsButton->hide();
-    ui->usersButton->hide();
-    ui->loadOldPosts->hide();
-
     // Embedded and detached threads both refer to the canonical channel.
     // Membership loss destroys that channel immediately after onLeave.
     // WA_DeleteOnClose alone would leave the thread with a dangling reference.
@@ -342,6 +339,19 @@ bool ChatArea::cancelMessageSelection()
 
 bool ChatArea::eventFilter(QObject* watched, QEvent* event)
 {
+    if (ui && event && (watched == ui->listWidget || watched == pinnedPostsView)) {
+        // The divider belongs to the parent, one pixel outside the moving child.
+        // Qt's exposed child region alone can leave the previous line behind.
+        if (event->type() == QEvent::Move) {
+            const auto* move = static_cast<QMoveEvent*>(event);
+            const int from = move->oldPos().y();
+            const int to = move->pos().y();
+            if (from != to)
+                update(0, qMin(from, to) - 1, width(), qAbs(to - from) + 1);
+        } else if (event->type() == QEvent::Show) {
+            update(0, 0, width(), static_cast<QWidget*>(watched)->y());
+        }
+    }
     if (ui && watched == ui->listWidget && event) {
         if (event->type() == QEvent::Show) {
             // The editor itself stays hidden while the channel is read-only.
@@ -464,33 +474,30 @@ void ChatArea::updateHeaderTitleFont()
     ui->titleLabel->setFont(title);
 }
 
+void ChatArea::paintEvent(QPaintEvent* event)
+{
+    QWidget::paintEvent(event);
+    const int contentTop = pinnedPostsView && !pinnedPostsView->isHidden()
+        ? pinnedPostsView->y() : ui->listWidget->y();
+    if (contentTop <= 0 || event->rect().top() >= contentTop)
+        return;
+
+    QPainter painter(this);
+    painter.fillRect(0, 0, width(), contentTop - 1, headerPalette().brush(QPalette::Window));
+    painter.fillRect(0, contentTop - 1, width(), 1, palette().brush(QPalette::Mid));
+}
+
 void ChatArea::setupHeaderUi()
 {
-    followInterfaceFont(this, [this](const QFont& font) {
-        setFont(font);
-        ui->statusLabel->setFont(font);
-        updateHeaderTitleFont();
-    });
-    auto* divider = new QWidget(this);
-    divider->setObjectName(QStringLiteral("chatHeaderDivider"));
-    divider->setFixedHeight(1);
-    divider->setBackgroundRole(QPalette::Mid);
-    divider->setAutoFillBackground(true);
-    ui->verticalLayout->insertWidget(ui->verticalLayout->indexOf(ui->listWidget), divider);
-
+    ui->headerPanel->setPalette(documentHeaderPalette(palette()));
     // Topics and post bodies share the same team-scoped ~channel routing.
     ui->statusLabel->setLinkTeamName(conversationTeamName(channel, teamContextId()));
 
-    auto configureCountButton = [](QToolButton& button) {
-        button.setAutoRaise(true);
-        button.setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        sizeInterfaceAction(&button, HeaderActionIconExtent);
-        button.setCursor(Qt::PointingHandCursor);
-    };
-
-    configureCountButton(*ui->usersButton);
-    configureCountButton(*ui->pinnedPostsButton);
-    ui->pinnedPostsButton->setCheckable(true);
+    for (auto* button : {ui->usersButton, ui->pinnedPostsButton}) {
+        button->hide();
+        sizeInterfaceAction(button, HeaderActionIconExtent);
+        button->setCursor(Qt::PointingHandCursor);
+    }
 
     // The Calls module is optional. Reserve no header space for unavailable
     // capabilities, and never offer a call button in threads or channels yet.
@@ -498,7 +505,7 @@ void ChatArea::setupHeaderUi()
                       || channel.type == BackendChannel::groupChannel)
         && PluginManager::instance()) {
         auto& calls = *PluginManager::instance();
-        chatCallButton = new ThemeToolButton(this);
+        chatCallButton = new ThemeToolButton(ui->headerPanel);
         chatCallButton->setObjectName(QStringLiteral("chatCallButton"));
         chatCallButton->setAutoRaise(true);
         chatCallButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -524,7 +531,7 @@ void ChatArea::setupHeaderUi()
         refreshCallButton();
     }
 
-    chatActionsButton = new ThemeToolButton(this);
+    chatActionsButton = new ThemeToolButton(ui->headerPanel);
     chatActionsButton->setObjectName(QStringLiteral("chatActionsButton"));
     chatActionsButton->setAutoRaise(true);
     chatActionsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -554,9 +561,21 @@ void ChatArea::setupHeaderUi()
         }
     });
 
-    ui->loadOldPosts->setAutoRaise(true);
-    ui->propertieslLayout->setSpacing(2);
     refreshHeaderActionIcons();
+    followInterfaceFont(this, [this](const QFont& font) {
+        setFont(font);
+        ui->statusLabel->setFont(font);
+        updateHeaderTitleFont();
+        updateHeaderActionHeight();
+    });
+}
+
+void ChatArea::updateHeaderActionHeight()
+{
+    // Counts arrive independently. Reserve their height without reserving width.
+    if (chatActionsButton && !isThread)
+        chatActionsButton->setMinimumHeight(qMax(ui->usersButton->sizeHint().height(),
+                                                 ui->pinnedPostsButton->sizeHint().height()));
 }
 
 Backend* ChatArea::session() const
@@ -720,6 +739,7 @@ void ChatArea::bindSession(Backend* transport)
 void ChatArea::setupPinnedPostsView()
 {
     pinnedPostsView = new PostCollectionView(account_, PostCollectionView::Mode::Pinned, this);
+    pinnedPostsView->installEventFilter(this);
     ui->verticalLayout->insertWidget(ui->verticalLayout->indexOf(ui->listWidget), pinnedPostsView, 1);
     connect(pinnedPostsView, &PostCollectionView::postActivated,
             this, [this](const QString& postId) {
@@ -786,7 +806,7 @@ void ChatArea::refreshCallButton()
     chatCallButton->setAccessibleName(hint);
     const QString icon = current ? QStringLiteral(":/icons/call-end")
                                  : QStringLiteral(":/icons/call-start");
-    chatCallButton->setIcon(IconUtils::symbolicIcon(icon));
+    chatCallButton->setIcon(IconUtils::tintedSymbolicIcon(icon, headerPalette().color(QPalette::ButtonText)));
 }
 
 void ChatArea::refreshHeaderTitle(bool hovered)
@@ -801,7 +821,7 @@ void ChatArea::refreshHeaderTitle(bool hovered)
     }
 #endif
     if (isThread) {
-        const auto color = QApplication::palette().color(QPalette::Link).name();
+        const auto color = headerPalette().color(QPalette::Link).name();
         const auto decoration = hovered ? QStringLiteral("underline") : QStringLiteral("none");
         title = QStringLiteral("<a href=\"channel\" style=\"color:%1;text-decoration:%2\">%3</a>")
                     .arg(color, decoration, title.toHtmlEscaped());
@@ -809,17 +829,21 @@ void ChatArea::refreshHeaderTitle(bool hovered)
     ui->titleLabel->setText(title);
 }
 
+const QPalette& ChatArea::headerPalette() const
+{
+    return ui->headerPanel->palette();
+}
+
 void ChatArea::refreshHeaderAppearance()
 {
     if (!ui)
         return;
-    if (auto* divider = findChild<QWidget*>(QStringLiteral("chatHeaderDivider"), Qt::FindDirectChildrenOnly))
-        divider->setPalette(QApplication::palette());
-    if (isThread) {
+    ui->headerPanel->setPalette(documentHeaderPalette(palette()));
+    if (isThread)
         refreshHeaderTitle();
-    }
     ui->statusLabel->refreshPalette();
     refreshHeaderActionIcons();
+    emit headerPaletteChanged();
 }
 
 void ChatArea::refreshHeaderActionIcons()
@@ -828,19 +852,12 @@ void ChatArea::refreshHeaderActionIcons()
         return;
     }
 
-    if (ui->usersButton) {
-        ui->usersButton->setIcon(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/members")));
-    }
-    if (ui->pinnedPostsButton) {
-        ui->pinnedPostsButton->setIcon(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/pin")));
-    }
+    const auto tint = headerPalette().color(QPalette::ButtonText);
+    ui->usersButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/members"), tint));
+    ui->pinnedPostsButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/pin"), tint));
     refreshCallButton();
-    if (chatActionsButton) {
-        chatActionsButton->setIcon(
-            IconUtils::symbolicIcon(QStringLiteral(":/icons/burger")));
-    }
+    if (chatActionsButton)
+        chatActionsButton->setIcon(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/burger"), tint));
     if (chatActionsMenu) {
         IconUtils::refreshMenuActionIcons(*chatActionsMenu);
     }
@@ -1123,7 +1140,6 @@ void ChatArea::init(const ChannelPostTarget* target)
                                         ui->listWidget,
                                         &ChatLogWidget::postEditFinished));
 
-    ui->loadOldPosts->hide();
     if (!isThread) {
         updatePinnedPostsButton();
         if (channel.type == BackendChannel::directChannel || channelMemberCount < 0) {

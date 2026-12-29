@@ -11,6 +11,7 @@
 #include "channel-tree/ChannelTree.h"
 #include "channel-tree/SidebarItem.h"
 #include "chat-area/ChatArea.h"
+#include "chat-area/FormattingToolbarOverlay.h"
 #include "chat-area/ChatLogWidget.h"
 #include "chat-area/outgoing-post/OutgoingPostCreator.h"
 #include <QApplication>
@@ -23,6 +24,7 @@
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QTimer>
+#include <utility>
 
 namespace Mattermost {
 namespace {
@@ -56,6 +58,8 @@ public:
             connect(&boundsTimer, &QTimer::timeout, this, &ZoneFrame::updateBounds);
             composerArea = qobject_cast<ChatArea*>(parentWidget());
             if (composerArea) {
+                if (auto* overlay = composerArea->findChild<FormattingToolbarOverlay*>(QString(), Qt::FindDirectChildrenOnly))
+                    formattingPanel = overlay->panel();
                 // Keep the mode label above the panel, clear of the editor and buttons.
                 composerBadge = new QLabel(parentWidget());
                 composerBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -91,6 +95,7 @@ public:
     // Keep keyboard focus on the actual editor or timeline.
     QPointer<QWidget> zone;
     QPointer<ChatArea> composerArea;
+    QPointer<QWidget> formattingPanel;
     QPointer<QLabel> composerBadge;
     QString modeText() const
     {
@@ -101,7 +106,10 @@ public:
         if (composerBadge) {
             composerBadge->setText(modeText());
             composerBadge->adjustSize();
-            composerBadge->move(qMax(0, geometry().right() - composerBadge->width()), qMax(0, y() - composerBadge->height()));
+            int top = y();
+            if (formattingPanel && formattingPanel->parentWidget() == composerArea && formattingPanel->isVisible())
+                top = qMin(top, formattingPanel->y());
+            composerBadge->move(qMax(0, geometry().right() - composerBadge->width()), qMax(0, top - composerBadge->height()));
             composerBadge->setVisible(typing || !pending.isEmpty());
         }
         update();
@@ -146,27 +154,22 @@ public:
     }
 };
 
-QModelIndex visibleConversation(SidebarTreeView* view, const QModelIndex& after = {})
+QModelIndex firstVisibleRow(SidebarTreeView* view)
 {
-    auto row = after.isValid() ? view->indexBelow(after) : view->indexAt({view->viewport()->width()/2, 0});
-    for (; row.isValid(); row = view->indexBelow(row)) {
-        if (view->visualRect(row).top() >= view->viewport()->height()) break;
-        const int kind = row.data(SidebarItem::KindRole).toInt();
-        if (kind == SidebarItem::Channel || kind == SidebarItem::Thread) return row;
-    }
-    return {};
+    return view->indexAt({view->viewport()->width() / 2, 0});
 }
 
 struct Row {
     QPersistentModelIndex index;
     QPoint point;
-    QString account, channel, thread;
+    int kind;
+    QString account, team, id, thread;
 };
 Row snapshot(SidebarTreeView* view, const QModelIndex& index)
 {
     using namespace SidebarItem;
     return {index, view->visualRect(index).intersected(view->viewport()->rect()).center(),
-        index.data(AccountIdRole).toString(),
+        index.data(KindRole).toInt(), index.data(AccountIdRole).toString(), index.data(TeamIdRole).toString(),
         index.data(qobject_cast<ChannelTree*>(view) ? IdRole : ChannelIdRole).toString(),
         index.data(ThreadIdRole).toString()};
 }
@@ -203,8 +206,16 @@ public:
     {
         setGeometry(parentWidget()->rect());
         dirty = false;
-        for (auto index = visibleConversation(view); index.isValid(); index = visibleConversation(view, index))
-            rows.append(snapshot(view, index));
+        // Keep the first labels available for conversations, including search results.
+        QVector<Row> categories;
+        const bool channels = qobject_cast<ChannelTree*>(view) != nullptr;
+        for (auto index = firstVisibleRow(view); index.isValid(); index = view->indexBelow(index)) {
+            if (view->visualRect(index).top() >= height()) break;
+            if (!SidebarTreeView::highlightTarget(index, channels)) continue;
+            auto row = snapshot(view, index);
+            (SidebarItem::isCategory(row.kind) ? categories : rows).append(std::move(row));
+        }
+        rows += categories;
         hints = LinkHints(int(rows.size()),
                           VimOptions::reservedHintLetter(Shortcuts::sequence(Shortcuts::Switch)));
         update();
@@ -306,7 +317,8 @@ class VimNavigation final : public QObject {
         cancel();
         if (!row.index.isValid() || !tree->isVisible() || tree->indexAt(row.point) != row.index) return;
         const auto current = snapshot(tree, row.index);
-        if (current.account != row.account || current.channel != row.channel
+        if (current.kind != row.kind || current.account != row.account || current.team != row.team
+            || current.id != row.id
             || current.thread != row.thread || current.point != row.point) return;
         win.openSidebarResult(tree, row.index, tab);
     }
@@ -507,7 +519,7 @@ class VimNavigation final : public QObject {
             auto* bar = tree->verticalScrollBar();
             int unit = 1;
             if (tree->verticalScrollMode() != QAbstractItemView::ScrollPerPixel) {
-                const auto row = visibleConversation(tree);
+                const auto row = firstVisibleRow(tree);
                 unit = qMax(1, row.isValid() ? tree->visualRect(row).height() : tree->fontMetrics().height());
             }
             bar->setValue(bar->value() + direction * qMax(1, qRound(double(pixels)/unit)));
@@ -570,6 +582,9 @@ class VimNavigation final : public QObject {
     {
         const bool click = event->type() == QEvent::MouseButtonPress;
         if (click) cancel();
+        // ChannelTree gives ordinary rows focus after hit testing. Wait for
+        // FocusIn so clicking a category keeps the editor's current Vim mode.
+        if (click && nav.channelTree && w == nav.channelTree->viewport()) return;
         if (auto* page = collection(main); contains(page, w)) {
             if (contains(page->searchEdit, w)) focus(page->searchEdit, true, false);
             else focus(page->vimList(), false, false);
@@ -606,6 +621,16 @@ class VimNavigation final : public QObject {
     {
         if (nav.shuttingDown) return false;
         const auto type = event->type();
+        if (frame && frame->formattingPanel == object) {
+            // Keep the outline over the sliding panel and the mode badge above it.
+            // After unpinning the reparented panel can already be the last
+            // child, so its first raise() need not emit ZOrderChange.
+            if ((type == QEvent::Show || type == QEvent::ZOrderChange)
+                && object->parent() == frame->composerArea)
+                frame->raise();
+            if (type == QEvent::Move || type == QEvent::Show || type == QEvent::Hide)
+                frame->refresh();
+        }
         if (type == QEvent::InputMethod && frame && !frame->typing
             && object == frame->zone && qobject_cast<OutgoingPostCreator*>(object)) {
             event->accept();

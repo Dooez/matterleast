@@ -10,6 +10,7 @@
 #include "channel-tree/ChannelTree.h"
 #include "chat-area/ChatArea.h"
 #include "chat-area/ComposerMetrics.h"
+#include "options/AppearanceScheme.h"
 #include "options/MLOptions.h"
 #include "post-collection/PostCollectionView.h"
 #include "ui/ApplicationAppearance.h"
@@ -19,6 +20,7 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -183,8 +185,6 @@ QWidget* MainWindow::createDestinationBar(QWidget* parent)
             QTimer::singleShot(0, this, &MainWindow::refreshDestinationBar);
     });
     connect(tree->model(), &QAbstractItemModel::modelReset, this, &MainWindow::refreshDestinationBar);
-    auto* schemes = MLOptions::instance()->optionObject<QString>(APPEARANCE_CUSTOM_SCHEMES);
-    connect(schemes, &MLOptionObject::changed, this, &MainWindow::refreshSidebarBackground, Qt::QueuedConnection);
     refreshDestinationBar();
     return bar;
 }
@@ -192,10 +192,21 @@ QWidget* MainWindow::createDestinationBar(QWidget* parent)
 void MainWindow::refreshSidebarBackground()
 {
     const auto scheme = effectiveApplicationColorScheme();
-    const auto background = desktopChatBackground(scheme, AppearancePalette::forScheme(scheme));
-    QPalette surface;
-    if (background.isValid() && palette().color(QPalette::Window).lightness() >= 128)
-        surface.setColor(QPalette::Base, background);
+    QPalette surface, tab;
+    const auto headerRole = documentHeaderRole();
+    if (headerRole != QPalette::Window) {
+        const auto colors = AppearancePalette::forScheme(scheme);
+        tab.setColor(headerRole, colors.sidebarHeader);
+        tab.setColor(QPalette::ToolTipText, colors.sidebarHeaderText);
+        if (!AppearanceScheme::desktopChatUsesBase(scheme, AppearanceCatalog::current()))
+            surface.setColor(QPalette::Base, colors.sidebarBackground);
+        surface.setColor(QPalette::Text, colors.sidebarText);
+    }
+    channelTabs->tabBar()->setPalette(tab);
+    const auto header = documentHeaderPalette(channelTabs->tabBar()->palette());
+    for (auto* toolbar : {unreadFilterButton->parentWidget(), _unreadFollowingButton->parentWidget()}) {
+        toolbar->setPalette(header);
+    }
 
     // Keep the frame, scroll bars and surrounding controls on their native palette.
     for (auto* viewport : {ui->channelList->viewport(), recentChannels->viewport()}) {

@@ -16,11 +16,13 @@
    <property name="rightMargin"><number>2</number></property>
    <property name="bottomMargin"><number>2</number></property>
    <item>
+    <widget class="QWidget" name="headerPanel" native="true">
     <layout class="QHBoxLayout" name="headerLayout">
+     <property name="spacing"><number>2</number></property>
      <property name="leftMargin"><number>5</number></property>
      <property name="topMargin"><number>3</number></property>
      <property name="rightMargin"><number>2</number></property>
-     <property name="bottomMargin"><number>1</number></property>
+     <property name="bottomMargin"><number>2</number></property>
      <item>
       <widget class="Mattermost::PresenceAvatarLabel" name="userAvatar">
        <property name="sizePolicy"><sizepolicy hsizetype="Minimum" vsizetype="Minimum"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
@@ -72,12 +74,6 @@
              <property name="checkable"><bool>true</bool></property>
             </widget>
            </item>
-           <item>
-            <widget class="Mattermost::ThemeToolButton" name="loadOldPosts">
-             <property name="text"><string>Load older messages</string></property>
-             <property name="autoRaise"><bool>true</bool></property>
-            </widget>
-           </item>
           </layout>
          </item>
         </layout>
@@ -102,6 +98,7 @@
       </layout>
      </item>
     </layout>
+    </widget>
    </item>
    <item>
     <widget class="Mattermost::ChatLogWidget" name="listWidget">

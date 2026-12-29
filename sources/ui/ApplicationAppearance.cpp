@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ApplicationAppearance.h"
+#include "DocumentTabBar.h"
 #include "graphics/AppearancePalette.h"
 #include "options/AppearanceScheme.h"
 #include "Settings.h"
@@ -14,6 +15,9 @@
 #include <QMenu>
 #include <QPainter>
 #include <QProxyStyle>
+#include <QPointer>
+#include <QStyleOptionTab>
+#include <QStyleOptionTabWidgetFrame>
 #include <QTextLayout>
 #include <QtMath>
 #include <QStyle>
@@ -21,10 +25,10 @@
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
 #include <QStyleFactory>
 #endif
-#include <QTabBar>
 #include <QStyleOptionMenuItem>
 #include <QTimer>
 #include <QTreeView>
+#include <QToolButton>
 
 namespace Mattermost {
 namespace {
@@ -87,8 +91,68 @@ public:
     }
 };
 
+// QTabBar and QCommonStyle reserve four pixels beside a non-empty side
+// item. Use the smallest leading slot in the label layout only, so the
+// style doesn't add another button's margins to the tab size hint.
+constexpr int TitleInset = 1 + 4;
+
+void prepareDocumentTab(QStyleOptionTab& tab, bool navigation, const QWidget* bar)
+{
+    if (navigation && !tab.rightButtonSize.isEmpty() && tab.leftButtonSize.isEmpty()) {
+        tab.leftButtonSize = QSize(1, 1);
+        // QTabBar has already elided the title. Give the inset back if
+        // the style needs that space to fit the remaining text.
+        const auto label = bar->style()->subElementRect(QStyle::SE_TabBarTabText, &tab, bar);
+        if (label.width() < tab.fontMetrics.size(Qt::TextShowMnemonic, tab.text).width())
+            tab.leftButtonSize = QSize();
+    }
+    // QTabBar sets HasFrame for any QTabWidget parent. Document mode
+    // has no pane frame. Fusion otherwise joins the tab to a lightened
+    // Button brush instead of the toolbar's Window, even in Native.
+    if (tab.documentMode)
+        tab.features.setFlag(QStyleOptionTab::HasFrame, false);
+    if (documentHeaderRole() == QPalette::Window)
+        return;
+    const bool selected = tab.state.testFlag(QStyle::State_Selected);
+    const auto background = tab.palette.brush(selected ? QPalette::ToolTipBase : QPalette::Base);
+    tab.palette.setBrush(QPalette::Window, background);
+    if ((selected || navigation) && tab.state.testFlag(QStyle::State_Enabled)) {
+        const auto text = tab.palette.brush(selected ? QPalette::ToolTipText : QPalette::PlaceholderText);
+        tab.palette.setBrush(QPalette::WindowText, text);
+        tab.palette.setBrush(QPalette::ButtonText, text);
+    }
+}
+
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+// QTabBar::initStyleOption is non-virtual on Qt 5.
+constexpr char NavigationTabs[] = "_matterleast_navigationTabs";
+class DocumentTabStyle final : public QProxyStyle
+{
+public:
+    using QProxyStyle::QProxyStyle;
+
+    void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
+                     const QWidget* widget) const override
+    {
+        const auto* tab = element == CE_TabBarTab ? qstyleoption_cast<const QStyleOptionTab*>(option) : nullptr;
+        if (tab && widget) {
+            QStyleOptionTab tinted(*tab);
+            prepareDocumentTab(tinted, widget->property(NavigationTabs).toBool(), widget);
+            QProxyStyle::drawControl(element, &tinted, painter, widget);
+            return;
+        }
+        QProxyStyle::drawControl(element, option, painter, widget);
+    }
+};
+QPointer<DocumentTabStyle> documentTabs;
+#endif
+
 class ApplicationAppearance final : public QObject
 {
+    Q_OBJECT
+signals:
+    void applied();
+
 public:
     explicit ApplicationAppearance(QApplication& app)
         : QObject(&app), app_(app),
@@ -191,6 +255,10 @@ private:
         savedNativeStyle_ = useFusion ? current : QString();
         if (menuStyle_)
             menuStyle_->setBaseStyle(QStyleFactory::create(target));
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+        if (documentTabs)
+            documentTabs->setBaseStyle(QStyleFactory::create(target));
+#endif
     }
 
     QString savedNativeStyle_;
@@ -249,6 +317,9 @@ private:
                     tree->viewport()->update();
             }
         }
+        // Sidebar-only changes have no representation in the application
+        // palette. Notify observers after resolving OS and server modes too.
+        emit applied();
     }
 
     QApplication& app_;
@@ -294,9 +365,16 @@ void updateServerAppearance(const QJsonArray& preferences)
     if (qApp) qApp->setProperty(ServerModeProperty, serverAppearanceMode(preferences));
 }
 
-void initializeApplicationAppearance(QApplication& app)
+QObject* initializeApplicationAppearance(QApplication& app)
 {
-    new ApplicationAppearance(app);
+    return new ApplicationAppearance(app);
+}
+
+void followApplicationAppearance(QObject* context, std::function<void()> refresh)
+{
+    if (auto* owner = qApp->findChild<ApplicationAppearance*>(QString(), Qt::FindDirectChildrenOnly))
+        QObject::connect(owner, &ApplicationAppearance::applied, context, refresh);
+    refresh();
 }
 
 QColor desktopChatBackground(const QString& scheme, const AppearancePalette& colors)
@@ -304,6 +382,90 @@ QColor desktopChatBackground(const QString& scheme, const AppearancePalette& col
     return AppearanceScheme::desktopChatUsesBase(scheme, AppearanceCatalog::current())
         ? QColor() : colors.chat.background;
 }
+
+QPalette::ColorRole documentHeaderRole()
+{
+    // AppearancePalette maps Header to ToolTipBase. Native tooltip brushes
+    // are independent of the window chrome.
+    const auto scheme = qApp->property(EffectiveSchemeProperty).toString();
+    return scheme.isEmpty() || scheme == QLatin1String("default") ? QPalette::Window : QPalette::ToolTipBase;
+}
+
+QPalette documentHeaderPalette(const QPalette& source)
+{
+    // Only override roles painted on the header. In Native an empty resolve
+    // mask keeps every group inherited from the platform.
+    QPalette header;
+    if (documentHeaderRole() == QPalette::Window)
+        return header;
+    for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        const auto background = source.color(group, QPalette::ToolTipBase);
+        auto text = source.color(group, QPalette::ToolTipText);
+        if (group == QPalette::Disabled) {
+            text = source.color(QPalette::Active, QPalette::ToolTipText);
+            text.setAlphaF(0.5);
+        }
+        header.setColor(group, QPalette::Window, background);
+        for (auto role : {QPalette::WindowText, QPalette::ButtonText, QPalette::Text})
+            header.setColor(group, role, text);
+        const auto link = source.color(group, QPalette::Link);
+        header.setColor(group, QPalette::Link,
+            AppearancePalette::contrastRatio(link, background) < 3.0 ? text : link);
+    }
+    return header;
+}
+
+DocumentTabBar::DocumentTabBar(Area area, QWidget* parent)
+    : QTabBar(parent), area_(area)
+{
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    if (!documentTabs) {
+        documentTabs = new DocumentTabStyle(qApp->style()->objectName());
+        documentTabs->setParent(qApp);
+    }
+    setProperty(NavigationTabs, area == Area::Navigation);
+    setStyle(documentTabs);
+#endif
+}
+
+QSize DocumentTabBar::tabSizeHint(int index) const
+{
+    auto size = QTabBar::tabSizeHint(index);
+    if (area_ == Area::Navigation) {
+        if (auto* close = qobject_cast<QToolButton*>(tabButton(index, RightSide))) {
+            // Put more of the breathing room before the title instead of
+            // splitting it evenly between the outer edge and the cross.
+            const int ink = fontMetrics().tightBoundingRect(close->text()).width();
+            size.rwidth() += qMax(0, close->width() - ink - TitleInset);
+        }
+    }
+    return size;
+}
+
+QSize DocumentTabBar::sizeHint() const
+{
+    auto size = QTabBar::sizeHint();
+    // QTabWidget already reserves the style's base overlap for the sidebar.
+    // Give the standalone navigation strip the same allowance. Otherwise
+    // Breeze paints inactive tabs over the last row of the base.
+    if (area_ == Area::Navigation && !size.isEmpty()) {
+        QStyleOptionTabWidgetFrame frame;
+        frame.initFrom(this);
+        frame.shape = shape();
+        frame.tabBarSize = size;
+        const auto bar = style()->subElementRect(QStyle::SE_TabWidgetTabBar, &frame, this);
+        size.setHeight(qMax(size.height(), bar.height()));
+    }
+    return size;
+}
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+void DocumentTabBar::initStyleOption(QStyleOptionTab* option, int index) const
+{
+    QTabBar::initStyleOption(option, index);
+    prepareDocumentTab(*option, area_ == Area::Navigation, this);
+}
+#endif
 
 QString effectiveApplicationColorScheme()
 {
@@ -316,3 +478,5 @@ QString effectiveApplicationColorScheme()
         APPEARANCE_SCHEME, QString::fromLatin1(APPEARANCE_SCHEME_DEFAULT));
 }
 } // namespace Mattermost
+
+#include "ApplicationAppearance.moc"

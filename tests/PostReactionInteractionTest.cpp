@@ -15,6 +15,7 @@
 #include <QGraphicsEffect>
 #include <QPropertyAnimation>
 #include <QPushButton>
+#include <QListWidget>
 #include <QImage>
 #include "backend/ThreadFollowService.h"
 #include <QPainter>
@@ -109,6 +110,27 @@ private slots:
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             QVERIFY(dialog);
             const auto close = qScopeGuard([dialog] { dialog->reject(); });
+            auto* unread = dialog->findChild<QPushButton*>("schemeColor_unreadChannel");
+            auto* sidebar = dialog->findChild<QPushButton*>("schemeColor_sidebarBackground");
+            auto* text = dialog->findChild<QPushButton*>("schemeColor_sidebarText");
+            auto* header = dialog->findChild<QPushButton*>("schemeColor_sidebarHeader");
+            auto* headerText = dialog->findChild<QPushButton*>("schemeColor_sidebarHeaderText");
+            auto* chat = dialog->findChild<QPushButton*>("schemeColor_background");
+            auto* preview = dialog->findChild<QListWidget*>();
+            QVERIFY(unread && sidebar && text && header && headerText && chat && preview);
+            QCOMPARE(sidebar->y(), text->y());
+            QCOMPARE(header->y(), headerText->y());
+            QVERIFY(!sidebar->geometry().intersects(text->geometry()));
+            QVERIFY(!header->geometry().intersects(headerText->geometry()));
+            QVERIFY(sidebar->geometry().bottom() < header->y());
+            QVERIFY(header->geometry().bottom() < unread->y());
+            QVERIFY(unread->geometry().bottom() < chat->y());
+            QCOMPARE(preview->item(0)->background().color(), QColor(header->toolTip()));
+            QCOMPARE(preview->item(0)->foreground().color(), QColor(headerText->toolTip()));
+            QCOMPARE(preview->item(1)->foreground().color(), QColor(unread->toolTip()));
+            QCOMPARE(sidebar->toolTip(), chat->toolTip());
+            QCOMPARE(preview->palette().color(QPalette::Base), QColor(sidebar->toolTip()));
+            QCOMPARE(preview->palette().color(QPalette::Text), QColor(text->toolTip()));
             auto* toggle = dialog->findChild<QToolButton*>("schemeThreadAccents");
             auto* opacity = dialog->findChild<QSpinBox*>("schemeThreadOpacity");
             auto* last = dialog->findChild<QPushButton*>("schemeThreadColor11");

@@ -1915,11 +1915,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/chat-area/ChatArea.ui" line="77"/>
-        <source>Load older messages</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../sources/chat-area/ChatArea.ui" line="97"/>
         <source>TextLabel</source>
         <translation type="unfinished"></translation>
@@ -2293,6 +2288,22 @@
         <translation>Unread channel</translation>
     </message>
     <message>
+        <source>Sidebar background</source>
+        <translation>Sidebar background</translation>
+    </message>
+    <message>
+        <source>Sidebar header</source>
+        <translation>Sidebar header</translation>
+    </message>
+    <message>
+        <source>Sidebar text</source>
+        <translation>Sidebar text</translation>
+    </message>
+    <message>
+        <source>Sidebar header text</source>
+        <translation>Sidebar header text</translation>
+    </message>
+    <message>
         <source>Avatar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2315,6 +2326,10 @@
         <location filename="../sources/ui/ColorSchemeEditor.cpp" line="314"/>
         <source>Interface</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sidebar</source>
+        <translation>Sidebar</translation>
     </message>
     <message>
         <location filename="../sources/ui/ColorSchemeEditor.cpp" line="315"/>
