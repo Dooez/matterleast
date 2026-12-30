@@ -132,6 +132,7 @@ void ChannelQuickList::setUnreadFilters(const UnreadViewFilters& filters)
 {
     if (unreadFilters_.following == filters.following
         && unreadFilters_.showDirect() == filters.showDirect()
+        && unreadFilters_.favorites == filters.favorites
         && unreadFilters_.channels == filters.channels
         && unreadFilters_.muted == filters.muted) {
         return;
@@ -333,7 +334,7 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
         retainedFromFollowing_ = true;
     }
 
-    // A read DM/GM is a plain catalog destination, not an unread cursor.
+    // Read favorites and direct conversations open without an unread cursor.
     if (!modelEntry && threadId.isEmpty()
         && !current->data(SidebarItem::UnreadRole).toBool()) {
         retainedEntry_.reset();
@@ -347,15 +348,18 @@ bool ChannelQuickList::activateItem(SidebarTreeNode* current)
     // not synthetic FollowingModel entries. Keep an ephemeral selection
     // snapshot for click stability, without creating a second read cursor.
     if (!entry && threadId.isEmpty()
-        && (unreadFilters_.channels || unreadFilters_.muted)) {
+        && (unreadFilters_.channels || unreadFilters_.muted || unreadFilters_.favorites)) {
         BackendChannel* channel = account->storage()->getChannelById(channelId);
         auto& sidebar = account->conversations();
-        if (channel && includeChannelInUnread(
+        const bool favoriteUnread = channel && unreadFilters_.favorites
+            && sidebar.activityFavorite(*channel, unreadFilters_.muted)
+                == ConversationsManager::ActivityFavorite::Unread;
+        if (favoriteUnread || (channel && includeChannelInUnread(
                 channel->type == BackendChannel::publicChannel
                     || channel->type == BackendChannel::privateChannel,
                 sidebar.isChannelTracked(channelId),
                 sidebar.isChannelUnread(*channel),
-                sidebar.isChannelMuted(*channel), unreadFilters_)) {
+                sidebar.isChannelMuted(*channel), unreadFilters_))) {
             FollowingModel::Entry ephemeral;
             ephemeral.kind = FollowingModel::Kind::Conversation;
             ephemeral.channelId = channelId;
