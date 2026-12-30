@@ -67,7 +67,6 @@
 #include "backend/ReadReceiptService.h"
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
-#include "backend/MentionGroupService.h"
 #include "backend/UserProfileService.h"
 #include "backend/types/BackendChannel.h"
 #include "backend/types/BackendPost.h"
@@ -1303,9 +1302,7 @@ void ChatArea::setTeamContextId(const QString& teamId)
         _threadFollow.bind(session(), ThreadFollowModel::teamFor(account_, channel, root_id, teamContextId()), root_id);
     ui->statusLabel->setLinkTeamName(conversationTeamName(channel, teamId));
     rebuildHeaderActions();
-    if (auto* transport = session())
-        MentionGroupService::instance(*transport).ensureTeamGroups(teamId);
-    ui->outgoingPostCreator->refreshCompletions();
+    emit teamContextChanged(teamId);
 }
 
 QString ChatArea::teamContextId() const
