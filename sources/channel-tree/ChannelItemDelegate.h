@@ -20,6 +20,7 @@ class ChannelItemDelegate : public QStyledItemDelegate
 public:
     explicit ChannelItemDelegate(QObject* parent = nullptr, const char* compactKey = nullptr);
 
+    QRect threadGutter(const QRect& row) const;
     bool compact = true;
     std::function<bool(const QModelIndex&)> branchOpen;
     std::function<QString(const QModelIndex&, bool)> directoryName;

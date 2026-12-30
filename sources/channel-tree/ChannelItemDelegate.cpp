@@ -302,8 +302,10 @@ Aliases::Target rowTarget(const QModelIndex& index)
 QString rowAlias(const QModelIndex& index)
 {
     const auto target = rowTarget(index);
-    return target.channel.isEmpty() ? QString()
-        : Aliases::resolve(target.account, target.channel, target.root).name;
+    if (target.channel.isEmpty()) return {};
+    const auto alias = Aliases::resolve(target.account, target.channel, target.root);
+    if (index.parent().isValid() && !target.root.isEmpty() && !alias.threadSpecific) return {};
+    return alias.name;
 }
 
 } // namespace
@@ -525,6 +527,11 @@ void ChannelItemDelegate::initStyleOption(QStyleOptionViewItem* option,
         || (isDraftsDestination(index) && index.data(SidebarItem::DraftCountRole).toInt() > 0));
 }
 
+QRect ChannelItemDelegate::threadGutter(const QRect& row) const
+{
+    return QRect(row.left(), row.top(), SidebarEdgeInset + (compact ? 18 : 28), row.height());
+}
+
 QSize ChannelItemDelegate::sizeHint(const QStyleOptionViewItem& option,
                                     const QModelIndex& index) const
 {
@@ -541,7 +548,8 @@ QSize ChannelItemDelegate::sizeHint(const QStyleOptionViewItem& option,
     // The presence badge extends past the avatar and its one-pixel halo
     // needs another pixel of clearance at the row edge.
     const int kind = index.data(SidebarItem::KindRole).toInt();
-    const bool expanded = !compact && (kind == SidebarItem::Channel || kind == SidebarItem::Thread);
+    const bool expanded = !compact && (kind == SidebarItem::Channel || kind == SidebarItem::Thread
+        || kind == SidebarItem::ThreadBranch);
     const int avatarHeight = (expanded ? ExpandedAvatarSize : AvatarSize)
         + 2 * qMax(RowVerticalPadding, StatusBadgeOutset + 2);
     const int actionHeight = qMax(CategoryActionExtent, MuteIconSize)
@@ -555,6 +563,7 @@ QSize ChannelItemDelegate::sizeHint(const QStyleOptionViewItem& option,
         + 2 * RowVerticalPadding;
     hint.setHeight(qMax(qMax(avatarHeight, actionHeight), expanded ? 2 * textHeight : textHeight));
 
+    if (kind == SidebarItem::ThreadBranch) hint.setHeight(qMax(12, hint.height() / 2));
     const auto geometry = dragGeometry(index);
     const int contentHeight = qMax(0, qRound(hint.height() * (1.0 - geometry.collapse)));
     hint.setHeight(contentHeight + geometry.before + geometry.after);
@@ -644,6 +653,39 @@ void ChannelItemDelegate::paint(QPainter* painter,
     else if (hovered && !category)
         painter->fillRect(rowBackground, hoverColor);
 
+    if (kind == SidebarItem::ThreadBranch || (kind == SidebarItem::Thread && index.parent().isValid())) {
+        const bool folded = kind == SidebarItem::ThreadBranch;
+        const bool first = !index.row();
+        const bool last = folded || index.row() + 1 == index.model()->rowCount(index.parent());
+        const int x = threadGutter(option.rect).right() - 9;
+        const int y = content.rect.center().y();
+        auto line = content.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
+        if (folded && index.data(SidebarItem::UnreadRole).toBool()) {
+            const auto unread = qApp->property(UnreadChannelProperty).value<QColor>();
+            line = unread.isValid() ? unread : content.palette.color(QPalette::Highlight);
+        } else if (!hovered) line.setAlpha(first ? 170 : 110);
+        painter->save();
+        painter->setPen(line);
+        painter->drawLine(x, content.rect.top(), x, last ? y : content.rect.bottom());
+        painter->drawLine(x, y, x + (folded ? 7 : 9), y);
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(line, 1.6, Qt::SolidLine, Qt::RoundCap));
+        if (folded) {
+            painter->drawLine(x + 11, y - 3, x + 14, y);
+            painter->drawLine(x + 14, y, x + 11, y + 3);
+            painter->setBrush(line);
+            for (int offset : {21, 26, 31}) painter->drawEllipse(QPoint(x + offset, y), 1, 1);
+        } else if (first) {
+            painter->drawLine(x - 4, y - 6, x, y - 2);
+            painter->drawLine(x, y - 2, x + 4, y - 6);
+        }
+        painter->restore();
+        if (folded) {
+            painter->restore();
+            return;
+        }
+        content.rect.setLeft(x + 10);
+    }
     if (!isConversationRow(index)) {
         const bool showAdd = index.data(SidebarItem::CategoryActionRole).toBool();
         const bool showMenu = index.data(SidebarItem::CategoryMenuRole).toBool();
