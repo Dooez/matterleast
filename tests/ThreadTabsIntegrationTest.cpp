@@ -4111,10 +4111,10 @@ private slots:
         const auto inactive = icon(0);
         const auto selected = icon(1);
         QVERIFY(inactive != selected);
-        for (bool previous : {true, false}) {
+        for (bool previousTab : {true, false}) {
             QTest::keyClick(QApplication::focusWidget(), Qt::Key_G);
-            QTest::keyClick(QApplication::focusWidget(), Qt::Key_T, previous ? Qt::ShiftModifier : Qt::NoModifier);
-            const int index = previous ? 0 : 1;
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_T, previousTab ? Qt::ShiftModifier : Qt::NoModifier);
+            const int index = previousTab ? 0 : 1;
             QCOMPARE(tabs->currentIndex(), index);
             QCOMPARE(icon(index), selected);
             QCOMPARE(icon(1 - index), inactive);
