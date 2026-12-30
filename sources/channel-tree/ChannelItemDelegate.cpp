@@ -418,7 +418,8 @@ bool ChannelItemDelegate::eventFilter(QObject* watched, QEvent* event)
             const auto message = row.data(Qt::ToolTipRole).toString();
             if (row.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread && !message.isEmpty())
                 original = row.data(SidebarItem::ThreadTitleRole).toString() + QStringLiteral(" — ") + message;
-            else if (directoryName && channelType(row) == BackendChannel::directChannel) {
+            else if (directoryName && (channelType(row) == BackendChannel::directChannel
+                                       || channelType(row) == BackendChannel::groupChannel)) {
                 const auto local = directoryName(row, false);
                 if (!local.isEmpty()) original = local;
             }
@@ -755,7 +756,8 @@ void ChannelItemDelegate::paint(QPainter* painter,
     const bool channel = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Channel;
     const bool thread = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread;
     const auto alias = showAliases_ ? rowAlias(index) : QString();
-    if (alias.isEmpty() && channel && type == BackendChannel::directChannel && directoryName) {
+    if (alias.isEmpty() && channel && directoryName
+        && (type == BackendChannel::directChannel || type == BackendChannel::groupChannel)) {
         const auto local = directoryName(index, true);
         if (!local.isEmpty()) text = local;
     }

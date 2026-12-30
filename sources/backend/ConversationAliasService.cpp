@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ConversationAliasService.h"
 #include "Account.h"
-#include "Storage.h"
 #include "types/BackendChannel.h"
 
 namespace Mattermost {
@@ -15,17 +14,8 @@ ConversationAliasService::ConversationAliasService(Account& account) : account_(
 
 QString ConversationAliasService::originalName(const BackendChannel& channel, bool requestDirectory) const
 {
-#ifdef MATTERLEAST_HAS_DIRECTORY
-    if (channel.type == BackendChannel::directChannel) {
-        if (auto* peer = account_.storage()->getUserById(channel.name)) {
-            const auto local = account_.directoryName(*peer, requestDirectory);
-            if (!local.isEmpty()) return local;
-        }
-    }
-#else
-    Q_UNUSED(requestDirectory);
-#endif
-    return serverName(channel);
+    const auto local = channel.localDisplayName(requestDirectory).trimmed();
+    return local.isEmpty() ? serverName(channel) : local;
 }
 
 QString ConversationAliasService::serverName(const BackendChannel& channel)

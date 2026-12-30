@@ -761,14 +761,16 @@ void ChatArea::bindSession(Backend* transport)
     }, Qt::QueuedConnection);
     connect(transport, &Backend::scheduledPostsAvailabilityChanged, context, [this] { refreshScheduledIndicator(); });
     if (isVisible()) setSessionViewVisible(transport, true);
-    if (channel.type == BackendChannel::directChannel) {
 #ifdef MATTERLEAST_HAS_DIRECTORY
+    if (channel.type == BackendChannel::directChannel || channel.type == BackendChannel::groupChannel) {
         if (auto* directory = ActiveDirectory::forSession(transport)) {
             connect(directory, &ActiveDirectory::changed, context, [this] {
                 if (isVisible()) refreshHeaderTitle();
             });
         }
+    }
 #endif
+    if (channel.type == BackendChannel::directChannel) {
         auto& profiles = UserProfileService::instance(*transport);
         connect(&profiles, &UserProfileService::profileResolved, context,
                 [this](const QString& id) {
@@ -874,9 +876,9 @@ void ChatArea::refreshCallButton()
 void ChatArea::refreshHeaderTitle(bool hovered, bool requestDirectory)
 {
     auto& aliases = account_.aliases();
-    QString title = aliases.originalName(channel, requestDirectory && session() && isVisible());
     auto* label = ui->titleLabel;
     label->setAlias(aliases.resolve(channel.id, {}, isThread ? Aliases::thread : Aliases::header).name);
+    QString title = aliases.originalName(channel, label->alias().isEmpty() && requestDirectory && session() && isVisible());
     label->setToolTip(label->alias().isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
     if (!label->alias().isEmpty()) title = label->alias();
     if (isThread) {

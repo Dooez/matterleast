@@ -54,8 +54,9 @@ BookmarkBar::BookmarkBar(Account& owner, ChannelHeaderTextLabel& header, QWidget
     plus_->setAccessibleName(plus_->toolTip());
     auto* createMenu = new QMenu(plus_);
     installMenu(createMenu);
-    plus_->setMenu(createMenu);
-    plus_->setPopupMode(QToolButton::InstantPopup);
+    connect(plus_, &QToolButton::clicked, createMenu, [this, createMenu] {
+        createMenu->popup(plus_->mapToGlobal(QPoint(0, plus_->height())));
+    });
     connect(model_.page(), &BookmarkPage::opened, this, &BookmarkBar::showPage);
     more_->setText(QStringLiteral("…"));
     more_->setToolTip(tr("More bookmarks"));

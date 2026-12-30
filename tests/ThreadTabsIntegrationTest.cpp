@@ -7021,6 +7021,24 @@ private slots:
     }
 
 #ifdef MATTERLEAST_HAS_DIRECTORY
+    void automaticDirectoryRequiresMatchingIdentityAndHonorsDisconnect()
+    {
+        SingleAccountTestSession fixture(QStringLiteral("automatic-directory"));
+        auto& backend = fixture.backend;
+        QVERIFY(AccountTestSession::seedLoginUser(backend, {{"id", "user"}, {"username", "user-a"}}));
+        ActiveDirectory directory(backend, fixture.account.id(), QStringLiteral("directory-identity"));
+        AccountTestSession::simulateDirectoryProbe(directory, "user-b");
+        QVERIFY(!directory.enabled());
+        AccountTestSession::simulateDirectoryProbe(directory, "user-a");
+        QVERIFY(directory.enabled());
+        QCOMPARE(backend.getLoginUser().getDisplayName(), QStringLiteral("Имя Фамилия"));
+        QVERIFY(!AccountTestSession::directoryRequestPending(directory, "user-a"));
+        directory.setConnected(false);
+        AccountTestSession::simulateDirectoryProbe(directory, "user-a");
+        QVERIFY(!directory.enabled());
+        QCOMPARE(backend.getLoginUser().getDisplayName(), QStringLiteral("user-a"));
+    }
+
     void directHeadersFollowDirectoryChanges()
     {
         Server server;
@@ -7046,6 +7064,24 @@ private slots:
         const QString local = QStringLiteral("User B & <Team A>");
         AccountTestSession::seedDirectoryName(*directory, QStringLiteral("user-b"), local);
         QCOMPARE(title->text(), local);
+        const auto* resolved = storage.getUserById("peer");
+        QVERIFY(resolved);
+        QCOMPARE(resolved->getDisplayName(), local);
+        QCOMPARE(storage.getUserDisplayNameByUserId("peer"), local);
+        QCOMPARE(storage.directoryName("uncached-id", "user-b"), local);
+        QCOMPARE(dm->localDisplayName(), local);
+        auto* group = storage.addGroupChannel({{"id", "group"}, {"type", "G"}, {"display_name", "Group"}});
+        QVERIFY(group);
+        group->addMember(storage, {{"user_id", "peer"}});
+        group->addMember(storage, {{"user_id", "user"}});
+        const auto originalGroup = group->display_name;
+        QCOMPARE(group->localDisplayName(), local);
+        QCOMPARE(group->display_name, originalGroup);
+        BackendPost post(QJsonObject{{"id", "post"}, {"user_id", "peer"}, {"channel_id", "dm"}}, storage);
+        QCOMPARE(post.getDisplayAuthorName(), local);
+        QCOMPARE(post.serverAuthorName(), original);
+        QCOMPARE(resolved->serverDisplayName(), original);
+        QVERIFY(!AccountTestSession::directoryRequestPending(*directory, "user-b"));
         QCOMPARE(title->textFormat(), Qt::PlainText);
         QVERIFY(link->text().contains(local.toHtmlEscaped()));
         link->linkHovered(QStringLiteral("channel"));
@@ -7055,6 +7091,9 @@ private slots:
         const auto bytes = QJsonDocument(snapshot).toJson();
         QVERIFY(!bytes.contains("private-field"));
         directory->setConnected(false);
+        QCOMPARE(storage.getUserDisplayNameByUserId("peer"), original);
+        QCOMPARE(post.getDisplayAuthorName(), original);
+        QCOMPARE(group->localDisplayName(), originalGroup);
         QCOMPARE(title->text(), original);
         QVERIFY(!link->text().contains(local.toHtmlEscaped()));
 
@@ -7094,6 +7133,7 @@ private slots:
         QVERIFY(!AccountTestSession::directoryRequestPending(*directory, "user-b"));
         directory->setPreferences(DirectoryPolicy::Russian, DirectoryPolicy::Initials, false, false);
         peer->cachedSidebarProfile = false;
+        QCOMPARE(storage.getUserDisplayNameByUserId("peer"), QStringLiteral("Фамилия И. О."));
         QCOMPARE(fixture.account.directoryName(*peer, true), QStringLiteral("Фамилия И. О."));
         QVERIFY(AccountTestSession::directoryRequestPending(*directory, "user-b"));
         QCOMPARE(directory->nameSnapshot().value("names").toObject().value("user-b"),
@@ -8713,10 +8753,23 @@ private slots:
                 checkTabPalette(tabs->tabBar(), toolbar, header, palette.color(QPalette::Base));
                 const auto strip = toolbar->grab().toImage();
                 QCOMPARE(strip.pixelColor(0, strip.height() / 2), header);
+                auto* filter = window.findChild<QLineEdit*>("sidebarChannelFilter");
+                QVERIFY(filter && filter->isVisible());
+                QVERIFY(!filter->hasFrame() && filter->isClearButtonEnabled());
+                const auto rowColors = filter->parentWidget()->palette();
+                QCOMPARE(filter->palette().color(QPalette::Text), rowColors.color(QPalette::Text));
+                QVERIFY(filter->palette().color(QPalette::PlaceholderText).alphaF()
+                        < rowColors.color(QPalette::PlaceholderText).alphaF());
+                QCOMPARE(filter->x(), 8);
+                QCOMPARE(filter->parentWidget()->width() - filter->geometry().right() - 1, 8);
+                QCOMPARE(list->mapTo(&window, QPoint()).y()
+                         - filter->mapTo(&window, QPoint(0, filter->height())).y(), 5);
+                const auto margins = filter->textMargins();
+                QCOMPARE(margins.left() > margins.right(), !filter->isRightToLeft());
                 const auto image = window.grab().toImage();
                 for (int x : {0, list->width() / 2, list->width() - 1}) {
                     const auto line = list->mapTo(&window, QPoint(x, -1));
-                    QCOMPARE(image.pixelColor(line * image.devicePixelRatio()), colors.divider);
+                    QCOMPARE(image.pixelColor(line * image.devicePixelRatio()), header);
                     const auto point = list->mapTo(&window, QPoint(x, list->height() / 2));
                     QCOMPARE(image.pixelColor(point * image.devicePixelRatio()), expected);
                 }
