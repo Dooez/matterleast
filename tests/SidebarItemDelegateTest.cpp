@@ -96,7 +96,7 @@ private slots:
     {
         AliasLabel label;
         label.setAlias(QStringLiteral("gypq"));
-        label.setText(label.alias);
+        label.setText(label.alias());
         label.adjustSize();
         label.setAttribute(Qt::WA_TranslucentBackground);
         const auto image = label.grab().toImage();

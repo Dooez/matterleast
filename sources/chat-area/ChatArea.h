@@ -36,6 +36,7 @@
 #include "outgoing-post/OutgoingPostCreator.h"
 #include "application/ThreadFollowModel.h"
 
+class QLabel;
 namespace Ui {
 class ChatArea;
 }
@@ -57,6 +58,7 @@ class QTimer;
 class QToolButton;
 
 namespace Mattermost {
+class AliasLabel;
 
 class ChatLogWidget;
 class AbstractPostSource;
@@ -222,6 +224,7 @@ private:
     EmojiRegistry& emojiRegistry() const;
 	void setupHeaderUi();
 	void updateHeaderTitleFont();
+    void refreshThreadTitleIcon();
     void refreshHeaderAppearance();
     void refreshHeaderTitle(bool hovered = false);
     void updateHeaderActionHeight();
@@ -304,6 +307,9 @@ public:
 	void deinit();
 
 	bool isThread;
+    QLabel* threadTitleIcon = nullptr;
+    QLabel* threadIn = nullptr;
+    AliasLabel* threadAlias = nullptr;
 	bool initialized;
 	QSet<ChatArea*> threadsAreas;
 	QString root_id;

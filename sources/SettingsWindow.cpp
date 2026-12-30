@@ -268,10 +268,10 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             action = [this](const QString& key) {
                 if (key != Aliases::enabled) return;
                 if (QMessageBox::question(this, tr("Clear all aliases"),
-                        tr("Remove all channel and thread aliases from all accounts when settings are saved?"),
+                        tr("Clear aliases for all accounts on this device, including offline accounts, when you save settings?"),
                         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes) {
-                    setProperty("clearAliases", true);
-                    findChild<QPushButton*>(QStringLiteral("aliases/enabled/action"))->setEnabled(false);
+                    clearAliases_ = true;
+                    if (clearAliasesButton_) clearAliasesButton_->setEnabled(false);
                 }
             };
         }
@@ -378,8 +378,12 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             layout->addWidget(fields, 1);
         }
         if (id == QLatin1String("appearance")) {
-            if (auto* clear = fields->findChild<QPushButton*>(QStringLiteral("aliases/enabled/action")))
-                clear->setEnabled(!Aliases::entries()->value().toMap().isEmpty());
+            clearAliasesButton_ = fields->findChild<QPushButton*>(Aliases::enabled + QStringLiteral("/action"));
+            if (clearAliasesButton_) {
+                clearAliasesButton_->setAccessibleName(clearAliasesButton_->text());
+                clearAliasesButton_->setToolTip(tr("Remove all saved aliases on this device when you save settings."));
+                clearAliasesButton_->setEnabled(!Aliases::entries()->value().toMap().isEmpty());
+            }
             auto* edit = new ThemeIconButton(page);
             edit->setObjectName(QStringLiteral("editColorSchemes"));
             edit->setAutoDefault(false);
@@ -489,7 +493,7 @@ void SettingsWindow::accept()
         QMessageBox::warning(this, Shortcuts::title(Shortcuts::commands[Shortcuts::Help].title), error);
         return;
     }
-    if (property("clearAliases").toBool()) Aliases::entries()->setValue(QVariantMap{});
+    if (clearAliases_) Aliases::entries()->setValue(QVariantMap{});
     QDialog::accept();
 }
 

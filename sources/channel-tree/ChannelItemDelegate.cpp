@@ -303,6 +303,8 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey
         if (view_) view_->viewport()->update();
     };
     Aliases::observe(this, surface, refresh);
+    connect(MLOptions::instance()->optionObject(Aliases::distinguish, true),
+            &MLOptionObject::changed, view_->viewport(), qOverload<>(&QWidget::update));
     refresh();
     auto* mode = MLOptions::instance()->optionObject<bool>(
         key, key == QLatin1String(ACTIVITY_COMPACT) ? ACTIVITY_COMPACT_DEFAULT : true);
@@ -379,11 +381,7 @@ static QString rowAlias(const QModelIndex& index)
     auto channel = index.data(SidebarItem::ChannelIdRole).toString();
     if (channel.isEmpty()) channel = index.data(SidebarItem::IdRole).toString();
     const auto root = index.data(SidebarItem::ThreadIdRole).toString();
-    if (!root.isEmpty()) {
-        const auto name = Aliases::lookup(Aliases::key(account, channel, root));
-        if (!name.isEmpty()) return name;
-    }
-    return Aliases::lookup(Aliases::key(account, channel));
+    return Aliases::resolve(account, channel, root).name;
 }
 
 bool ChannelItemDelegate::eventFilter(QObject* watched, QEvent* event)
@@ -395,7 +393,7 @@ bool ChannelItemDelegate::eventFilter(QObject* watched, QEvent* event)
         const auto row = view_->indexAt(help->pos());
         if (!rowAlias(row).isEmpty()) {
             QString original = row.data().toString();
-            const auto message = row.data(Qt::AccessibleDescriptionRole).toString();
+            const auto message = row.data(SidebarItem::ThreadMessageRole).toString();
             if (row.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread && !message.isEmpty())
                 original = row.data(SidebarItem::ThreadTitleRole).toString() + QStringLiteral(" — ") + message;
             else if (directoryName && channelType(row) == BackendChannel::directChannel) {
@@ -922,8 +920,11 @@ void ChannelItemDelegate::paint(QPainter* painter,
     const auto alias = showAliases_ ? rowAlias(index) : QString();
     const auto prefix = thread && text.startsWith(QStringLiteral("@ ")) ? QStringLiteral("@ ") : QString();
     if (!alias.isEmpty()) {
-        const auto title = index.data(SidebarItem::ThreadTitleRole).toString();
-        text = prefix + alias + (thread && !expanded ? text.mid(title.size()) : QString());
+        text = prefix + alias;
+        if (thread && !expanded) {
+            const auto snippet = index.data(SidebarItem::ThreadSnippetRole).toString();
+            if (!snippet.isEmpty()) text += QStringLiteral(" — ") + snippet;
+        }
     }
     const QString elided = metrics.elidedText(text, Qt::ElideRight, nameWidth);
     if (!alias.isEmpty()) {

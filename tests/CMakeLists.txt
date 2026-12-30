@@ -728,6 +728,9 @@ if(TARGET matterleast-widgets)
         ThreadTabsIntegrationTest.cpp
         "${CMAKE_SOURCE_DIR}/resource.qrc")
     target_link_libraries(thread-tabs-integration-test PRIVATE matterleast-widgets Qt${QT_VERSION_MAJOR}::Test)
+    add_dependencies(thread-tabs-integration-test matterleast-translations)
+    target_compile_definitions(thread-tabs-integration-test PRIVATE
+        MATTERLEAST_TEST_RU_QM="${CMAKE_BINARY_DIR}/locale/ru/LC_MESSAGES/matterleast.qm")
     add_test(NAME thread-tabs-integration-test COMMAND thread-tabs-integration-test)
     set_tests_properties(thread-tabs-integration-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

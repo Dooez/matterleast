@@ -22,6 +22,8 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPaintEvent>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
@@ -139,17 +141,16 @@ protected:
         DocumentTabBar::paintEvent(event);
         QPainter painter(this);
         for (int i = 0; i < count(); ++i) {
-            if (!tabData(i).toBool() || !tabRect(i).intersects(event->rect())) continue;
+            if (!tabData(i).isValid() || !tabRect(i).intersects(event->rect())) continue;
             QStyleOptionTab tab;
             initStyleOption(&tab, i);
             auto rect = style()->subElementRect(QStyle::SE_TabBarTabText, &tab, this);
+            tab.text.replace(QStringLiteral("&&"), QStringLiteral("&"));
             const int width = tab.fontMetrics.horizontalAdvance(tab.text);
-            rect.setLeft(rect.left() + qMax(0, (rect.width() - width) / 2));
-            if (tab.text.startsWith(QStringLiteral("★ ")))
-                rect.setLeft(rect.left() + tab.fontMetrics.horizontalAdvance(QStringLiteral("★ ")));
+            const int offset = tab.fontMetrics.horizontalAdvance(tab.text.left(tabData(i).toInt()));
+            rect.setLeft(rect.left() + qMax(0, (rect.width() - width) / 2) + offset);
             painter.setPen(tab.palette.color(QPalette::WindowText));
-            drawAliasLine(painter, rect, tab.fontMetrics, tab.fontMetrics.horizontalAdvance(
-                tab.text.mid(tab.text.startsWith(QStringLiteral("★ ")) ? 2 : 0)),
+            drawAliasLine(painter, rect, tab.fontMetrics, width - offset,
                 tab.state.testFlag(QStyle::State_MouseOver));
         }
     }
@@ -442,12 +443,10 @@ void NavigationUiController::setupThreadPane()
 
     navigationTabs = new NavigationTabBar(contentHost);
     Aliases::observe(this, Aliases::tabs, [this] {
-        QSet<QString> accounts;
-        for (int i = 0; i < tabModel.count(); ++i)
-            if (const auto* entry = tabModel.at(i)) accounts.insert(entry->accountId);
-        for (const auto& id : accounts) refreshAllTabUnreadVisuals(id);
-        if (navigationTabs) navigationTabs->update();
+        for (int i = 0; i < tabModel.count(); ++i) refreshTab(i);
     });
+    connect(MLOptions::instance()->optionObject(Aliases::distinguish, true),
+            &MLOptionObject::changed, navigationTabs, qOverload<>(&QWidget::update));
     navigationTabs->setObjectName(QStringLiteral("navigationTabs"));
     navigationTabs->setDocumentMode(true);
     followInterfaceFont(navigationTabs, [bar = navigationTabs](const QFont& font) {
@@ -692,7 +691,7 @@ void NavigationUiController::refreshAttachedDestination(Backend& source)
     if (switchingTabs || replayingHistory || refreshingAttachedDestination)
         return;
     const QScopedValueRollback<bool> refreshing(refreshingAttachedDestination, true);
-    refreshAllTabUnreadVisuals(accountIdForBackend(source));
+    refreshTabUnreadVisual(accountIdForBackend(source));
     restoreDeferredThreadSurfaces(source);
     if (activeArea || currentLocation.accountId != accountIdForBackend(source))
         return;
@@ -788,7 +787,7 @@ void NavigationUiController::observeAccount(Account& account, QObject& context)
     auto& conversations = account.conversations();
     const auto refreshAll = [this, id] {
         if (!shuttingDown && (!hasBoundView() || viewNavigationSession->allowsAccount(id)))
-            refreshAllTabUnreadVisuals(id);
+            refreshTabUnreadVisual(id);
     };
     connect(&conversations, &ConversationsManager::channelActivityChanged, &context,
             [this, id](const QString& channelId) {
@@ -968,20 +967,19 @@ NavigationUiController::tabLocation(const NavigationTabsModel::Entry& entry) con
     return location;
 }
 
+static QString channelTitle(const BackendChannel& channel)
+{
+    auto title = channel.display_name.trimmed();
+    if (title.isEmpty()) title = channel.name.trimmed();
+    return title.isEmpty() ? channel.id : title;
+}
+
 QString NavigationUiController::tabTitle(const Location& location) const
 {
     QString title = location.channelId;
-    if (auto* account = window.navigationAccount(location.accountId)) {
-        if (auto* channel = account->storage()->getChannelById(location.channelId)) {
-            title = channel->display_name.trimmed();
-            if (title.isEmpty()) {
-                title = channel->name.trimmed();
-            }
-            if (title.isEmpty()) {
-                title = channel->id;
-            }
-        }
-    }
+    if (auto* account = window.navigationAccount(location.accountId))
+        if (auto* channel = account->storage()->getChannelById(location.channelId))
+            title = channelTitle(*channel);
 
     if (!location.rootId.isEmpty()) {
         title = tr("%1 · Thread").arg(title);
@@ -1012,100 +1010,66 @@ int NavigationUiController::appendNavigationTab(const Location& location,
         QSignalBlocker blocker(navigationTabs);
         navigationTabs->addTab(title);
     }
-    setNavigationTabTitle(index, title);
-    refreshTabUnreadVisual(location.accountId, location.channelId);
+    refreshTab(index);
     if (!deferVisibility) {
         refreshTabBarVisibility();
     }
     return index;
 }
 
-void NavigationUiController::setNavigationTabTitle(
-    int index, const QString& title)
+void NavigationUiController::refreshTab(int index)
 {
-    if (!navigationTabs || index < 0 || index >= navigationTabs->count()) {
-        return;
+    const auto* entry = tabModel.at(index);
+    if (!navigationTabs || !entry) return;
+    auto* account = window.navigationAccount(entry->accountId);
+    const auto& id = entry->channelId;
+    auto* channel = account ? account->storage()->getChannelById(id) : nullptr;
+    const bool thread = !entry->rootId.isEmpty();
+    const auto alias = Aliases::active(Aliases::tabs)
+        ? Aliases::resolve(entry->accountId, id, entry->rootId) : Aliases::Resolved{};
+
+    auto* prefix = static_cast<ThreadTabPrefix*>(navigationTabs->tabButton(index, QTabBar::LeftSide));
+    if (thread && !prefix) {
+        prefix = new ThreadTabPrefix(navigationTabs);
+        prefix->setChannelVisible(!alias.threadSpecific);
+        prefix->refreshColors(index == navigationTabs->currentIndex());
+        navigationTabs->setTabButton(index, QTabBar::LeftSide, prefix);
+    } else if (!thread && prefix) {
+        navigationTabs->setTabButton(index, QTabBar::LeftSide, nullptr);
+        prefix->deleteLater();
+    } else if (prefix && prefix->hasChannel() == alias.threadSpecific) {
+        prefix->setChannelVisible(!alias.threadSpecific);
     }
 
-    navigationTabs->setTabText(index, title);
-    navigationTabs->setTabToolTip(index, title);
+    // Thread attention is independent of the parent channel's read state.
+    bool marked = false;
+    if (thread && account) {
+        const auto* item = account->following().findEntry(id, entry->rootId);
+        marked = item && item->requiresAttention();
+    } else if (channel) {
+        auto& sidebar = account->conversations();
+        marked = sidebar.isChannelUnread(*channel) || sidebar.hasUnreadMention(id);
+    }
+    QString title = alias.name;
+    if (title.isEmpty()) title = channel ? channelTitle(*channel) : id;
+    title.replace(QLatin1Char('&'), QStringLiteral("&&"));
+    if (marked) title.prepend(QStringLiteral("★ "));
+    // Invalid data means no alias. Otherwise store the unread prefix length.
+    const QVariant offset = alias.name.isEmpty() ? QVariant() : QVariant(marked ? 2 : 0);
+    if (navigationTabs->tabData(index) != offset) {
+        navigationTabs->setTabData(index, offset);
+        navigationTabs->update(navigationTabs->tabRect(index));
+    }
+    if (navigationTabs->tabText(index) != title) navigationTabs->setTabText(index, title);
 }
 
-void NavigationUiController::refreshTabUnreadVisual(const QString& accountId,
-                                                    const QString& channelId)
+void NavigationUiController::refreshTabUnreadVisual(const QString& accountId, const QString& channelId)
 {
-    if (!navigationTabs || channelId.isEmpty()) {
-        return;
-    }
-
-    auto* account = window.navigationAccount(accountId);
-    auto* channel = account ? account->storage()->getChannelById(channelId) : nullptr;
-    if (!channel) return;
-
-    auto& sidebar = account->conversations();
-    auto& following = account->following();
-    const bool channelMarked =
-        sidebar.isChannelUnread(*channel)
-        || sidebar.hasUnreadMention(channelId);
-
-    for (int index = 0; index < tabModel.count(); ++index) {
-        const auto* entry = tabModel.at(index);
-        if (!entry || entry->accountId != accountId
-            || entry->channelId != channelId) {
-            continue;
-        }
-
-        // A thread is an independent read domain. Reading it cannot consume
-        // parent-channel activity, so its tab must use the same CRT/manual
-        // attention state as its own Following row.
-        const auto* thread = entry->rootId.isEmpty()
-            ? nullptr : following.findEntry(channelId, entry->rootId);
-        const bool marked = entry->rootId.isEmpty()
-            ? channelMarked : thread && thread->requiresAttention();
-
-        const bool isThread = !entry->rootId.isEmpty();
-        const bool enabled = Aliases::active(Aliases::tabs);
-        const auto threadName = enabled && isThread
-            ? Aliases::lookup(Aliases::key(accountId, channelId, entry->rootId)) : QString();
-        auto name = threadName;
-        if (enabled && name.isEmpty()) name = Aliases::lookup(Aliases::key(accountId, channelId));
-        auto* prefix = static_cast<ThreadTabPrefix*>(navigationTabs->tabButton(index, QTabBar::LeftSide));
-        if (isThread) {
-            if (!prefix) prefix = new ThreadTabPrefix(navigationTabs);
-            prefix->setChannelVisible(threadName.isEmpty());
-            prefix->refreshColors(index == navigationTabs->currentIndex());
-            if (!navigationTabs->tabButton(index, QTabBar::LeftSide))
-                navigationTabs->setTabButton(index, QTabBar::LeftSide, prefix);
-        } else if (prefix) {
-            navigationTabs->setTabButton(index, QTabBar::LeftSide, nullptr);
-            prefix->deleteLater();
-        }
-        QString original = channel->display_name.trimmed();
-        if (original.isEmpty()) original = channel->name.trimmed();
-        if (original.isEmpty()) original = channelId;
-        QString title = name.isEmpty() ? original : name;
-        title.replace(QLatin1Char('&'), QStringLiteral("&&"));
-        navigationTabs->setTabData(index, !name.isEmpty());
-        navigationTabs->setTabText(index, marked ? QStringLiteral("★ ") + title : title);
-        if (isThread) {
-            const auto* post = channel->postIdToPost.value(entry->rootId);
-            original += QStringLiteral(" — ") + (post && !post->isDeleted ? post->message : tr("Thread"));
-        }
-        navigationTabs->setTabToolTip(index, QStringLiteral("<qt>%1</qt>").arg(original.toHtmlEscaped()));
-    }
-}
-
-void NavigationUiController::refreshAllTabUnreadVisuals(const QString& accountId)
-{
-    QSet<QString> channelIds;
-    for (int index = 0; index < tabModel.count(); ++index) {
-        if (const auto* entry = tabModel.at(index);
-            entry && entry->accountId == accountId && !entry->channelId.isEmpty()) {
-            channelIds.insert(entry->channelId);
-        }
-    }
-    for (const QString& channelId : channelIds) {
-        refreshTabUnreadVisual(accountId, channelId);
+    for (int i = 0; i < tabModel.count(); ++i) {
+        const auto* entry = tabModel.at(i);
+        if (entry && entry->accountId == accountId
+            && (channelId.isEmpty() || entry->channelId == channelId))
+            refreshTab(i);
     }
 }
 
@@ -1150,8 +1114,7 @@ void NavigationUiController::updateTab(int index, const Location& location)
         || !tabModel.replace(index, tabEntry(location))) {
         return;
     }
-    setNavigationTabTitle(index, tabTitle(location));
-    refreshTabUnreadVisual(location.accountId, location.channelId);
+    refreshTab(index);
 }
 
 void NavigationUiController::saveActiveTabLocation()
@@ -3004,6 +2967,22 @@ bool NavigationUiController::eventFilter(QObject* watched, QEvent* event)
 {
     if (shuttingDown)
         return QObject::eventFilter(watched, event);
+    if (watched == navigationTabs && event->type() == QEvent::ToolTip) {
+        auto* help = static_cast<QHelpEvent*>(event);
+        const int index = navigationTabs->tabAt(help->pos());
+        if (const auto* entry = index >= 0 ? tabModel.at(index) : nullptr) {
+            auto* account = window.navigationAccount(entry->accountId);
+            auto* channel = account ? account->storage()->getChannelById(entry->channelId) : nullptr;
+            QString text = channel ? channelTitle(*channel) : entry->channelId;
+            if (!entry->rootId.isEmpty()) {
+                const auto* root = channel ? channel->postIdToPost.value(entry->rootId) : nullptr;
+                text += QStringLiteral(" — ") + (root && !root->isDeleted ? root->message : tr("Thread"));
+            }
+            QToolTip::showText(help->globalPos(), QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()),
+                               navigationTabs, navigationTabs->tabRect(index));
+            return true;
+        }
+    }
     // Search/hints have their own scoped shortcuts. Native popups and modal
     // dialogs must keep Escape, and an active editor operation takes priority.
     if (event && event->type() == QEvent::KeyPress

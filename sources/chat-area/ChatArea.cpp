@@ -477,7 +477,23 @@ void ChatArea::updateHeaderTitleFont()
     else if (title.pixelSize() > 0)
         title.setPixelSize(title.pixelSize() + 3);
     ui->titleLabel->setFont(title);
-    if (isThread) refreshHeaderTitle();
+    if (isThread) {
+        auto small = title;
+        if (small.pointSizeF() > 0) small.setPointSizeF(small.pointSizeF() * 0.9);
+        else small.setPixelSize(qRound(small.pixelSize() * 0.9));
+        small.setBold(false);
+        threadIn->setFont(small);
+        threadIn->setForegroundRole(QPalette::PlaceholderText);
+        threadAlias->setFont(title);
+        refreshThreadTitleIcon();
+    }
+}
+
+void ChatArea::refreshThreadTitleIcon()
+{
+    const int extent = ui->titleLabel->fontMetrics().height();
+        threadTitleIcon->setPixmap(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
+            headerPalette().color(QPalette::WindowText)).pixmap(extent, extent));
 }
 
 void ChatArea::paintEvent(QPaintEvent* event)
@@ -495,6 +511,19 @@ void ChatArea::paintEvent(QPaintEvent* event)
 
 void ChatArea::setupHeaderUi()
 {
+    if (isThread) {
+        threadTitleIcon = new QLabel(ui->headerPanel);
+        threadTitleIcon->setObjectName(QStringLiteral("threadTitleIcon"));
+        threadAlias = new AliasLabel(ui->headerPanel);
+        threadAlias->setObjectName(QStringLiteral("threadAlias"));
+        threadAlias->setTextFormat(Qt::PlainText);
+        threadIn = new QLabel(QStringLiteral(" %1 ").arg(tr("in")), ui->headerPanel);
+        threadIn->setObjectName(QStringLiteral("threadIn"));
+        ui->titlelLayout->insertWidget(0, threadTitleIcon, 0, Qt::AlignVCenter);
+        ui->titlelLayout->insertWidget(1, threadAlias, 0, Qt::AlignBaseline);
+        ui->titlelLayout->insertWidget(2, threadIn, 0, Qt::AlignBaseline);
+        ui->titlelLayout->setAlignment(ui->titleLabel, Qt::AlignBaseline);
+    }
     Aliases::observe(this, isThread ? Aliases::thread : Aliases::header, [this] { refreshHeaderTitle(); });
     ui->headerPanel->setPalette(documentHeaderPalette(palette()));
     // Topics and post bodies share the same team-scoped ~channel routing.
@@ -838,43 +867,18 @@ void ChatArea::refreshHeaderTitle(bool hovered)
     const bool enabled = Aliases::active(isThread ? Aliases::thread : Aliases::header);
     auto* label = ui->titleLabel;
     label->setAlias(enabled ? Aliases::lookup(Aliases::key(account_.id(), channel.id)) : QString());
-    label->setToolTip(label->alias.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
-    if (!label->alias.isEmpty()) title = label->alias;
+    label->setToolTip(label->alias().isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
+    if (!label->alias().isEmpty()) title = label->alias();
     if (isThread) {
-        auto* icon = ui->headerPanel->findChild<QLabel*>(QStringLiteral("threadTitleIcon"));
-        auto* name = static_cast<AliasLabel*>(ui->headerPanel->findChild<QLabel*>(QStringLiteral("threadAlias")));
-        auto* in = ui->headerPanel->findChild<QLabel*>(QStringLiteral("threadIn"));
-        if (!icon) {
-            icon = new QLabel(ui->headerPanel);
-            icon->setObjectName(QStringLiteral("threadTitleIcon"));
-            name = new AliasLabel(ui->headerPanel);
-            name->setObjectName(QStringLiteral("threadAlias"));
-            name->setTextFormat(Qt::PlainText);
-            in = new QLabel(QStringLiteral(" %1 ").arg(tr("in")), ui->headerPanel);
-            in->setObjectName(QStringLiteral("threadIn"));
-            ui->titlelLayout->insertWidget(0, icon, 0, Qt::AlignVCenter);
-            ui->titlelLayout->insertWidget(1, name, 0, Qt::AlignBaseline);
-            ui->titlelLayout->insertWidget(2, in, 0, Qt::AlignBaseline);
-            ui->titlelLayout->setAlignment(label, Qt::AlignBaseline);
-        }
-        const auto font = label->font();
-        const int extent = QFontMetrics(font).height();
-        icon->setPixmap(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
-            headerPalette().color(QPalette::WindowText)).pixmap(extent, extent));
-        auto small = font;
-        if (small.pointSizeF() > 0) small.setPointSizeF(small.pointSizeF() * 0.9);
-        else small.setPixelSize(qRound(small.pixelSize() * 0.9));
-        small.setBold(false);
-        in->setFont(small);
-        in->setForegroundRole(QPalette::PlaceholderText);
-        name->setFont(font);
-        name->setAlias(enabled ? Aliases::lookup(Aliases::key(account_.id(), channel.id, root_id)) : QString());
-        name->setText(name->alias);
-        name->setVisible(!name->alias.isEmpty());
+        threadAlias->setAlias(enabled ? Aliases::lookup(Aliases::key(account_.id(), channel.id, root_id)) : QString());
+        threadAlias->setText(threadAlias->alias());
+        threadAlias->setVisible(!threadAlias->alias().isEmpty());
         const auto* root = channel.postIdToPost.value(root_id);
-        name->setToolTip(root && !root->isDeleted ? QStringLiteral("<qt>%1</qt>").arg(root->message.toHtmlEscaped()) : tr("Thread"));
+        if (!threadAlias->alias().isEmpty())
+            threadAlias->setToolTip(root && !root->isDeleted
+                ? QStringLiteral("<qt>%1</qt>").arg(root->message.toHtmlEscaped()) : tr("Thread"));
         const auto color = headerPalette().color(QPalette::Link).name();
-        const auto decoration = hovered && label->alias.isEmpty() ? QStringLiteral("underline") : QStringLiteral("none");
+        const auto decoration = hovered && label->alias().isEmpty() ? QStringLiteral("underline") : QStringLiteral("none");
         title = QStringLiteral("<a href=\"channel\" style=\"color:%1;text-decoration:%2\">%3</a>")
                     .arg(color, decoration, title.toHtmlEscaped());
     }
@@ -891,8 +895,10 @@ void ChatArea::refreshHeaderAppearance()
     if (!ui)
         return;
     ui->headerPanel->setPalette(documentHeaderPalette(palette()));
-    if (isThread)
+    if (isThread) {
+        refreshThreadTitleIcon();
         refreshHeaderTitle();
+    }
     ui->statusLabel->refreshPalette();
     refreshHeaderActionIcons();
     emit headerPaletteChanged();

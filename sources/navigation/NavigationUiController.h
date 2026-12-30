@@ -152,9 +152,8 @@ private:
                             bool deferVisibility = false);
     void ensureInitialTab();
     void refreshTabBarVisibility(bool allowTabs = true);
-    void setNavigationTabTitle(int index, const QString& title);
-    void refreshTabUnreadVisual(const QString& accountId, const QString& channelId);
-    void refreshAllTabUnreadVisuals(const QString& accountId);
+    void refreshTab(int index);
+    void refreshTabUnreadVisual(const QString& accountId, const QString& channelId = {});
     void updateTab(int index, const Location& location);
     void saveActiveTabLocation();
     void retireTabbedThread(int index);

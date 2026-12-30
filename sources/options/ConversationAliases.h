@@ -10,41 +10,23 @@ inline const QString header = QStringLiteral("aliases/header");
 inline const QString thread = QStringLiteral("aliases/thread");
 inline const QString tabs = QStringLiteral("aliases/tabs");
 
-inline MLOptionObject* entries()
-{
-    return MLOptions::instance()->optionObject(QStringLiteral("aliases/local"), QVariantMap{});
-}
+struct Resolved {
+    QString name;
+    bool threadSpecific = false;
+};
 
-inline QString key(const QString& account, const QString& channel, const QString& root = {})
-{
-    return QString::number(account.size()) + QLatin1Char(':') + account + channel + QLatin1Char('/') + root;
-}
-
-inline QString lookup(const QString& id)
-{
-    return entries()->value().toMap().value(id).toString();
-}
-
-inline void save(const QString& id, const QString& text)
-{
-    auto values = entries()->value().toMap();
-    const auto name = text.trimmed();
-    if (name.isEmpty()) values.remove(id);
-    else values.insert(id, name);
-    entries()->setValue(values);
-}
-
-inline bool active(const QString& surface)
-{
-    auto* options = MLOptions::instance();
-    return options->value(enabled, true) && options->value(surface, surface != header);
-}
+MLOptionObject* entries();
+QString key(const QString& account, const QString& channel, const QString& root = {});
+QString lookup(const QString& id);
+void save(const QString& id, const QString& text);
+bool active(const QString& surface);
+Resolved resolve(const QString& account, const QString& channel, const QString& root);
 
 template<class Refresh>
 void observe(QObject* owner, const QString& surface, Refresh refresh)
 {
     QObject::connect(entries(), &MLOptionObject::changed, owner, refresh);
-    for (const auto& option : {enabled, distinguish, surface})
+    for (const auto& option : {enabled, surface})
         QObject::connect(MLOptions::instance()->optionObject(option, option != header),
                          &MLOptionObject::changed, owner, refresh);
 }

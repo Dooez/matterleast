@@ -1063,10 +1063,6 @@
         <translation>Псевдонимы</translation>
     </message>
     <message>
-        <source>Enable aliases</source>
-        <translation>Включить псевдонимы</translation>
-    </message>
-    <message>
         <source>Clear all aliases</source>
         <translation>Удалить все псевдонимы</translation>
     </message>
@@ -1083,12 +1079,54 @@
         <translation>Заголовок обсуждения</translation>
     </message>
     <message>
-        <source>Tabs</source>
-        <translation>Вкладки</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="123"/>
+        <source>Show aliases</source>
+        <translation>Показывать псевдонимы</translation>
     </message>
     <message>
-        <source>Distinguish aliases visually</source>
-        <translation>Визуально выделять псевдонимы</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="124"/>
+        <source>Right-click a channel, direct chat, group chat, or thread to give it a name only you see on this device. Turning this off hides saved aliases without deleting them.</source>
+        <translation>Щёлкните правой кнопкой мыши по каналу, личному или групповому чату либо обсуждению, чтобы задать имя, которое видите только вы на этом устройстве. Если отключить эту настройку, псевдонимы скроются, но сохранятся.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="126"/>
+        <source>Show aliases in the Channels sidebar.</source>
+        <translation>Показывать псевдонимы на боковой панели «Каналы».</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="128"/>
+        <source>Show aliases in Activity. Threads without an alias use the parent chat’s alias.</source>
+        <translation>Показывать псевдонимы в разделе «Активность». Для обсуждений без своего псевдонима используется псевдоним исходного чата.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="130"/>
+        <source>Show the chat’s alias in its header.</source>
+        <translation>Показывать псевдоним чата в его заголовке.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="132"/>
+        <source>Show the thread alias alongside the parent chat. Use the chat’s alias if available.</source>
+        <translation>Показывать псевдоним обсуждения рядом с названием исходного чата. Если у чата есть псевдоним, он заменяет название.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="133"/>
+        <source>Conversation tabs</source>
+        <translation>Вкладки чатов</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="134"/>
+        <source>Show aliases on tabs. A thread with its own alias shows only that alias. Otherwise it uses the parent chat’s alias if available.</source>
+        <translation>Показывать псевдонимы на вкладках. Если у обсуждения есть свой псевдоним, отображается только он. Иначе используется псевдоним исходного чата, если он задан.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="135"/>
+        <source>Underline aliases</source>
+        <translation>Подчёркивать псевдонимы</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="136"/>
+        <source>The dotted underline becomes solid on hover. Even without underlining, hover over an alias to see the original name or message.</source>
+        <translation>При наведении пунктирная линия становится сплошной. Даже если подчёркивание отключено, при наведении на псевдоним видно исходное название или сообщение.</translation>
     </message>
 </context>
 <context>
@@ -4730,6 +4768,10 @@
 <context>
     <name>Mattermost::ChatArea</name>
     <message>
+        <source>Thread</source>
+        <translation>Обсуждение</translation>
+    </message>
+    <message>
         <location filename="../sources/chat-area/ChatLinkHints.cpp" line="291"/>
         <source>No visible links or threads</source>
         <translation>Нет видимых ссылок или тредов</translation>
@@ -6976,6 +7018,10 @@ Channel: %3</source>
 <context>
     <name>Mattermost::NavigationUiController</name>
     <message>
+        <source>Thread</source>
+        <translation>Обсуждение</translation>
+    </message>
+    <message>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="284"/>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="285"/>
         <source>Back</source>
@@ -8701,8 +8747,14 @@ Channel: %3</source>
         <translation>Удалить все псевдонимы</translation>
     </message>
     <message>
-        <source>Remove all channel and thread aliases from all accounts when settings are saved?</source>
-        <translation>При сохранении настроек удалить псевдонимы каналов и обсуждений во всех учётных записях?</translation>
+        <location filename="../sources/SettingsWindow.cpp" line="271"/>
+        <source>Clear aliases for all accounts on this device, including offline accounts, when you save settings?</source>
+        <translation>При сохранении настроек удалить псевдонимы для всех учётных записей на этом устройстве, включая неподключённые?</translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="384"/>
+        <source>Remove all saved aliases on this device when you save settings.</source>
+        <translation>Удалить все псевдонимы на этом устройстве при сохранении настроек.</translation>
     </message>
 </context>
 <context>
@@ -11794,6 +11846,36 @@ Failed to change plugin state.</source>
     <message>
         <source>Edit alias…</source>
         <translation>Изменить псевдоним…</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="352"/>
+        <source>Add conversation alias</source>
+        <translation>Добавить псевдоним чата</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="352"/>
+        <source>Edit conversation alias</source>
+        <translation>Изменить псевдоним чата</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="354"/>
+        <source>Add thread alias</source>
+        <translation>Добавить псевдоним обсуждения</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="354"/>
+        <source>Edit thread alias</source>
+        <translation>Изменить псевдоним обсуждения</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="358"/>
+        <source>Only you see this alias on this device.</source>
+        <translation>Этот псевдоним видите только вы на этом устройстве.</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="360"/>
+        <source>Clear the field and select OK to remove the alias.</source>
+        <translation>Чтобы удалить псевдоним, очистите поле и нажмите «ОК».</translation>
     </message>
 </context>
 <context>

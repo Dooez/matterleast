@@ -112,15 +112,28 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
     if (features.desktop) {
         section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"),
             QT_TRANSLATE_NOOP("ApplicationSettings", "Aliases"), "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));
-        add(Aliases::enabled.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Enable aliases"), "boolean", true,
-            {{"preview", true}, {"actionTitle", QCoreApplication::translate("ApplicationSettings", "Clear all aliases")}});
-        const QVariantMap dependent{{"preview", true}, {"enabledKey", Aliases::enabled}};
-        add(Aliases::channels.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Channel list"), "boolean", true, dependent);
-        add(Aliases::activity.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"), "boolean", true, dependent);
-        add(Aliases::header.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Channel header"), "boolean", false, dependent);
-        add(Aliases::thread.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Thread header"), "boolean", true, dependent);
-        add(Aliases::tabs.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Tabs"), "boolean", true, dependent);
-        add(Aliases::distinguish.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Distinguish aliases visually"), "boolean", true, dependent);
+        const auto aliasField = [&](const QString& key, const char* title, const char* description) {
+            QVariantMap options{{"preview", true}, {"description", tr(description)}};
+            if (key == Aliases::enabled)
+                options.insert("actionTitle", QCoreApplication::translate("ApplicationSettings", "Clear all aliases"));
+            else
+                options.insert("enabledKey", Aliases::enabled);
+            add(key.toLatin1().constData(), title, "boolean", key != Aliases::header, options);
+        };
+        aliasField(Aliases::enabled, QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Right-click a channel, direct chat, group chat, or thread to give it a name only you see on this device. Turning this off hides saved aliases without deleting them."));
+        aliasField(Aliases::channels, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel list"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases in the Channels sidebar."));
+        aliasField(Aliases::activity, QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases in Activity. Threads without an alias use the parent chat’s alias."));
+        aliasField(Aliases::header, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel header"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show the chat’s alias in its header."));
+        aliasField(Aliases::thread, QT_TRANSLATE_NOOP("ApplicationSettings", "Thread header"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show the thread alias alongside the parent chat. Use the chat’s alias if available."));
+        aliasField(Aliases::tabs, QT_TRANSLATE_NOOP("ApplicationSettings", "Conversation tabs"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases on tabs. A thread with its own alias shows only that alias. Otherwise it uses the parent chat’s alias if available."));
+        aliasField(Aliases::distinguish, QT_TRANSLATE_NOOP("ApplicationSettings", "Underline aliases"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "The dotted underline becomes solid on hover. Even without underlining, hover over an alias to see the original name or message."));
     }
     section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"), QT_TRANSLATE_NOOP("ApplicationSettings", "Emoji"),
         "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));

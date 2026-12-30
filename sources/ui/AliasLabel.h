@@ -22,14 +22,27 @@ inline void drawAliasLine(QPainter& painter, const QRect& rect, const QFontMetri
 class AliasLabel final : public QLabel
 {
 public:
-    using QLabel::QLabel;
+    explicit AliasLabel(QWidget* parent = nullptr) : QLabel(parent)
+    {
+        connect(MLOptions::instance()->optionObject(Aliases::distinguish, true),
+                &MLOptionObject::changed, this, qOverload<>(&QWidget::update));
+    }
+    QSize minimumSizeHint() const override
+    {
+        auto size = QLabel::minimumSizeHint();
+        if (!alias_.isEmpty()) size.setWidth(fontMetrics().horizontalAdvance(QStringLiteral("…")));
+        return size;
+    }
+    const QString& alias() const { return alias_; }
     void setAlias(const QString& name)
     {
-        alias = name;
+        if (alias_ == name) return;
+        alias_ = name;
         setContentsMargins(0, 0, 0, name.isEmpty() ? 0 : 2);
         update();
     }
-    QString alias;
+private:
+    QString alias_;
 protected:
     bool event(QEvent* e) override
     {
@@ -39,10 +52,10 @@ protected:
     void paintEvent(QPaintEvent* e) override
     {
         QLabel::paintEvent(e);
-        if (alias.isEmpty()) return;
+        if (alias_.isEmpty()) return;
         QPainter painter(this);
         painter.setPen(palette().color(textFormat() == Qt::RichText ? QPalette::Link : foregroundRole()));
-        drawAliasLine(painter, contentsRect(), fontMetrics(), fontMetrics().horizontalAdvance(alias), underMouse());
+        drawAliasLine(painter, contentsRect(), fontMetrics(), fontMetrics().horizontalAdvance(alias_), underMouse());
     }
 };
 }

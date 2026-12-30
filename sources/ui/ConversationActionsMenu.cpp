@@ -340,7 +340,6 @@ void ConversationActionsMenu::populate(
     };
     refreshAlias();
     QObject::connect(Aliases::entries(), &MLOptionObject::changed, aliasAction, refreshAlias);
-    QObject::connect(&menu, &QMenu::aboutToShow, aliasAction, refreshAlias);
     QObject::connect(aliasAction, &QAction::triggered, &menu,
         [activeChannel, parentGuard, aliasKey, rootId] {
             auto* channel = activeChannel();
@@ -349,9 +348,17 @@ void ConversationActionsMenu::populate(
             auto* dialog = new QInputDialog(parentGuard);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             const auto name = Aliases::lookup(aliasKey);
-            dialog->setWindowTitle(name.isEmpty() ? QObject::tr("Add alias…") : QObject::tr("Edit alias…"));
-            dialog->setLabelText(Qt::convertFromPlainText(root && !root->isDeleted
-                ? root->message.left(240) : channel->display_name));
+            if (rootId.isEmpty())
+                dialog->setWindowTitle(name.isEmpty() ? QObject::tr("Add conversation alias") : QObject::tr("Edit conversation alias"));
+            else
+                dialog->setWindowTitle(name.isEmpty() ? QObject::tr("Add thread alias") : QObject::tr("Edit thread alias"));
+            QString target = root && !root->isDeleted ? root->message.simplified().left(240) : QString();
+            if (target.isEmpty()) target = channel->display_name;
+            if (target.isEmpty()) target = channel->name;
+            QString prompt = target + QStringLiteral("\n\n") + QObject::tr("Only you see this alias on this device.");
+            if (!name.isEmpty())
+                prompt += QLatin1Char('\n') + QObject::tr("Clear the field and select OK to remove the alias.");
+            dialog->setLabelText(Qt::convertFromPlainText(prompt, Qt::WhiteSpaceNormal));
             dialog->setTextValue(name);
             if (auto* input = dialog->findChild<QLineEdit*>()) input->setClearButtonEnabled(true);
             QObject::connect(dialog, &QDialog::accepted, dialog, [dialog, aliasKey, activeChannel] {

@@ -410,8 +410,7 @@ void NavigationUiController::restoreBoundViewSession()
                 else
                     tabModel.clearViewportAnchor(i);
             }
-            setNavigationTabTitle(i, entry.title);
-            refreshTabUnreadVisual(entry.accountId, entry.channelId);
+            refreshTab(i);
         }
     }
 

@@ -454,6 +454,12 @@ open/close transition and does not immediately resize an already open window.
 
 ## Local conversation aliases
 
+In **Settings → Appearance → General → Aliases**, choose where aliases appear.
+Right-click a conversation or thread and choose **Add alias…** or **Edit alias…**.
+Clear the field and select **OK** to remove one alias. Editing remains available
+while aliases are hidden. **Underline aliases** adds a dotted line that becomes
+solid on hover.
+
 Desktop aliases live in the local settings map `aliases/local`, scoped by
 stable account ID, channel ID and optional thread root ID. They never replace
 server names, post bodies, search keys or navigation destinations. Disabling
@@ -463,6 +469,10 @@ covers every local account, including offline accounts, and takes effect only
 after confirmation and acceptance of Settings.
 
 Aliases are enabled by default everywhere except the channel header.
+Activity rows and tabs prefer the exact thread alias, falling back to the
+parent channel alias within the same account. Right-clicking an Activity
+thread opens the thread menu. Editing its alias and copying its link both
+target that root, even when the displayed alias belongs to the parent.
 A thread header keeps its parent link after
 the optional thread alias. A thread tab with an alias omits the parent name.
 Otherwise it shows the thread icon and “in” followed by the parent name or
