@@ -1097,12 +1097,6 @@ void MainWindow::setupChannelTabs()
     connect(ignoreFilteringOption, &MLOptionObject::changed, this,
             [this](const QVariant&) { refreshChannelUnreadFilter(); });
 
-    connect(recentChannels, &ChannelQuickList::channelContextMenuRequested, this,
-            [this](const QString& channelId, const QPoint& pos, Backend* owner) {
-        if (owner)
-            ui->channelList->showChannelContextMenuForAccount(
-                channelId, ui->channelList->accountIdForBackend(owner), pos);
-    });
     connect(recentChannels, &ChannelQuickList::conversationAttentionReactivated,
             this, [this](const QString& channelId, Backend* owner) {
         ChatArea* active = ui->channelList->getCurrentPage();

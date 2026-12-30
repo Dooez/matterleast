@@ -31,6 +31,7 @@ class QComboBox;
 class QShowEvent;
 class QListWidget;
 class QStackedWidget;
+class QPushButton;
 namespace SettingsForm { class Form; }
 
 namespace Ui {
@@ -60,6 +61,8 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    bool clearAliases_ = false;
+    QPushButton* clearAliasesButton_ = nullptr;
     ContextMenus::Page* contextMenus_ = nullptr;
     QSpinBox* vimDistance_ = nullptr;
     QCheckBox* vimEnabled_ = nullptr;

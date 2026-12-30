@@ -452,3 +452,39 @@ open/close transition and does not immediately resize an already open window.
 - The explicit Open thread affordance (including the reply summary) toggles only an already visible matching dock, with account/channel/root identity checked. Other semantic navigation (permalinks, history, queues, double click, and explicit tab opening) keeps its existing activation semantics. Closing reuses normal dock retirement and records the remaining central page; the existing contextual navigation test exercises repeat, reopen and switch (#507).
 
 - Header copy-link actions (including the desktop title context menu) distinguish the semantic channel from a thread root. Both frontends use the existing universal post redirect permalink for a thread, without requiring the root to be cached or a team slug to be available. Sidebar channel actions continue to copy channel links.
+
+## Local conversation aliases
+
+In **Settings → Appearance → General → Aliases**, choose where aliases appear.
+In the channel or thread menu, choose **Add alias…** or **Edit alias…**.
+Clear the field and select **OK** to remove one alias. Turning off **Enable aliases**
+hides alias actions across all menus. Individual display options leave editing
+available. **Underline aliases** adds a dotted line that becomes solid on hover.
+
+Desktop aliases live in the local settings map `aliases/local`, scoped by
+stable account ID, channel ID and optional thread root ID. They never replace
+server names, post bodies, search keys or navigation destinations. Disabling
+aliases keeps saved names intact. The editor saves a
+trimmed name, or removes it when an empty edit is accepted. Clear all aliases
+covers every local account, including offline accounts, and takes effect only
+after confirmation and acceptance of Settings.
+
+Aliases are enabled by default everywhere except the channel header.
+Activity rows and tabs prefer the exact thread alias, falling back to the
+parent channel alias within the same account. Right-clicking an Activity
+thread opens the thread menu. Editing its alias and copying its link both
+target that root, even when the displayed alias belongs to the parent.
+A thread header keeps its parent link after
+the optional thread alias. A thread tab with an alias omits the parent name.
+Otherwise it shows the thread icon and “in” followed by the parent name or
+alias. Hover reveals the original text even when distinction is disabled.
+The thread icon reads selection directly from the tab bar during painting.
+Keyboard navigation can block `currentChanged` to avoid re-entering navigation.
+
+The account alias service reads a shared local store. A single edit identifies
+its account, channel and optional root. Views repaint matching visible rows
+and reuse existing tab attention state. Bulk reset and display option changes
+can refresh the entire affected view. Resolving aliases and showing tooltips
+use local data only. A thread tooltip uses the Activity first-line preview
+(up to 120 characters). When the channel is unavailable, tabs retain their
+saved server label, with the thread marker rendered once by the tab bar.

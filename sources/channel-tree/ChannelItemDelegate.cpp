@@ -1,3 +1,4 @@
+#include "options/ConversationAliases.h"
 #include "ChannelItemDelegate.h"
 #include "SidebarTreeView.h"
 #include "ui/ApplicationAppearance.h"
@@ -29,6 +30,9 @@
 #include "ChannelIcons.h"
 #include "graphics/AppearancePalette.h"
 #include "SidebarItem.h"
+#include "ui/AliasLabel.h"
+#include <QToolTip>
+#include <QHelpEvent>
 #include "backend/types/BackendChannel.h"
 #include "backend/emoji/EmojiMessagePolicy.h"
 #include "backend/emoji/ClassicSmiley.h"
@@ -285,6 +289,23 @@ QIcon symbolicDestinationIcon(const QString& path, const QColor& color)
     return icon;
 }
 
+Aliases::Target rowTarget(const QModelIndex& index)
+{
+    const auto kind = index.data(SidebarItem::KindRole).toInt();
+    if (kind != SidebarItem::Channel && kind != SidebarItem::Thread) return {};
+    auto channel = index.data(SidebarItem::ChannelIdRole).toString();
+    if (channel.isEmpty()) channel = index.data(SidebarItem::IdRole).toString();
+    return Aliases::key(index.data(SidebarItem::AccountIdRole).toString(), channel,
+                        index.data(SidebarItem::ThreadIdRole).toString());
+}
+
+QString rowAlias(const QModelIndex& index)
+{
+    const auto target = rowTarget(index);
+    return target.channel.isEmpty() ? QString()
+        : Aliases::resolve(target.account, target.channel, target.root).name;
+}
+
 } // namespace
 
 ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey)
@@ -293,6 +314,31 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey
     if (!view_)
         return;
     const auto key = QString::fromLatin1(compactKey ? compactKey : SIDEBAR_COMPACT);
+    const auto surface = key == QLatin1String(ACTIVITY_COMPACT) ? Aliases::activity : Aliases::channels;
+    const auto refresh = [this, surface] {
+        showAliases_ = Aliases::active(surface) && !Aliases::Store::instance().snapshot().isEmpty();
+        if (view_) view_->viewport()->update();
+    };
+    Aliases::observe(this, surface, refresh);
+    connect(&Aliases::Store::instance(), &Aliases::Store::changed, this,
+            [this, surface](const Aliases::Target& edit) {
+        const bool previous = showAliases_;
+        showAliases_ = Aliases::active(surface) && !Aliases::Store::instance().snapshot().isEmpty();
+        if ((!previous && !showAliases_) || !view_ || !view_->isVisible()) return;
+        // Only inspect visible rows, including duplicates in merged categories.
+        auto* viewport = view_->viewport();
+        for (int y = 0; y < viewport->height();) {
+            const auto index = view_->indexAt(QPoint(viewport->width() / 2, y));
+            if (!index.isValid()) break;
+            const auto rect = view_->visualRect(index);
+            const auto target = rowTarget(index);
+            if (edit.affects(target.account, target.channel, target.root)) viewport->update(rect);
+            y = qMax(y + 1, rect.bottom() + 1);
+        }
+    });
+    connect(MLOptions::instance()->optionObject(Aliases::distinguish, true),
+            &MLOptionObject::changed, view_->viewport(), qOverload<>(&QWidget::update));
+    refresh();
     auto* mode = MLOptions::instance()->optionObject<bool>(
         key, key == QLatin1String(ACTIVITY_COMPACT) ? ACTIVITY_COMPACT_DEFAULT : true);
     compact = mode->value().toBool();
@@ -364,6 +410,24 @@ bool ChannelItemDelegate::eventFilter(QObject* watched, QEvent* event)
 {
     if (!view_ || (watched != view_ && watched != view_->viewport()))
         return QStyledItemDelegate::eventFilter(watched, event);
+    if (showAliases_ && watched == view_->viewport() && event->type() == QEvent::ToolTip) {
+        auto* help = static_cast<QHelpEvent*>(event);
+        const auto row = view_->indexAt(help->pos());
+        if (!rowAlias(row).isEmpty()) {
+            QString original = row.data().toString();
+            const auto message = row.data(Qt::ToolTipRole).toString();
+            if (row.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread && !message.isEmpty())
+                original = row.data(SidebarItem::ThreadTitleRole).toString() + QStringLiteral(" — ") + message;
+            else if (directoryName && (channelType(row) == BackendChannel::directChannel
+                                       || channelType(row) == BackendChannel::groupChannel)) {
+                const auto local = directoryName(row, false);
+                if (!local.isEmpty()) original = local;
+            }
+            QToolTip::showText(help->globalPos(), QStringLiteral("<qt>%1</qt>").arg(original.toHtmlEscaped()),
+                               view_->viewport(), view_->visualRect(row));
+            return true;
+        }
+    }
     if (watched == view_->viewport() && event->type() == QEvent::MouseMove) {
         auto* mouse = static_cast<QMouseEvent*>(event);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -691,8 +755,10 @@ void ChannelItemDelegate::paint(QPainter* painter,
         || index.data(SidebarItem::MentionedRole).toBool();
     const bool channel = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Channel;
     const bool thread = index.data(SidebarItem::KindRole).toInt() == SidebarItem::Thread;
-    if (channel && (type == BackendChannel::directChannel || type == BackendChannel::groupChannel) && directoryName) {
-        const auto local = directoryName(index);
+    const auto alias = showAliases_ ? rowAlias(index) : QString();
+    if (alias.isEmpty() && channel && directoryName
+        && (type == BackendChannel::directChannel || type == BackendChannel::groupChannel)) {
+        const auto local = directoryName(index, true);
         if (!local.isEmpty()) text = local;
     }
     const bool conversation = channel || thread;
@@ -876,7 +942,24 @@ void ChannelItemDelegate::paint(QPainter* painter,
         && textRect.width() >= emojiSize + gap + metrics.averageCharWidth() * 4;
     const int nameWidth = showEmoji
         ? qMax(0, textRect.width() - emojiSize - gap) : textRect.width();
+    const auto prefix = thread && text.startsWith(QStringLiteral("@ ")) ? QStringLiteral("@ ") : QString();
+    if (!alias.isEmpty()) {
+        text = prefix + alias;
+        if (thread && !expanded) {
+            const auto snippet = index.data(SidebarItem::ThreadSnippetRole).toString();
+            if (!snippet.isEmpty()) text += QStringLiteral(" — ") + snippet;
+        }
+    }
     const QString elided = metrics.elidedText(text, Qt::ElideRight, nameWidth);
+    if (!alias.isEmpty()) {
+        const int offset = metrics.horizontalAdvance(prefix);
+        painter->save();
+        painter->setPen(textColor);
+        drawAliasLine(*painter, QRect(textRect.left() + offset, textRect.top(), qMax(0, nameWidth - offset), textRect.height()),
+                      metrics, qMin(metrics.horizontalAdvance(alias), metrics.horizontalAdvance(elided) - offset),
+                      option.state.testFlag(QStyle::State_MouseOver));
+        painter->restore();
+    }
     painter->drawText(QRect(textRect.left(), textRect.top(), nameWidth,
                             textRect.height()),
                       Qt::AlignLeft | Qt::AlignVCenter, elided);

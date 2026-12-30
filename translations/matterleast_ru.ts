@@ -1058,6 +1058,61 @@
         <source>Smooth scrolling</source>
         <translation>Плавная прокрутка</translation>
     </message>
+    <message>
+        <source>Aliases</source>
+        <translation>Псевдонимы</translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Удалить все псевдонимы</translation>
+    </message>
+    <message>
+        <source>Channel list</source>
+        <translation>Список каналов</translation>
+    </message>
+    <message>
+        <source>Channel header</source>
+        <translation>Заголовок канала</translation>
+    </message>
+    <message>
+        <source>Thread header</source>
+        <translation>Заголовок обсуждения</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="115"/>
+        <source>Enable aliases</source>
+        <translation>Включить псевдонимы</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="119"/>
+        <source>Aliases are local names for channels and threads that only you see on this device. Set them in the settings for each channel or thread.</source>
+        <translation>Псевдонимы — это локальные названия каналов и обсуждений, которые видите только вы на этом устройстве. Их можно задать в настройках канала или обсуждения.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="132"/>
+        <source>Show the thread alias alongside the parent chat. Use the chat’s alias if available.</source>
+        <translation>Показывать псевдоним обсуждения рядом с названием исходного чата. Если у чата есть псевдоним, он заменяет название.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="133"/>
+        <source>Conversation tabs</source>
+        <translation>Вкладки чатов</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="134"/>
+        <source>Show aliases on tabs. A thread with its own alias shows only that alias. Otherwise it uses the parent chat’s alias if available.</source>
+        <translation>Показывать псевдонимы на вкладках. Если у обсуждения есть свой псевдоним, отображается только он. Иначе используется псевдоним исходного чата, если он задан.</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="135"/>
+        <source>Underline aliases</source>
+        <translation>Подчёркивать псевдонимы</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="136"/>
+        <source>The dotted underline becomes solid on hover. Even without underlining, hover over an alias to see the original name or message.</source>
+        <translation>При наведении пунктирная линия становится сплошной. Даже если подчёркивание отключено, при наведении на псевдоним видно исходное название или сообщение.</translation>
+    </message>
 </context>
 <context>
     <name>AttachedBinaryFile</name>
@@ -4698,6 +4753,10 @@
 <context>
     <name>Mattermost::ChatArea</name>
     <message>
+        <source>Thread</source>
+        <translation>Обсуждение</translation>
+    </message>
+    <message>
         <location filename="../sources/chat-area/ChatLinkHints.cpp" line="291"/>
         <source>No visible links or threads</source>
         <translation>Нет видимых ссылок или тредов</translation>
@@ -4937,6 +4996,10 @@
         <location filename="../sources/chat-area/ChatAreaFind.cpp" line="173"/>
         <source>Could not show this match.</source>
         <translation>Не удалось показать это совпадение.</translation>
+    </message>
+    <message>
+        <source>in</source>
+        <translation>в</translation>
     </message>
 </context>
 <context>
@@ -6940,6 +7003,10 @@ Channel: %3</source>
 <context>
     <name>Mattermost::NavigationUiController</name>
     <message>
+        <source>Thread</source>
+        <translation>Обсуждение</translation>
+    </message>
+    <message>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="284"/>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="285"/>
         <source>Back</source>
@@ -6987,6 +7054,10 @@ Channel: %3</source>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="2115"/>
         <source>Open thread in new tab</source>
         <translation>Открыть ветку в новой вкладке</translation>
+    </message>
+    <message>
+        <source>in</source>
+        <translation>в</translation>
     </message>
 </context>
 <context>
@@ -8655,6 +8726,20 @@ Channel: %3</source>
         <location filename="../sources/SettingsWindow.cpp" line="297"/>
         <source>Edit schemes…</source>
         <translation>Редактировать схемы…</translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Удалить все псевдонимы</translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="271"/>
+        <source>Clear aliases for all accounts on this device, including offline accounts, when you save settings?</source>
+        <translation>При сохранении настроек удалить псевдонимы для всех учётных записей на этом устройстве, включая неподключённые?</translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="384"/>
+        <source>Remove all saved aliases on this device when you save settings.</source>
+        <translation>Удалить все псевдонимы на этом устройстве при сохранении настроек.</translation>
     </message>
 </context>
 <context>
@@ -11739,6 +11824,44 @@ Failed to change plugin state.</source>
         <source>Download index unavailable</source>
         <translation>Индекс загрузок недоступен</translation>
     </message>
+    <message>
+        <source>Add alias…</source>
+        <translation>Добавить псевдоним…</translation>
+    </message>
+    <message>
+        <source>Edit alias…</source>
+        <translation>Изменить псевдоним…</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="352"/>
+        <source>Add conversation alias</source>
+        <translation>Добавить псевдоним чата</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="352"/>
+        <source>Edit conversation alias</source>
+        <translation>Изменить псевдоним чата</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="354"/>
+        <source>Add thread alias</source>
+        <translation>Добавить псевдоним обсуждения</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="354"/>
+        <source>Edit thread alias</source>
+        <translation>Изменить псевдоним обсуждения</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="358"/>
+        <source>Only you see this alias on this device.</source>
+        <translation>Этот псевдоним видите только вы на этом устройстве.</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="360"/>
+        <source>Clear the field and select OK to remove the alias.</source>
+        <translation>Чтобы удалить псевдоним, очистите поле и нажмите «ОК».</translation>
+    </message>
 </context>
 <context>
     <name>QueuePage</name>
@@ -13466,6 +13589,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Use one shortcut per visible action. Menu navigation keys are reserved.</source>
         <translation>Используйте одно уникальное сочетание для каждого видимого действия. Клавиши навигации по меню зарезервированы.</translation>
+    </message>
+    <message>
+        <source>Add/Edit alias</source>
+        <translation>Добавить или изменить псевдоним</translation>
     </message>
 </context>
 <context>

@@ -1,4 +1,7 @@
 #include <QtTest>
+#include <QMenu>
+#include <QInputDialog>
+#include "backend/ConversationAliasService.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -301,30 +304,32 @@ private slots:
         QCOMPARE(target->data(SidebarItem::ThreadIdRole).toString(), QStringLiteral("same-thread"));
         QVERIFY(active->data(SidebarItem::AccountIdRole)
                 != target->data(SidebarItem::AccountIdRole));
-        Backend* expected = target->data(SidebarItem::AccountIdRole).toString() == "a"
-            ? firstSession.get() : secondSession.get();
+        auto* expected = target->data(SidebarItem::AccountIdRole).toString() == "a" ? &first : &second;
+        auto* other = expected == &first ? &second : &first;
         view.setCurrentItem(active);
-
-        int requests = 0;
-        QString requestedChannel;
-        Backend* requestedOwner = nullptr;
-        QPoint requestedPosition;
-        connect(&view, &ChannelQuickList::channelContextMenuRequested, &view,
-                [&](const QString& channelId, const QPoint& globalPos, Backend* owner) {
-            ++requests;
-            requestedChannel = channelId;
-            requestedOwner = owner;
-            requestedPosition = globalPos;
+        const auto saved = Aliases::Store::instance().snapshot();
+        const auto restore = qScopeGuard([&] { Aliases::Store::instance().replace(saved); });
+        QSignalSpy changed(&expected->aliases(), &ConversationAliasService::changed);
+        QSignalSpy unrelated(&other->aliases(), &ConversationAliasService::changed);
+        // There is no ChannelTree in this fixture.
+        QTimer::singleShot(0, &view, [&view] {
+            auto* menu = view.findChild<QMenu*>("conversationActionsMenu");
+            if (!menu) return;
+            menu->close();
+            if (auto* alias = menu->findChild<QAction*>("conversationAlias")) alias->trigger();
         });
         const QPoint pos = view.visualItemRect(target).center();
         QVERIFY(view.viewport()->rect().contains(pos));
         const QPoint global = view.viewport()->mapToGlobal(pos);
         QContextMenuEvent context(QContextMenuEvent::Mouse, pos, global);
         QApplication::sendEvent(view.viewport(), &context);
-        QCOMPARE(requests, 1);
-        QCOMPARE(requestedChannel, QStringLiteral("target-id"));
-        QCOMPARE(requestedOwner, expected);
-        QCOMPARE(requestedPosition, global);
+        auto* editor = view.findChild<QInputDialog*>();
+        QVERIFY(editor);
+        editor->setTextValue(QStringLiteral("Alias A"));
+        editor->accept();
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(unrelated.size(), 0);
+        QCOMPARE(expected->aliases().exact("target-id", "same-thread"), QStringLiteral("Alias A"));
         QCOMPARE(view.currentItem(), active);
     }
 };

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "options/ConversationAliases.h"
 #include "navigation/ThreadNavigationOptions.h"
 #include "backend/ChannelHistoryMode.h"
 #include "ApplicationSettings.h"
@@ -107,6 +108,29 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
             "boolean", false, {{"objectName", "showLastReplyTime"}});
         add(SHOW_THREAD_FOLLOW_ICON, QT_TRANSLATE_NOOP("ApplicationSettings", "Show a bell on followed threads"),
             "boolean", true, {{"objectName", "showThreadFollowIcon"}});
+    }
+    if (features.desktop) {
+        section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Aliases"), "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));
+        add(Aliases::enabled.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Enable aliases"),
+            "boolean", true, {{"preview", true},
+                {"actionTitle", QCoreApplication::translate("ApplicationSettings", "Clear all aliases")},
+                {"groupDescription", QCoreApplication::translate("ApplicationSettings",
+                    "Aliases are local names for channels and threads that only you see on this device. Set them in the settings for each channel or thread.")}});
+        const auto aliasField = [&](const QString& key, const char* title, const char* description = nullptr) {
+            QVariantMap options{{"preview", true}, {"enabledKey", Aliases::enabled}};
+            if (description) options.insert("description", tr(description));
+            add(key.toLatin1().constData(), title, "boolean", key != Aliases::header, options);
+        };
+        aliasField(Aliases::channels, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel list"));
+        aliasField(Aliases::activity, QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"));
+        aliasField(Aliases::header, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel header"));
+        aliasField(Aliases::thread, QT_TRANSLATE_NOOP("ApplicationSettings", "Thread header"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show the thread alias alongside the parent chat. Use the chat’s alias if available."));
+        aliasField(Aliases::tabs, QT_TRANSLATE_NOOP("ApplicationSettings", "Conversation tabs"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases on tabs. A thread with its own alias shows only that alias. Otherwise it uses the parent chat’s alias if available."));
+        aliasField(Aliases::distinguish, QT_TRANSLATE_NOOP("ApplicationSettings", "Underline aliases"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "The dotted underline becomes solid on hover. Even without underlining, hover over an alias to see the original name or message."));
     }
     section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"), QT_TRANSLATE_NOOP("ApplicationSettings", "Emoji"),
         "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));

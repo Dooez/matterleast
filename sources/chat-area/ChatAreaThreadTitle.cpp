@@ -38,9 +38,11 @@ void ChatArea::updateThreadWindowTitle()
         return;
     }
 
+    refreshHeaderTitle(false, false);
     ui->statusLabel->setPresenceRoutingEnabled(false);
 
     BackendPost* rootPost = channel.postIdToPost.value(root_id, nullptr);
+    ui->statusLabel->setVisible(rootPost != nullptr);
     if (rootPost) {
         ui->statusLabel->setText(rootPost->isDeleted
             ? tr("(Message deleted)") : rootPost->message);
@@ -81,7 +83,7 @@ void ChatArea::showEvent(QShowEvent* event)
     if (postSource && !property("threadTitleSourceConnected").toBool()) {
         setProperty("threadTitleSourceConnected", true);
         connect(postSource, &AbstractPostSource::rangeAvailable, this,
-                [this](int, int) { updateThreadWindowTitle(); });
+                [this](int first, int) { if (first == 0) updateThreadWindowTitle(); });
         connect(postSource, &AbstractPostSource::layoutChanged, this,
                 [this](int, int) { updateThreadWindowTitle(); });
         connect(postSource, &AbstractPostSource::itemCountChanged, this,

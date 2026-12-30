@@ -5,6 +5,7 @@
 
 #include "navigation/ThreadNavigationOptions.h"
 #include "ChannelQuickList.h"
+#include "ui/ConversationActionsMenu.h"
 #include "SidebarUnreadPreview.h"
 #include "graphics/AvatarImage.h"
 #include "graphics/AvatarService.h"
@@ -100,10 +101,10 @@ ChannelQuickList::ChannelQuickList(QWidget* parent)
             return;
         }
         const QString channelId = item->data(SidebarItem::ChannelIdRole).toString();
-        if (!channelId.isEmpty()) {
-            if (auto* owner = sources_.backend(item->data(SidebarItem::AccountIdRole).toString()))
-                emit channelContextMenuRequested(channelId, viewport()->mapToGlobal(pos), owner);
-        }
+        auto* owner = sources_.account(item->data(SidebarItem::AccountIdRole).toString());
+        if (!owner || channelId.isEmpty()) return;
+        ConversationActionsMenu::exec(this, viewport()->mapToGlobal(pos), *owner, channelId,
+            item->data(SidebarItem::TeamIdRole).toString(), item->data(SidebarItem::ThreadIdRole).toString());
     });
 }
 

@@ -25,11 +25,8 @@ void ChannelTree::showConversationContextMenu(const SidebarTreeNode& row, const 
     const auto* channel = account->storage()->getChannelById(channelId);
     if (!channel)
         return;
-    QMenu menu(this);
-    menu.setObjectName(QStringLiteral("conversationActionsMenu"));
-    ConversationActionsMenu::populate(menu, *account, channelId,
-        teamContextFor(*channel, row.data(ItemTeamIdRole).toString()), this);
-    menu.exec(globalPos);
+    ConversationActionsMenu::exec(this, globalPos, *account, channelId,
+        teamContextFor(*channel, row.data(ItemTeamIdRole).toString()));
 }
 
 void ChannelTree::showTeamContextMenu(const SidebarTreeNode& row, const QPoint& globalPos)

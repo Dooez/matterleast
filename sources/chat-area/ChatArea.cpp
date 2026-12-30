@@ -17,6 +17,8 @@
  * along with MatterLeast. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "backend/ConversationAliasService.h"
+#include "channel-tree/FollowingPresentation.h"
 #include "ChatArea.h"
 #include "ui/HeaderMetrics.h"
 #include "ui/ContextMenus.h"
@@ -279,7 +281,7 @@ ChatArea::ChatArea(Account* account, BackendChannel& channel, QString rootId, Ch
     refreshHeaderAppearance();
     ui->titleLabel->installEventFilter(this);
     connect(ui->titleLabel, &QLabel::linkHovered, this, [this](const QString& href) {
-        refreshHeaderTitle(!href.isEmpty());
+        refreshHeaderTitle(!href.isEmpty(), false);
     });
     connect(ui->titleLabel, &QLabel::linkActivated, this,
             [this](const QString&) {
@@ -399,7 +401,7 @@ bool ChatArea::eventFilter(QObject* watched, QEvent* event)
     }
     if (isThread && ui && watched == ui->titleLabel && event) {
         const auto type = event->type();
-        if (type == QEvent::Leave) refreshHeaderTitle();
+        if (type == QEvent::Leave) refreshHeaderTitle(false, false);
         if (type == QEvent::MouseButtonPress
             || type == QEvent::MouseButtonRelease
             || type == QEvent::MouseButtonDblClick) {
@@ -476,6 +478,23 @@ void ChatArea::updateHeaderTitleFont()
     else if (title.pixelSize() > 0)
         title.setPixelSize(title.pixelSize() + 3);
     ui->titleLabel->setFont(title);
+    if (isThread) {
+        auto small = title;
+        if (small.pointSizeF() > 0) small.setPointSizeF(small.pointSizeF() * 0.9);
+        else small.setPixelSize(qRound(small.pixelSize() * 0.9));
+        small.setBold(false);
+        threadIn->setFont(small);
+        threadIn->setForegroundRole(QPalette::PlaceholderText);
+        threadAlias->setFont(title);
+        refreshThreadTitleIcon();
+    }
+}
+
+void ChatArea::refreshThreadTitleIcon()
+{
+    const int extent = ui->titleLabel->fontMetrics().height();
+        threadTitleIcon->setPixmap(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
+            headerPalette().color(QPalette::WindowText)).pixmap(extent, extent));
 }
 
 void ChatArea::paintEvent(QPaintEvent* event)
@@ -493,6 +512,37 @@ void ChatArea::paintEvent(QPaintEvent* event)
 
 void ChatArea::setupHeaderUi()
 {
+    if (isThread) {
+        connect(&channel, &BackendChannel::onPostEdited, this, [this](const BackendPost& post) {
+            if (post.id == root_id) updateThreadWindowTitle();
+        });
+        connect(&channel, &BackendChannel::onPostDeleted, this, [this](const QString& id) {
+            if (id != root_id) return;
+            // Local deletion emits before the backend marks the post deleted.
+            const auto* root = channel.postIdToPost.value(id);
+            if (root && !root->isDeleted)
+                QTimer::singleShot(0, this, &ChatArea::updateThreadWindowTitle);
+            else
+                updateThreadWindowTitle();
+        });
+        threadTitleIcon = new QLabel(ui->headerPanel);
+        threadTitleIcon->setObjectName(QStringLiteral("threadTitleIcon"));
+        threadAlias = new AliasLabel(ui->headerPanel);
+        threadAlias->setObjectName(QStringLiteral("threadAlias"));
+        threadAlias->setTextFormat(Qt::PlainText);
+        threadIn = new QLabel(QStringLiteral(" %1 ").arg(tr("in")), ui->headerPanel);
+        threadIn->setObjectName(QStringLiteral("threadIn"));
+        ui->titlelLayout->insertWidget(0, threadTitleIcon, 0, Qt::AlignVCenter);
+        ui->titlelLayout->insertWidget(1, threadAlias, 0, Qt::AlignBaseline);
+        ui->titlelLayout->insertWidget(2, threadIn, 0, Qt::AlignBaseline);
+        ui->titlelLayout->setAlignment(ui->titleLabel, Qt::AlignBaseline);
+    }
+    const auto refreshAlias = [this] { refreshHeaderTitle(false, false); };
+    Aliases::observe(this, isThread ? Aliases::thread : Aliases::header, refreshAlias);
+    connect(&account_.aliases(), &ConversationAliasService::changed, this,
+            [this, refreshAlias](const QString& id, const QString& root) {
+        if (channel.id == id && (root.isEmpty() || root_id == root)) refreshAlias();
+    });
     ui->headerPanel->setPalette(documentHeaderPalette(palette()));
     // Topics and post bodies share the same team-scoped ~channel routing.
     ui->statusLabel->setLinkTeamName(conversationTeamName(channel, teamContextId()));
@@ -553,6 +603,10 @@ void ChatArea::setupHeaderUi()
     connect(ui->titleLabel, &QWidget::customContextMenuRequested,
             this, [this](const QPoint& pos) {
         QMenu menu(this);
+        if (chatActionsMenu) {
+            if (auto* alias = chatActionsMenu->findChild<QAction*>(QStringLiteral("conversationAlias")))
+                menu.addAction(alias);
+        }
         QAction* copyLinkAction = menu.addAction(
             IconUtils::menuIcon(QStringLiteral(":/icons/link")),
             isThread ? tr("Copy link to thread") : tr("Copy link to chat"));
@@ -819,21 +873,29 @@ void ChatArea::refreshCallButton()
     chatCallButton->setIcon(IconUtils::tintedSymbolicIcon(icon, headerPalette().color(QPalette::ButtonText)));
 }
 
-void ChatArea::refreshHeaderTitle(bool hovered)
+void ChatArea::refreshHeaderTitle(bool hovered, bool requestDirectory)
 {
-    QString title = channel.type == BackendChannel::groupChannel
-        ? channel.localDisplayName(session() && isVisible()) : channel.display_name;
-#ifdef MATTERLEAST_HAS_DIRECTORY
-    if (channel.type == BackendChannel::directChannel) {
-        if (const auto* peer = account_.storage()->getUserById(channel.name)) {
-            const auto local = account_.directoryName(*peer, session() && isVisible());
-            if (!local.isEmpty()) title = local;
-        }
-    }
-#endif
+    auto& aliases = account_.aliases();
+    auto* label = ui->titleLabel;
+    label->setAlias(aliases.resolve(channel.id, {}, isThread ? Aliases::thread : Aliases::header).name);
+    QString title = aliases.originalName(channel, label->alias().isEmpty() && requestDirectory && session() && isVisible());
+    label->setToolTip(label->alias().isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
+    if (!label->alias().isEmpty()) title = label->alias();
     if (isThread) {
+        const auto name = Aliases::active(Aliases::thread) ? aliases.exact(channel.id, root_id) : QString();
+        threadAlias->setAlias(name);
+        threadAlias->setText(name);
+        threadAlias->setVisible(!name.isEmpty());
+        const auto* root = name.isEmpty() ? nullptr : channel.postIdToPost.value(root_id);
+        QString tip;
+        if (!name.isEmpty()) {
+            tip = root && !root->isDeleted
+                ? QStringLiteral("<qt>%1</qt>").arg(followingMessageToolTip(root->message).toHtmlEscaped())
+                : tr("Thread");
+        }
+        threadAlias->setToolTip(tip);
         const auto color = headerPalette().color(QPalette::Link).name();
-        const auto decoration = hovered ? QStringLiteral("underline") : QStringLiteral("none");
+        const auto decoration = hovered && label->alias().isEmpty() ? QStringLiteral("underline") : QStringLiteral("none");
         title = QStringLiteral("<a href=\"channel\" style=\"color:%1;text-decoration:%2\">%3</a>")
                     .arg(color, decoration, title.toHtmlEscaped());
     }
@@ -850,8 +912,10 @@ void ChatArea::refreshHeaderAppearance()
     if (!ui)
         return;
     ui->headerPanel->setPalette(documentHeaderPalette(palette()));
-    if (isThread)
+    if (isThread) {
+        refreshThreadTitleIcon();
         refreshHeaderTitle();
+    }
     ui->statusLabel->refreshPalette();
     refreshHeaderActionIcons();
     emit headerPaletteChanged();

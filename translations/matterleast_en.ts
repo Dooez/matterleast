@@ -974,6 +974,61 @@
         <source>The system controls notification sounds on this platform.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Aliases</source>
+        <translation>Aliases</translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Clear all aliases</translation>
+    </message>
+    <message>
+        <source>Channel list</source>
+        <translation>Channel list</translation>
+    </message>
+    <message>
+        <source>Channel header</source>
+        <translation>Channel header</translation>
+    </message>
+    <message>
+        <source>Thread header</source>
+        <translation>Thread header</translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="115"/>
+        <source>Enable aliases</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="119"/>
+        <source>Aliases are local names for channels and threads that only you see on this device. Set them in the settings for each channel or thread.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="132"/>
+        <source>Show the thread alias alongside the parent chat. Use the chat’s alias if available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="133"/>
+        <source>Conversation tabs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="134"/>
+        <source>Show aliases on tabs. A thread with its own alias shows only that alias. Otherwise it uses the parent chat’s alias if available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="135"/>
+        <source>Underline aliases</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="136"/>
+        <source>The dotted underline becomes solid on hover. Even without underlining, hover over an alias to see the original name or message.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AttachedBinaryFile</name>
@@ -4553,6 +4608,10 @@
 <context>
     <name>Mattermost::ChatArea</name>
     <message>
+        <source>Thread</source>
+        <translation>Thread</translation>
+    </message>
+    <message>
         <location filename="../sources/chat-area/ChatLinkHints.cpp" line="291"/>
         <source>No visible links or threads</source>
         <translation>No visible links or threads</translation>
@@ -4786,6 +4845,10 @@
         <location filename="../sources/chat-area/ChatAreaFind.cpp" line="173"/>
         <source>Could not show this match.</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>in</source>
+        <translation>in</translation>
     </message>
 </context>
 <context>
@@ -6665,6 +6728,10 @@ Channel: %3</source>
 <context>
     <name>Mattermost::NavigationUiController</name>
     <message>
+        <source>Thread</source>
+        <translation>Thread</translation>
+    </message>
+    <message>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="284"/>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="285"/>
         <source>Back</source>
@@ -6712,6 +6779,10 @@ Channel: %3</source>
         <location filename="../sources/navigation/NavigationUiController.cpp" line="2115"/>
         <source>Open thread in new tab</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>in</source>
+        <translation>in</translation>
     </message>
 </context>
 <context>
@@ -8353,6 +8424,20 @@ Channel: %3</source>
     <message>
         <location filename="../sources/SettingsWindow.cpp" line="325"/>
         <source>Used: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Clear all aliases</translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="271"/>
+        <source>Clear aliases for all accounts on this device, including offline accounts, when you save settings?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/SettingsWindow.cpp" line="384"/>
+        <source>Remove all saved aliases on this device when you save settings.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -11398,6 +11483,44 @@ Failed to change plugin state.</source>
         <source>Download index unavailable</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Add alias…</source>
+        <translation>Add alias…</translation>
+    </message>
+    <message>
+        <source>Edit alias…</source>
+        <translation>Edit alias…</translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="352"/>
+        <source>Add conversation alias</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="352"/>
+        <source>Edit conversation alias</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="354"/>
+        <source>Add thread alias</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="354"/>
+        <source>Edit thread alias</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="358"/>
+        <source>Only you see this alias on this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../sources/ui/ConversationActionsMenu.cpp" line="360"/>
+        <source>Clear the field and select OK to remove the alias.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QueuePage</name>
@@ -13022,6 +13145,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Use one shortcut per visible action. Menu navigation keys are reserved.</source>
         <translation>Use one shortcut per visible action. Menu navigation keys are reserved.</translation>
+    </message>
+    <message>
+        <source>Add/Edit alias</source>
+        <translation>Add/Edit alias</translation>
     </message>
 </context>
 <context>

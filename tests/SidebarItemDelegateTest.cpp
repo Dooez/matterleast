@@ -2,6 +2,9 @@
 #include "ui/ApplicationAppearance.h"
 #include "Settings.h"
 #include "options/MLOptions.h"
+#include "options/ConversationAliases.h"
+#include "ui/AliasLabel.h"
+#include <QScopeGuard>
 
 #include <QImage>
 #include <QListView>
@@ -89,6 +92,28 @@ private:
     }
 
 private slots:
+    void aliasUnderlineClearsDescenders()
+    {
+        AliasLabel label;
+        label.setAlias(QStringLiteral("gypq"));
+        label.setText(label.alias());
+        label.adjustSize();
+        label.setAttribute(Qt::WA_TranslucentBackground);
+        const auto image = label.grab().toImage();
+        const auto hasInk = [&image](int y) {
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(image.pixel(x, y))) return true;
+            return false;
+        };
+        int y = image.height() - 1;
+        while (y >= 0 && !hasInk(y)) --y;
+        QVERIFY(y >= image.height() - qCeil(2 * image.devicePixelRatio()));
+        while (y >= 0 && hasInk(y)) --y;
+        QVERIFY(y >= image.height() - qCeil(2 * image.devicePixelRatio()) - 1);
+        while (y >= 0 && !hasInk(y)) --y;
+        QVERIFY(y >= 0);
+    }
+
     void rowHover()
     {
         SidebarTreeView view;
@@ -357,7 +382,7 @@ private slots:
         model.appendRow(item);
         QListView view;
         view.setModel(&model);
-        ChannelItemDelegate delegate(&view);
+        ChannelItemDelegate delegate(&view, ACTIVITY_COMPACT);
         delegate.compact = false;
         QStyleOptionViewItem option;
         option.initFrom(&view);
@@ -377,6 +402,18 @@ private slots:
         item->setText(QStringLiteral("Channel A — Topic — Other"));
         item->setData(QStringLiteral("Other"), SidebarItem::ThreadSnippetRole);
         const auto second = render();
+        item->setData(QStringLiteral("account-a"), SidebarItem::AccountIdRole);
+        item->setData(QStringLiteral("channel-a"), SidebarItem::ChannelIdRole);
+        item->setData(QStringLiteral("root-a"), SidebarItem::ThreadIdRole);
+        const auto saved = Aliases::Store::instance().snapshot();
+        const auto restore = qScopeGuard([&] { Aliases::Store::instance().replace(saved); });
+        Aliases::Store::instance().save(Aliases::key("account-a", "channel-a", "root-a"), "Alias A");
+        const auto aliased = render();
+        QVERIFY(aliased.copy(52, 0, 380, 32) != second.copy(52, 0, 380, 32));
+        // The underline occupies the interline gap above the preview.
+        QCOMPARE(aliased.copy(52, 35, 380, 29), second.copy(52, 35, 380, 29));
+        Aliases::Store::instance().replace(saved);
+        QCOMPARE(render(), second);
         QCOMPARE(first.copy(52, 0, 380, 32), second.copy(52, 0, 380, 32));
         QVERIFY(first.copy(52, 32, 380, 32) != second.copy(52, 32, 380, 32));
         item->setData(SidebarItem::Channel, SidebarItem::KindRole);

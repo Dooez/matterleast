@@ -38,6 +38,7 @@ class DraftService;
 class AppNavigationService;
 class AttachmentService;
 class AccountManager;
+class ConversationAliasService;
 class BackendChannel;
 class AbstractPostSource;
 class AvatarService;
@@ -68,6 +69,7 @@ public:
     Storage* storage() const { return _storage.get(); }
     PostRepository& posts();
     FollowingModel& following();
+    ConversationAliasService& aliases();
     ConversationsManager& conversations();
     PendingPostService& outbox();
     DraftService& drafts();
@@ -163,6 +165,7 @@ private:
     std::unique_ptr<PostRepository> _posts;
     std::unique_ptr<ConversationsManager> _conversations;
     std::unique_ptr<FollowingModel> _following;
+    std::unique_ptr<ConversationAliasService> _aliases;
     std::unique_ptr<DraftService> _drafts;
     std::unique_ptr<PendingPostService> _outbox;
     std::unique_ptr<AppNavigationService> _navigation;

@@ -17,6 +17,7 @@
  * along with Mattermost-QT. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "options/ConversationAliases.h"
 #include "ui/ContextMenus.h"
 #include "ui/WorkProfileEditor.h"
 #include "navigation/VimOptions.h"
@@ -263,6 +264,17 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
         if (id == QLatin1String("ai"))
             page->setObjectName(QStringLiteral("aiSettingsTab"));
         SettingsForm::FieldAction action;
+        if (id == QLatin1String("appearance")) {
+            action = [this](const QString& key) {
+                if (key != Aliases::enabled) return;
+                if (QMessageBox::question(this, tr("Clear all aliases"),
+                        tr("Clear aliases for all accounts on this device, including offline accounts, when you save settings?"),
+                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes) {
+                    clearAliases_ = true;
+                    if (clearAliasesButton_) clearAliasesButton_->setEnabled(false);
+                }
+            };
+        }
         if (id == QLatin1String("sounds")) {
             if (soundPreviewAvailable()) {
                 action = [this](const QString& key) {
@@ -366,6 +378,12 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             layout->addWidget(fields, 1);
         }
         if (id == QLatin1String("appearance")) {
+            clearAliasesButton_ = fields->findChild<QPushButton*>(Aliases::enabled + QStringLiteral("/action"));
+            if (clearAliasesButton_) {
+                clearAliasesButton_->setAccessibleName(clearAliasesButton_->text());
+                clearAliasesButton_->setToolTip(tr("Remove all saved aliases on this device when you save settings."));
+                clearAliasesButton_->setEnabled(!Aliases::Store::instance().snapshot().isEmpty());
+            }
             auto* edit = new ThemeIconButton(page);
             edit->setObjectName(QStringLiteral("editColorSchemes"));
             edit->setAutoDefault(false);
@@ -475,6 +493,7 @@ void SettingsWindow::accept()
         QMessageBox::warning(this, Shortcuts::title(Shortcuts::commands[Shortcuts::Help].title), error);
         return;
     }
+    if (clearAliases_) Aliases::Store::instance().replace(QVariantMap{});
     QDialog::accept();
 }
 

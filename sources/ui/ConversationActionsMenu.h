@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QPoint>
 
 class QMenu;
 class QWidget;
@@ -20,6 +21,8 @@ class ConversationActionsMenu
 public:
     static void addNotifications(QMenu& menu, Account& account, const QString& id,
                                  const QString& categoryTeam = {});
+    static void exec(QWidget* parent, const QPoint& position, Account& account,
+                     const QString& channelId, const QString& teamId, const QString& rootId = {});
     static void populate(QMenu& menu, Account& account,
                          const QString& channelId, const QString& teamId,
                          QWidget* dialogParent, const QString& rootId = {});

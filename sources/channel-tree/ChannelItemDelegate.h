@@ -22,7 +22,7 @@ public:
 
     bool compact = true;
     std::function<bool(const QModelIndex&)> branchOpen;
-    std::function<QString(const QModelIndex&)> directoryName;
+    std::function<QString(const QModelIndex&, bool)> directoryName;
     std::function<QString(const QModelIndex&)> conversationPreview;
     std::function<EmojiRegistry*(const QModelIndex&)> previewEmojiRegistry;
 
@@ -61,6 +61,7 @@ protected:
                          const QModelIndex& index) const override;
 
 private:
+    bool showAliases_ = false;
     void updateDragGeometry(const QModelIndex& index, const DragGeometry& geometry);
     void resetEmojiHover();
     void moveEmojiHover(const QPoint& position);
