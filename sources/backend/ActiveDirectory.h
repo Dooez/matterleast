@@ -43,6 +43,7 @@ public:
     void setLogin(const BackendUser& user, const QString& login);
     bool mailEnabled() const { return allowMail; }
     QString name(const QString& login) const;
+    QString displayName(const BackendUser& user, bool request);
     QJsonObject nameSnapshot() const;
     void restoreNames(const QJsonObject& snapshot);
     static QString provisionalName(const QJsonObject& snapshot, const QString& key, const QString& login);
@@ -58,6 +59,13 @@ signals:
 private:
     friend class AccountTestSession;
     void syncProvider();
+    void observeCredentials();
+    QMetaObject::Connection credentialConnection;
+    Q_SLOT void credentialsAvailable(const QString& domain, const QString& login);
+    void autoConnect();
+    void probe(const QString& expectedLogin);
+    bool canAutoConnect() const;
+    void acceptProbe(const QString& expectedLogin, const QString& domain, const Entry& entry);
     QObject* provider = nullptr;
     void flush();
     void reset();
