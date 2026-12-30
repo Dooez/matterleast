@@ -380,7 +380,22 @@ private slots:
         QVERIFY(original.isValid());
         QCOMPARE(original.row(), 1);
         const auto first = tree.visualItemRect(parent->childNode(0));
-        QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, QPoint(first.left() + 12, first.center().y()));
+        const auto second = tree.visualItemRect(parent->childNode(1));
+        const auto connector = [&] { return tree.viewport()->grab(
+            QRect(second.left(), second.top(), 22, second.height())).toImage(); };
+        const auto movePointer = [&](const QPoint& pos) {
+            QMouseEvent event(QEvent::MouseMove, QPointF(pos), QPointF(tree.viewport()->mapToGlobal(pos)),
+                              Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(tree.viewport(), &event);
+        };
+        movePointer(first.center());
+        const auto idle = connector();
+        const QPoint gutter(first.left() + 12, first.center().y());
+        movePointer(gutter);
+        QVERIFY(connector() != idle);
+        movePointer(first.center());
+        QCOMPARE(connector(), idle);
+        QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, gutter);
         QTRY_COMPARE(parent->childCount(), 1);
         QCOMPARE(parent->childNode(0)->data(SidebarItem::KindRole).toInt(), int(SidebarItem::ThreadBranch));
         QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, tree.visualItemRect(parent->childNode(0)).center());

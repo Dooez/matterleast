@@ -213,6 +213,8 @@ Channels using inline threads (including the default when applicable) have
 no branch and gain no visibility from thread unreads. Child labels use only
 thread-specific aliases. A root with attachments and no text shows “Attachment”.
 
+Compact thread snippets resolve built-in and cached account emoji locally.
+Hovering the connector gutter highlights all connectors under that parent.
 Click a connector or use the channel context menu to collapse the branch.
 The half-height indicator shows unread activity and expands on click. Left
 and Right on the channel collapse and expand it. This preference is shared

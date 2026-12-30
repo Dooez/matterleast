@@ -157,7 +157,7 @@ QPixmap previewEmojiPixmap(const QString& source, int extent)
 }
 
 void drawConversationPreview(QPainter& painter, const QRect& rect, const QString& text,
-                             EmojiRegistry* registry)
+                             EmojiRegistry* registry, bool localOnly = false)
 {
     const QFontMetrics metrics(painter.font());
     const auto plain = [&] {
@@ -194,8 +194,9 @@ void drawConversationPreview(QPainter& painter, const QRect& rect, const QString
         const int tokenStart = text.lastIndexOf(QLatin1Char(' '), start) + 1;
         if (text.mid(tokenStart, end - tokenStart).contains(QStringLiteral("://")))
             continue;
-        const auto emoji = registry ? registry->resolveByName(match.captured(1))
-                                    : EmojiInfo::resolveBuiltInByName(match.captured(1));
+        const auto name = match.captured(1);
+        const auto emoji = !registry ? EmojiInfo::resolveBuiltInByName(name)
+            : localOnly ? registry->lookupByName(name) : registry->resolveByName(name);
         if (!emoji)
             continue;
         const auto source = EmojiRegistry::presentationImagePath(*emoji);
@@ -354,6 +355,9 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey
     view_->viewport()->setMouseTracking(true);
     view_->viewport()->setAttribute(Qt::WA_Hover);
     view_->installEventFilter(this);
+    const auto clearBranch = [this] { setBranchHover({}); };
+    connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, clearBranch);
+    connect(view_->horizontalScrollBar(), &QScrollBar::valueChanged, this, clearBranch);
     connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, &ChannelItemDelegate::resetEmojiHover);
     connect(MLOptions::instance()->optionObject<int>(EMOJI_ANIMATION_MODE, EMOJI_ANIMATION_MODE_DEFAULT),
             &MLOptionObject::changed, this, [this] {
@@ -363,6 +367,10 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey
     });
     connect(view_->horizontalScrollBar(), &QScrollBar::valueChanged, this, &ChannelItemDelegate::resetEmojiHover);
     if (auto* model = view_->model()) {
+        connect(model, &QAbstractItemModel::rowsAboutToBeInserted, this, clearBranch);
+        connect(model, &QAbstractItemModel::rowsAboutToBeRemoved, this, clearBranch);
+        connect(model, &QAbstractItemModel::rowsAboutToBeMoved, this, clearBranch);
+        connect(model, &QAbstractItemModel::layoutAboutToBeChanged, this, clearBranch);
         connect(model, &QAbstractItemModel::modelAboutToBeReset, this, &ChannelItemDelegate::resetEmojiHover);
         connect(model, &QAbstractItemModel::rowsAboutToBeRemoved, this, &ChannelItemDelegate::resetEmojiHover);
         connect(model, &QAbstractItemModel::rowsAboutToBeMoved, this, &ChannelItemDelegate::resetEmojiHover);
@@ -380,6 +388,24 @@ ChannelItemDelegate::ChannelItemDelegate(QObject* parent, const char* compactKey
                 resetEmojiHover();
         });
     }
+}
+
+void ChannelItemDelegate::setBranchHover(const QModelIndex& parent)
+{
+    if (branchHover_ == parent) return;
+    const auto repaint = [this](const QModelIndex& branch) {
+        if (!view_ || !branch.isValid()) return;
+        const auto* model = branch.model();
+        const int count = model->rowCount(branch);
+        if (!count) return;
+        auto bounds = view_->visualRect(model->index(0, 0, branch))
+            .united(view_->visualRect(model->index(count - 1, 0, branch)));
+        bounds.setWidth(threadGutter(bounds).width() + 16);
+        view_->viewport()->update(bounds.intersected(view_->viewport()->rect()));
+    };
+    repaint(branchHover_);
+    branchHover_ = parent;
+    repaint(parent);
 }
 
 void ChannelItemDelegate::resetEmojiHover()
@@ -433,13 +459,24 @@ bool ChannelItemDelegate::eventFilter(QObject* watched, QEvent* event)
     if (watched == view_->viewport() && event->type() == QEvent::MouseMove) {
         auto* mouse = static_cast<QMouseEvent*>(event);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        moveEmojiHover(mouse->position().toPoint());
+        const auto pos = mouse->position().toPoint();
 #else
-        moveEmojiHover(mouse->pos());
+        const auto pos = mouse->pos();
 #endif
+        moveEmojiHover(pos);
+        const auto row = view_->indexAt(pos);
+        const int kind = row.data(SidebarItem::KindRole).toInt();
+        QModelIndex branch;
+        if (kind == SidebarItem::Thread || kind == SidebarItem::ThreadBranch) {
+            auto gutter = threadGutter(view_->visualRect(row));
+            if (kind == SidebarItem::ThreadBranch) gutter.adjust(0, 0, 16, 0);
+            if (gutter.contains(pos)) branch = row.parent();
+        }
+        setBranchHover(branch);
     } else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide
                || event->type() == QEvent::Resize || event->type() == QEvent::WindowDeactivate
                || event->type() == QEvent::DragEnter) {
+        setBranchHover({});
         resetEmojiHover();
     }
     // The viewport is not a delegate-created editor. Do not send its events
@@ -655,7 +692,6 @@ void ChannelItemDelegate::paint(QPainter* painter,
 
     if (kind == SidebarItem::ThreadBranch || (kind == SidebarItem::Thread && index.parent().isValid())) {
         const bool folded = kind == SidebarItem::ThreadBranch;
-        const bool first = !index.row();
         const bool last = folded || index.row() + 1 == index.model()->rowCount(index.parent());
         const int x = threadGutter(option.rect).right() - 9;
         const int y = content.rect.center().y();
@@ -663,21 +699,16 @@ void ChannelItemDelegate::paint(QPainter* painter,
         if (folded && index.data(SidebarItem::UnreadRole).toBool()) {
             const auto unread = qApp->property(UnreadChannelProperty).value<QColor>();
             line = unread.isValid() ? unread : content.palette.color(QPalette::Highlight);
-        } else if (!hovered) line.setAlpha(first ? 170 : 110);
+            if (branchHover_ != index.parent()) line.setAlpha(205);
+        } else if (branchHover_ != index.parent()) line.setAlpha(selected ? 175 : 110);
         painter->save();
         painter->setPen(line);
         painter->drawLine(x, content.rect.top(), x, last ? y : content.rect.bottom());
         painter->drawLine(x, y, x + (folded ? 7 : 9), y);
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(QPen(line, 1.6, Qt::SolidLine, Qt::RoundCap));
         if (folded) {
-            painter->drawLine(x + 11, y - 3, x + 14, y);
-            painter->drawLine(x + 14, y, x + 11, y + 3);
+            painter->setRenderHint(QPainter::Antialiasing);
             painter->setBrush(line);
-            for (int offset : {21, 26, 31}) painter->drawEllipse(QPoint(x + offset, y), 1, 1);
-        } else if (first) {
-            painter->drawLine(x - 4, y - 6, x, y - 2);
-            painter->drawLine(x, y - 2, x + 4, y - 6);
+            for (int offset : {12, 17, 22}) painter->drawEllipse(QPoint(x + offset, y), 1, 1);
         }
         painter->restore();
         if (folded) {
@@ -1002,9 +1033,12 @@ void ChannelItemDelegate::paint(QPainter* painter,
                       option.state.testFlag(QStyle::State_MouseOver));
         painter->restore();
     }
-    painter->drawText(QRect(textRect.left(), textRect.top(), nameWidth,
-                            textRect.height()),
-                      Qt::AlignLeft | Qt::AlignVCenter, elided);
+    const QRect nameRect(textRect.left(), textRect.top(), nameWidth, textRect.height());
+    if (thread && !expanded && index.parent().isValid() && text.contains(QLatin1Char(':')))
+        drawConversationPreview(*painter, nameRect, text,
+                                previewEmojiRegistry ? previewEmojiRegistry(index) : nullptr, true);
+    else
+        painter->drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter, elided);
     if (!showEmoji && index == emojiHoverIndex_) {
         emojiHoverRect_ = QRect();
         emojiPlayback_.stop();

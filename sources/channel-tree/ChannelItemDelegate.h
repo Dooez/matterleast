@@ -65,6 +65,8 @@ private:
     bool showAliases_ = false;
     void updateDragGeometry(const QModelIndex& index, const DragGeometry& geometry);
     void resetEmojiHover();
+    void setBranchHover(const QModelIndex& parent);
+    QPersistentModelIndex branchHover_;
     void moveEmojiHover(const QPoint& position);
     QPointer<QAbstractItemView> view_;
     QPersistentModelIndex emojiHoverIndex_;
