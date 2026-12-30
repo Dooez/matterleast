@@ -258,6 +258,8 @@ private:
     void requestHistory();
     QPersistentModelIndex branchPress_;
     QModelIndex threadBranchAt(const QPoint& point) const;
+    bool threadTreeDisabled(const QString& account, const QString& channel) const;
+    void setThreadTreeEnabled(const QString& account, const QString& channel, bool enabled);
     void toggleThreadBranch(const QString& account, const QString& channel);
     bool activateThread(SidebarTreeNode* row);
     void attachTeamToAccountRoot(SidebarTreeNode* team);

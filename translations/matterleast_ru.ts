@@ -4659,12 +4659,12 @@
         <translation>Свернуть обсуждения</translation>
     </message>
     <message>
-        <source>Collapse thread tree</source>
-        <translation>Свернуть дерево обсуждений</translation>
+        <source>Disable thread tree</source>
+        <translation>Отключить дерево обсуждений</translation>
     </message>
     <message>
-        <source>Expand thread tree</source>
-        <translation>Развернуть дерево обсуждений</translation>
+        <source>Enable thread tree</source>
+        <translation>Включить дерево обсуждений</translation>
     </message>
     <message>
         <source>Thread</source>

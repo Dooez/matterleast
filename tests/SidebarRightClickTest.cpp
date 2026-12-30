@@ -311,18 +311,34 @@ private slots:
             {"id", "root-a"}, {"message", " "}, {"file_ids", QJsonArray{"file-a"}}});
         QTRY_COMPARE(parent->childNode(0)->text(), ChannelTree::tr("Attachment"));
         tree.setCurrentItem(parent);
-        QTimer::singleShot(0, &tree, [&tree] {
-            auto* menu = tree.findChild<QMenu*>("conversationActionsMenu");
-            if (!menu) return;
-            menu->close();
-            if (auto* action = menu->findChild<QAction*>("toggleThreadTree"))
-                action->trigger();
-        });
-        tree.setContextMenuPolicy(Qt::CustomContextMenu);
-        const QPoint pos = tree.visualItemRect(parent).center();
-        QContextMenuEvent context(QContextMenuEvent::Mouse, pos, tree.viewport()->mapToGlobal(pos));
-        QApplication::sendEvent(tree.viewport(), &context);
+        QTest::keyClick(&tree, Qt::Key_Left);
         QTRY_COMPARE(parent->childNode(0)->data(SidebarItem::KindRole).toInt(), int(SidebarItem::ThreadBranch));
+        tree.setContextMenuPolicy(Qt::CustomContextMenu);
+        const auto toggleTree = [&tree, parent] {
+            QString label;
+            QObject timerContext;
+            QTimer::singleShot(0, &timerContext, [&tree, &label] {
+                auto* menu = tree.findChild<QMenu*>("conversationActionsMenu");
+                if (!menu) return;
+                menu->close();
+                if (auto* action = menu->findChild<QAction*>("toggleThreadTree")) {
+                    label = action->text();
+                    action->trigger();
+                }
+            });
+            const QPoint pos = tree.visualItemRect(parent).center();
+            QContextMenuEvent context(QContextMenuEvent::Mouse, pos, tree.viewport()->mapToGlobal(pos));
+            QApplication::sendEvent(tree.viewport(), &context);
+            return label;
+        };
+        QCOMPARE(toggleTree(), ChannelTree::tr("Disable thread tree"));
+        QTRY_COMPARE(parent->childCount(), 0);
+        QVERIFY(!tree.hasUnreadThread(account.id(), "group-a"));
+        QVERIFY(account.following().manuallyUnread("group-a", "root-a"));
+        QCOMPARE(toggleTree(), ChannelTree::tr("Enable thread tree"));
+        QTRY_COMPARE(parent->childCount(), 1);
+        QVERIFY(tree.hasUnreadThread(account.id(), "group-a"));
+        QCOMPARE(parent->childNode(0)->data(SidebarItem::KindRole).toInt(), int(SidebarItem::ThreadBranch));
         QTest::keyClick(&tree, Qt::Key_Right);
         QTRY_COMPARE(parent->childNode(0)->data(SidebarItem::KindRole).toInt(), int(SidebarItem::Thread));
         QCOMPARE(tree.currentItem(), parent);

@@ -4522,12 +4522,12 @@
         <translation>Collapse threads</translation>
     </message>
     <message>
-        <source>Collapse thread tree</source>
-        <translation>Collapse thread tree</translation>
+        <source>Disable thread tree</source>
+        <translation>Disable thread tree</translation>
     </message>
     <message>
-        <source>Expand thread tree</source>
-        <translation>Expand thread tree</translation>
+        <source>Enable thread tree</source>
+        <translation>Enable thread tree</translation>
     </message>
     <message>
         <source>Thread</source>

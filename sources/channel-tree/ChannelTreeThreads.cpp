@@ -30,6 +30,17 @@ QString collapsedKey(const QString& account)
     return QStringLiteral("sidebar/collapsedThreads/") + QString::fromLatin1(account.toUtf8().toHex());
 }
 
+QString disabledKey(const QString& account)
+{
+    return QStringLiteral("sidebar/disabledThreadTrees/") + QString::fromLatin1(account.toUtf8().toHex());
+}
+
+QSet<QString> disabledChannels(const QString& account)
+{
+    const auto ids = MLOptions::instance()->value<QStringList>(disabledKey(account), {});
+    return QSet<QString>(ids.cbegin(), ids.cend());
+}
+
 quint64 cutoff()
 {
     const int days = qBound(0, MLOptions::instance()->value<int>(CHANNEL_TREE_DAYS, 7), 60);
@@ -42,6 +53,24 @@ struct TreeEntry {
     int mentions;
     bool unread, active;
 };
+}
+
+bool ChannelTree::threadTreeDisabled(const QString& account, const QString& channel) const
+{
+    return MLOptions::instance()->value<QStringList>(disabledKey(account), {}).contains(channel);
+}
+
+void ChannelTree::setThreadTreeEnabled(const QString& account, const QString& channel, bool enabled)
+{
+    auto* owner = accountForId(account);
+    if (!owner || !owner->storage()->getChannelById(channel) || owner->inlineThreads(channel)) return;
+    auto disabled = disabledChannels(account);
+    if (enabled) disabled.remove(channel);
+    else disabled.insert(channel);
+    MLOptions::instance()->setValue(disabledKey(account), QStringList(disabled.values()));
+    changedThreadChannels_.clear();
+    threadUpdate_->start(0);
+    if (threadMode_ == 1 && !threadUnreadOnly_ && !historyPaused_) historyDelay_->start(400);
 }
 
 void ChannelTree::toggleThreadBranch(const QString& account, const QString& channel)
@@ -78,9 +107,10 @@ void ChannelTree::requestHistory()
             && root != sidebarModel()->teamRows().value(key)) continue;
         auto* owner = accountForId(key.first);
         if (!owner) continue;
+        const auto disabled = disabledChannels(key.first);
         const auto& channels = owner->storage()->channels;
         for (const auto* channel : channels) {
-            if (!channel || channel->delete_at) continue;
+            if (!channel || channel->delete_at || disabled.contains(channel->id)) continue;
             if (channel->type != BackendChannel::directChannel && channel->type != BackendChannel::groupChannel
                 && channel->team != owner->storage()->getTeamById(key.second)) continue;
             if (!owner->inlineThreads(channel->id)) {
@@ -136,8 +166,8 @@ bool ChannelTree::hasUnreadThread(const QString& account, const QString& channel
 bool ChannelTree::retainedThreadParent(const QString& account, const QString& channel) const
 {
     return threadMode_ && threadSelected_ && threadArea_ && threadArea_->account()
-        && !threadArea_->account()->inlineThreads(channel)
-        && threadArea_->account()->id() == account && threadArea_->getChannel().id == channel;
+        && threadArea_->account()->id() == account && threadArea_->getChannel().id == channel
+        && !threadArea_->account()->inlineThreads(channel) && !threadTreeDisabled(account, channel);
 }
 
 bool ChannelTree::activateThread(SidebarTreeNode* row)
@@ -184,12 +214,13 @@ void ChannelTree::updateThreadRows()
         auto& storage = *owner->storage();
         const auto ids = MLOptions::instance()->value<QStringList>(collapsedKey(account), {});
         folded.insert(account, QSet<QString>(ids.cbegin(), ids.cend()));
+        const auto disabled = disabledChannels(account);
         QHash<QString, bool> inlineMode;
         QSet<QString> seen;
         const auto add = [&](const QString& channel, const QString& root, QString author,
                              QString text, quint64 time, int mentions, bool unread, bool attachment = false) {
             if (!dirty.isEmpty() && !dirty.contains({account, channel})) return;
-            if (seen.contains(root)) return;
+            if (disabled.contains(channel) || seen.contains(root)) return;
             seen.insert(root);
             if (!inlineMode.contains(channel)) inlineMode.insert(channel, owner->inlineThreads(channel));
             if (inlineMode.value(channel)) return;

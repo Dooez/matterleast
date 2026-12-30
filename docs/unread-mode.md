@@ -215,7 +215,11 @@ thread-specific aliases. A root with attachments and no text shows “Attachment
 
 Compact thread snippets resolve built-in and cached account emoji locally.
 Hovering the connector gutter highlights all connectors under that parent.
-Click a connector or use the channel context menu to collapse the branch.
+While trees are on, the channel menu can disable or enable a tree even
+when no children are visible. Trees start enabled. Disabling is remembered
+per account and channel, hides the branch completely and removes thread-based
+unread eligibility. Re-enabling restores the previous collapse preference.
+Click a connector to collapse the branch.
 The half-height indicator shows unread activity and expands on click. Left
 and Right on the channel collapse and expand it. This preference is shared
 across views and saved per account and channel. Collapsing preserves parent
