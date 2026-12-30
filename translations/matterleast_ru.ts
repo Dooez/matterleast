@@ -11033,6 +11033,14 @@ Option 3
 <context>
     <name>QObject</name>
     <message>
+        <source>Could not unfollow this thread.</source>
+        <translation>Не удалось отписаться от обсуждения.</translation>
+    </message>
+    <message>
+        <source>Unfollow thread</source>
+        <translation>Отписаться от обсуждения</translation>
+    </message>
+    <message>
         <source>Thread display mode</source>
         <translation>Режим отображения обсуждений</translation>
     </message>

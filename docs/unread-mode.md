@@ -213,6 +213,10 @@ Channels using inline threads (including the default when applicable) have
 no branch and gain no visibility from thread unreads. Child labels use only
 thread-specific aliases. A root with attachments and no text shows “Attachment”.
 
+The thread context menu offers Unfollow for known subscriptions, including
+history rows. Opening the menu performs no membership request. Unfollowing
+does not close an active thread or clear an explicit unread marker.
+
 Compact thread snippets resolve built-in and cached account emoji locally.
 Hovering the connector gutter highlights all connectors under that parent.
 While trees are on, the channel menu can disable or enable a tree even

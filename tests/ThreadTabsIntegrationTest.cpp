@@ -3935,9 +3935,31 @@ private slots:
         QVERIFY(!model.findEntry("channel", rootId(100)));
         model.requestTreeHistory({"team"}, 1000000000000ULL);
         QCOMPARE(server.olderRequests.size(), 4);
+        QMenu historyMenu;
+        ConversationActionsMenu::populate(historyMenu, account, "channel", "team", nullptr, rootId(100));
+        auto* historyAction = historyMenu.findChild<QAction*>("unfollowThread");
+        QVERIFY(historyAction && historyAction->isEnabled());
         ThreadFollowService::instance(*session).applyServerFollowingState("team", rootId(100), false);
+        QVERIFY(!historyAction->isEnabled());
         QVERIFY(model.olderThreads().isEmpty());
         QVERIFY(!model.treeHistory().contains(rootId(100)));
+
+        QMenu menu;
+        ConversationActionsMenu::populate(menu, account, "channel", "team", nullptr, rootId(101));
+        auto* unfollow = menu.findChild<QAction*>("unfollowThread");
+        QVERIFY(unfollow && unfollow->isEnabled());
+        model.markPostUnread("channel", rootId(101), "reply-a", QDateTime::currentMSecsSinceEpoch());
+        const auto lookups = server.membershipRequests;
+        unfollow->trigger();
+        QVERIFY(!unfollow->isEnabled());
+        QTRY_COMPARE(server.followMutations, QList<QByteArray>{"DELETE"});
+        QTRY_VERIFY(!ThreadFollowService::instance(*session).followUpdatePending(rootId(101)));
+        QVERIFY(!unfollow->isEnabled());
+        QCOMPARE(server.membershipRequests, lookups);
+        QVERIFY(model.manuallyUnread("channel", rootId(101)));
+        QMenu after;
+        ConversationActionsMenu::populate(after, account, "channel", "team", nullptr, rootId(101));
+        QVERIFY(!after.findChild<QAction*>("unfollowThread"));
     }
 
     void failedThreadSnapshotDoesNotDiscardUnreadState()

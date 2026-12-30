@@ -10700,6 +10700,14 @@ Option 3
 <context>
     <name>QObject</name>
     <message>
+        <source>Could not unfollow this thread.</source>
+        <translation>Could not unfollow this thread.</translation>
+    </message>
+    <message>
+        <source>Unfollow thread</source>
+        <translation>Unfollow thread</translation>
+    </message>
+    <message>
         <source>Thread display mode</source>
         <translation>Thread display mode</translation>
     </message>
