@@ -657,9 +657,9 @@ private slots:
         ContextMenus::Page page(nullptr);
         auto* group = page.findChild<QComboBox*>("contextMenuGroup");
         auto* reset = page.findChild<QPushButton*>("contextMenuReset");
-        auto* down = page.findChild<QToolButton*>("channel/threadMode/down");
-        auto* up = page.findChild<QToolButton*>("channel/threadMode/up");
-        auto* first = page.findChild<QToolButton*>("channel/openConversationInTabAction/up");
+        auto* down = page.findChild<QToolButton*>("channel/conversationAlias/down");
+        auto* up = page.findChild<QToolButton*>("channel/conversationAlias/up");
+        auto* first = page.findChild<QToolButton*>("channel/threadMode/up");
         QVERIFY(group && reset && down && up && first);
         group->setCurrentIndex(2);
         QVERIFY(!up->isEnabled());
@@ -670,25 +670,25 @@ private slots:
         page.apply();
         QVERIFY(!option->value().toMap().contains("direct/order"));
         ContextMenus::Page reopened(nullptr);
-        auto* restored = reopened.findChild<QToolButton*>("channel/openConversationInTabAction/up");
+        auto* restored = reopened.findChild<QToolButton*>("channel/threadMode/up");
         QVERIFY(restored && !restored->isEnabled());
 
         QMenu menu;
         ContextMenus::install(menu, ContextMenus::Channel);
+        auto* alias = menu.addAction("Alias");
+        alias->setObjectName("conversationAlias");
+        auto* separator = menu.addSeparator();
         auto* modes = menu.addMenu("Modes")->menuAction();
         modes->setObjectName("threadMode");
-        auto* separator = menu.addSeparator();
-        auto* open = menu.addAction("Open");
-        open->setObjectName("openConversationInTabAction");
         auto* extension = menu.addAction("Extension");
         menu.popup(QPoint(20, 20));
-        QCOMPARE(menu.actions(), QList<QAction*>({open, separator, modes, extension}));
+        QCOMPARE(menu.actions(), QList<QAction*>({modes, separator, alias, extension}));
         menu.close();
         reset->click();
         page.apply();
         QVERIFY(option->value().toMap().isEmpty());
         menu.popup(QPoint(20, 20));
-        QCOMPARE(menu.actions(), QList<QAction*>({modes, separator, open, extension}));
+        QCOMPARE(menu.actions(), QList<QAction*>({alias, separator, modes, extension}));
         menu.close();
     }
 
