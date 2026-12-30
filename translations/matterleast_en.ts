@@ -974,6 +974,38 @@
         <source>The system controls notification sounds on this platform.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Aliases</source>
+        <translation>Aliases</translation>
+    </message>
+    <message>
+        <source>Enable aliases</source>
+        <translation>Enable aliases</translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Clear all aliases</translation>
+    </message>
+    <message>
+        <source>Channel list</source>
+        <translation>Channel list</translation>
+    </message>
+    <message>
+        <source>Channel header</source>
+        <translation>Channel header</translation>
+    </message>
+    <message>
+        <source>Thread header</source>
+        <translation>Thread header</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Distinguish aliases visually</source>
+        <translation>Distinguish aliases visually</translation>
+    </message>
 </context>
 <context>
     <name>AttachedBinaryFile</name>
@@ -4787,6 +4819,10 @@
         <source>Could not show this match.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>in</source>
+        <translation>in</translation>
+    </message>
 </context>
 <context>
     <name>Mattermost::ChatLogWidget</name>
@@ -6713,6 +6749,10 @@ Channel: %3</source>
         <source>Open thread in new tab</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>in</source>
+        <translation>in</translation>
+    </message>
 </context>
 <context>
     <name>Mattermost::NewPollDialog</name>
@@ -8354,6 +8394,14 @@ Channel: %3</source>
         <location filename="../sources/SettingsWindow.cpp" line="325"/>
         <source>Used: %1</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Clear all aliases</translation>
+    </message>
+    <message>
+        <source>Remove all channel and thread aliases from all accounts when settings are saved?</source>
+        <translation>Remove all channel and thread aliases from all accounts when settings are saved?</translation>
     </message>
 </context>
 <context>
@@ -11398,6 +11446,14 @@ Failed to change plugin state.</source>
         <source>Download index unavailable</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Add alias…</source>
+        <translation>Add alias…</translation>
+    </message>
+    <message>
+        <source>Edit alias…</source>
+        <translation>Edit alias…</translation>
+    </message>
 </context>
 <context>
     <name>QueuePage</name>
@@ -13022,6 +13078,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Use one shortcut per visible action. Menu navigation keys are reserved.</source>
         <translation>Use one shortcut per visible action. Menu navigation keys are reserved.</translation>
+    </message>
+    <message>
+        <source>Add/Edit alias</source>
+        <translation>Add/Edit alias</translation>
     </message>
 </context>
 <context>

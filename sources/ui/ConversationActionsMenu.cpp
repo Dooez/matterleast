@@ -1,3 +1,8 @@
+#include <QTextDocument>
+#include <QInputDialog>
+#include <QLineEdit>
+#include "backend/types/BackendPost.h"
+#include "options/ConversationAliases.h"
 #include "ui/ContextMenus.h"
 #include "ConversationActionsMenu.h"
 #include "NotificationExceptions.h"
@@ -326,6 +331,34 @@ void ConversationActionsMenu::populate(
         return owner && backendPtr && owner->backend() == backendPtr.data()
             ? getChannel(*backendPtr, channelId) : nullptr;
     };
+    const auto aliasKey = Aliases::key(account.id(), channelId, rootId);
+    auto* aliasAction = addAction(menu, QStringLiteral("conversationAlias"), QString(),
+                                  QStringLiteral(":/icons/edit"), {});
+    const auto refreshAlias = [aliasAction, aliasKey] {
+        aliasAction->setText(Aliases::lookup(aliasKey).isEmpty()
+            ? QObject::tr("Add alias…") : QObject::tr("Edit alias…"));
+    };
+    refreshAlias();
+    QObject::connect(Aliases::entries(), &MLOptionObject::changed, aliasAction, refreshAlias);
+    QObject::connect(&menu, &QMenu::aboutToShow, aliasAction, refreshAlias);
+    QObject::connect(aliasAction, &QAction::triggered, &menu,
+        [activeChannel, parentGuard, aliasKey, rootId] {
+            auto* channel = activeChannel();
+            if (!channel || !parentGuard) return;
+            const auto* root = channel->postIdToPost.value(rootId);
+            auto* dialog = new QInputDialog(parentGuard);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            const auto name = Aliases::lookup(aliasKey);
+            dialog->setWindowTitle(name.isEmpty() ? QObject::tr("Add alias…") : QObject::tr("Edit alias…"));
+            dialog->setLabelText(Qt::convertFromPlainText(root && !root->isDeleted
+                ? root->message.left(240) : channel->display_name));
+            dialog->setTextValue(name);
+            if (auto* input = dialog->findChild<QLineEdit*>()) input->setClearButtonEnabled(true);
+            QObject::connect(dialog, &QDialog::accepted, dialog, [dialog, aliasKey, activeChannel] {
+                if (activeChannel()) Aliases::save(aliasKey, dialog->textValue());
+            });
+            dialog->open();
+        });
     if (!thread) {
         auto* modes = menu.addMenu(QObject::tr("Thread display mode"));
         modes->menuAction()->setObjectName(QStringLiteral("threadMode"));

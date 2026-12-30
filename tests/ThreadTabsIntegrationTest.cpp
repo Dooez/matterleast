@@ -109,6 +109,8 @@
 #include "mainwindow.h"
 #include "Settings.h"
 #include "SettingsWindow.h"
+#include "options/ConversationAliases.h"
+#include <QInputDialog>
 #include "navigation/AppNavigationService.h"
 #include "navigation/ChannelPageHost.h"
 #include "navigation/NavigationUiController.h"
@@ -761,7 +763,7 @@ class ThreadTabsIntegrationTest : public QObject
     static void checkTabSubtext(QTabBar* bar, bool navigation)
     {
         const auto pixels = bar->grab().toImage();
-        // A subtext-only change must affect just the inactive navigation labels.
+        // The thread preposition uses subtext even on selected tabs.
         const auto saved = bar->palette();
         auto changed = saved;
         changed.setColor(QPalette::PlaceholderText, QColor("#da2772"));
@@ -769,8 +771,19 @@ class ThreadTabsIntegrationTest : public QObject
         const auto recolored = bar->grab().toImage();
         bar->setPalette(saved);
         for (int i = 0; i < bar->count(); ++i) {
-            const auto area = bar->tabRect(i);
+            auto area = bar->tabRect(i);
             const auto scale = pixels.devicePixelRatio();
+            if (auto* prefix = bar->tabButton(i, QTabBar::LeftSide);
+                navigation && prefix) {
+                const int side = qRound(prefix->height() * scale);
+                const QRect icon(prefix->pos() * scale, QSize(side, side));
+                QCOMPARE(pixels.copy(icon) != recolored.copy(icon), i != bar->currentIndex());
+                if (prefix->width() > prefix->height()) {
+                    const QRect word(icon.right() + 1, icon.top(), qRound(prefix->width() * scale) - side, side);
+                    QVERIFY(pixels.copy(word) != recolored.copy(word));
+                }
+                area.setLeft(prefix->geometry().right() + 1);
+            }
             const QRect crop(area.topLeft() * scale, area.size() * scale);
             QCOMPARE(pixels.copy(crop) != recolored.copy(crop),
                      navigation && i != bar->currentIndex());
@@ -4006,6 +4019,16 @@ private slots:
         QVERIFY(!tabs->tabText(0).startsWith(QStringLiteral("★ ")));
         QVERIFY(tabs->tabText(1).startsWith(QStringLiteral("★ ")));
 
+        const auto saved = Aliases::entries()->value();
+        const auto restore = qScopeGuard([&] { Aliases::entries()->setValue(saved); });
+        Aliases::save(Aliases::key(account.id(), channel->id), QStringLiteral("Channel A"));
+        Aliases::save(Aliases::key(account.id(), channel->id, sibling->id), QStringLiteral("Thread B"));
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Channel A"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("★ Thread B"));
+        QVERIFY(tabs->tabButton(0, QTabBar::LeftSide));
+        QVERIFY(tabs->tabButton(1, QTabBar::LeftSide));
+        QVERIFY(tabs->tabButton(0, QTabBar::LeftSide)->width() > tabs->tabButton(1, QTabBar::LeftSide)->width());
+
         // Parent activity updates must neither mark a read child nor clear
         // another child's independent unread marker.
         sidebar.setChannelMentioned(channel->id, false);
@@ -4019,6 +4042,53 @@ private slots:
         model.markThreadRead(team->id, root->id);
         QVERIFY(!tabs->tabText(0).startsWith(QStringLiteral("★ ")));
         QVERIFY(tabs->tabText(1).startsWith(QStringLiteral("★ ")));
+    }
+
+    void aliasSettingsPreserveNames()
+    {
+        const auto saved = Aliases::entries()->value();
+        const auto restore = qScopeGuard([&] { Aliases::entries()->setValue(saved); });
+        const auto id = Aliases::key("account-a", "channel-a");
+        Aliases::save(id, "  Alias A  ");
+        Aliases::save(Aliases::key("account-b", "channel-a"), "Alias B");
+        SettingsWindow settings;
+        auto* enabled = settings.findChild<QCheckBox*>(Aliases::enabled);
+        auto* clear = settings.findChild<QPushButton*>("aliases/enabled/action");
+        QVERIFY(enabled && enabled->isChecked() && clear && clear->isEnabled());
+        enabled->click();
+        for (const auto& key : {Aliases::channels, Aliases::activity, Aliases::header,
+                                Aliases::thread, Aliases::tabs, Aliases::distinguish}) {
+            auto* box = settings.findChild<QCheckBox*>(key);
+            QVERIFY(box && !box->isEnabled());
+            QCOMPARE(box->isChecked(), key != Aliases::header);
+        }
+        QVERIFY(!Aliases::active(Aliases::tabs));
+        QVERIFY(clear->isEnabled());
+        QCOMPARE(Aliases::lookup(id), QStringLiteral("Alias A"));
+        enabled->click();
+        QVERIFY(Aliases::active(Aliases::tabs));
+        QCOMPARE(Aliases::lookup(id), QStringLiteral("Alias A"));
+        const auto confirm = [](SettingsWindow& window) {
+            QTimer::singleShot(0, &window, [&window] {
+                auto* prompt = window.findChild<QMessageBox*>();
+                QVERIFY(prompt);
+                prompt->button(QMessageBox::Yes)->click();
+            });
+            window.findChild<QPushButton*>("aliases/enabled/action")->click();
+        };
+        confirm(settings);
+        QVERIFY(!clear->isEnabled());
+        static_cast<QDialog&>(settings).reject();
+        QCOMPARE(Aliases::lookup(id), QStringLiteral("Alias A"));
+        SettingsWindow accepted;
+        confirm(accepted);
+        static_cast<QDialog&>(accepted).accept();
+        QVERIFY(Aliases::entries()->value().toMap().isEmpty());
+        Aliases::save(id, "Alias A");
+        Aliases::save(Aliases::key("account-b", "channel-a"), "Alias B");
+        Aliases::save(id, " ");
+        QVERIFY(Aliases::lookup(id).isEmpty());
+        QCOMPARE(Aliases::lookup(Aliases::key("account-b", "channel-a")), QStringLiteral("Alias B"));
     }
 
     void shortcutSettingsValidateAndUpdateLive()
@@ -6882,6 +6952,25 @@ private slots:
         ChatArea thread(&account, *channel, id, nullptr);
         auto* title = thread.findChild<QLabel*>(QStringLiteral("titleLabel"));
         QVERIFY(title);
+        const auto saved = Aliases::entries()->value();
+        const auto restoreAliases = qScopeGuard([&] { Aliases::entries()->setValue(saved); });
+        const auto actions = thread.findChildren<QAction*>("conversationAlias");
+        QCOMPARE(actions.size(), 1);
+        auto* action = actions.first();
+        QCOMPARE(action->text(), QStringLiteral("Add alias…"));
+        action->trigger();
+        auto* editor = thread.findChild<QInputDialog*>();
+        QVERIFY(editor);
+        auto* input = editor->findChild<QLineEdit*>();
+        QVERIFY(input && input->isClearButtonEnabled());
+        input->setText(QStringLiteral("Thread A"));
+        editor->accept();
+        auto* alias = thread.findChild<QLabel*>("threadAlias");
+        auto* in = thread.findChild<QLabel*>("threadIn");
+        QVERIFY(alias && !alias->isHidden() && in);
+        QCOMPARE(alias->text(), QStringLiteral("Thread A"));
+        QVERIFY(in->text().startsWith(QLatin1Char(' ')) && in->text().endsWith(QLatin1Char(' ')));
+        QVERIFY(in->fontMetrics().height() <= title->fontMetrics().height());
         auto& navigation = account.navigation();
         QSignalSpy requests(&navigation, &AppNavigationService::channelRequested);
         QSignalSpy tabs(&navigation, &AppNavigationService::tabRequested);

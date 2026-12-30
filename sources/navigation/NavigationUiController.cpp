@@ -1,3 +1,4 @@
+#include "options/ConversationAliases.h"
 #include "navigation/ThreadNavigationOptions.h"
 #include "ui/ShortcutBindings.h"
 #include "ui/ThemeIconWidgets.h"
@@ -20,6 +21,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
@@ -63,6 +65,8 @@
 #include "post-collection/PostCollectionView.h"
 #include "widgets/InteractiveTextEdit.h"
 #include "ui/IconUtils.h"
+#include "ui/AliasLabel.h"
+#include "backend/types/BackendPost.h"
 #include "ui/ThinSplitter.h"
 
 namespace Mattermost {
@@ -79,6 +83,48 @@ ThemeToolButton* makeCloseButton(QWidget* parent, const QString& label)
     return button;
 }
 
+class ThreadTabPrefix final : public QWidget
+{
+public:
+    explicit ThreadTabPrefix(QWidget* parent) : QWidget(parent)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+
+    void refreshColors(bool selected)
+    {
+        setPalette(selected ? documentHeaderPalette(parentWidget()->palette()) : QPalette());
+        setForegroundRole(selected ? QPalette::WindowText : QPalette::PlaceholderText);
+        update();
+    }
+
+    bool hasChannel() const { return !in.isEmpty(); }
+
+    void setChannelVisible(bool visible)
+    {
+        in = visible ? QStringLiteral(" %1 ").arg(NavigationUiController::tr("in")) : QString();
+        QFont small = parentWidget()->font();
+        if (small.pointSizeF() > 0) small.setPointSizeF(small.pointSizeF() * 0.9);
+        else small.setPixelSize(qRound(small.pixelSize() * 0.9));
+        setFont(small);
+        const int side = parentWidget()->fontMetrics().height();
+        setFixedSize(side + fontMetrics().horizontalAdvance(in), side);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
+            palette().color(foregroundRole())).paint(&painter, QRect(0, 0, height(), height()));
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        painter.drawText(height(), parentWidget()->fontMetrics().ascent(), in);
+    }
+private:
+    QString in;
+};
+
 class NavigationTabBar final : public DocumentTabBar
 {
 public:
@@ -88,11 +134,33 @@ public:
     }
 
 protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        DocumentTabBar::paintEvent(event);
+        QPainter painter(this);
+        for (int i = 0; i < count(); ++i) {
+            if (!tabData(i).toBool() || !tabRect(i).intersects(event->rect())) continue;
+            QStyleOptionTab tab;
+            initStyleOption(&tab, i);
+            auto rect = style()->subElementRect(QStyle::SE_TabBarTabText, &tab, this);
+            const int width = tab.fontMetrics.horizontalAdvance(tab.text);
+            rect.setLeft(rect.left() + qMax(0, (rect.width() - width) / 2));
+            if (tab.text.startsWith(QStringLiteral("★ ")))
+                rect.setLeft(rect.left() + tab.fontMetrics.horizontalAdvance(QStringLiteral("★ ")));
+            painter.setPen(tab.palette.color(QPalette::WindowText));
+            drawAliasLine(painter, rect, tab.fontMetrics, tab.fontMetrics.horizontalAdvance(
+                tab.text.mid(tab.text.startsWith(QStringLiteral("★ ")) ? 2 : 0)),
+                tab.state.testFlag(QStyle::State_MouseOver));
+        }
+    }
+
     void changeEvent(QEvent* event) override
     {
         // QTabBar measures its side widgets during the style/font refresh.
         if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
             for (int i = 0; i < count(); ++i) {
+                if (auto* prefix = static_cast<ThreadTabPrefix*>(tabButton(i, QTabBar::LeftSide)))
+                    prefix->setChannelVisible(prefix->hasChannel());
                 if (auto* close = tabButton(i, QTabBar::RightSide))
                     sizeCloseButton(close);
             }
@@ -126,9 +194,12 @@ protected:
 private:
     void refreshCloseButtons()
     {
-        for (int i = 0; i < count(); ++i)
-            if (auto* close = tabButton(i, QTabBar::RightSide))
-                close->setPalette(i == currentIndex() ? documentHeaderPalette(palette()) : QPalette());
+        for (int i = 0; i < count(); ++i) {
+            const auto colors = i == currentIndex() ? documentHeaderPalette(palette()) : QPalette();
+            if (auto* close = tabButton(i, QTabBar::RightSide)) close->setPalette(colors);
+            if (auto* prefix = static_cast<ThreadTabPrefix*>(tabButton(i, QTabBar::LeftSide)))
+                prefix->refreshColors(i == currentIndex());
+        }
     }
 
     void sizeCloseButton(QWidget* close) const
@@ -370,6 +441,13 @@ void NavigationUiController::setupThreadPane()
     hostLayout->setSpacing(0);
 
     navigationTabs = new NavigationTabBar(contentHost);
+    Aliases::observe(this, Aliases::tabs, [this] {
+        QSet<QString> accounts;
+        for (int i = 0; i < tabModel.count(); ++i)
+            if (const auto* entry = tabModel.at(i)) accounts.insert(entry->accountId);
+        for (const auto& id : accounts) refreshAllTabUnreadVisuals(id);
+        if (navigationTabs) navigationTabs->update();
+    });
     navigationTabs->setObjectName(QStringLiteral("navigationTabs"));
     navigationTabs->setDocumentMode(true);
     followInterfaceFont(navigationTabs, [bar = navigationTabs](const QFont& font) {
@@ -985,9 +1063,35 @@ void NavigationUiController::refreshTabUnreadVisual(const QString& accountId,
         const bool marked = entry->rootId.isEmpty()
             ? channelMarked : thread && thread->requiresAttention();
 
-        navigationTabs->setTabText(
-            index,
-            marked ? QStringLiteral("★ ") + entry->title : entry->title);
+        const bool isThread = !entry->rootId.isEmpty();
+        const bool enabled = Aliases::active(Aliases::tabs);
+        const auto threadName = enabled && isThread
+            ? Aliases::lookup(Aliases::key(accountId, channelId, entry->rootId)) : QString();
+        auto name = threadName;
+        if (enabled && name.isEmpty()) name = Aliases::lookup(Aliases::key(accountId, channelId));
+        auto* prefix = static_cast<ThreadTabPrefix*>(navigationTabs->tabButton(index, QTabBar::LeftSide));
+        if (isThread) {
+            if (!prefix) prefix = new ThreadTabPrefix(navigationTabs);
+            prefix->setChannelVisible(threadName.isEmpty());
+            prefix->refreshColors(index == navigationTabs->currentIndex());
+            if (!navigationTabs->tabButton(index, QTabBar::LeftSide))
+                navigationTabs->setTabButton(index, QTabBar::LeftSide, prefix);
+        } else if (prefix) {
+            navigationTabs->setTabButton(index, QTabBar::LeftSide, nullptr);
+            prefix->deleteLater();
+        }
+        QString original = channel->display_name.trimmed();
+        if (original.isEmpty()) original = channel->name.trimmed();
+        if (original.isEmpty()) original = channelId;
+        QString title = name.isEmpty() ? original : name;
+        title.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        navigationTabs->setTabData(index, !name.isEmpty());
+        navigationTabs->setTabText(index, marked ? QStringLiteral("★ ") + title : title);
+        if (isThread) {
+            const auto* post = channel->postIdToPost.value(entry->rootId);
+            original += QStringLiteral(" — ") + (post && !post->isDeleted ? post->message : tr("Thread"));
+        }
+        navigationTabs->setTabToolTip(index, QStringLiteral("<qt>%1</qt>").arg(original.toHtmlEscaped()));
     }
 }
 

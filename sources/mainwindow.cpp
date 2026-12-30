@@ -1056,10 +1056,10 @@ void MainWindow::setupChannelTabs()
             [this](const QVariant&) { refreshChannelUnreadFilter(); });
 
     connect(recentChannels, &ChannelQuickList::channelContextMenuRequested, this,
-            [this](const QString& channelId, const QPoint& pos, Backend* owner) {
+            [this](const QString& channelId, const QPoint& pos, Backend* owner, const QString& rootId) {
         if (owner)
             ui->channelList->showChannelContextMenuForAccount(
-                channelId, ui->channelList->accountIdForBackend(owner), pos);
+                channelId, ui->channelList->accountIdForBackend(owner), pos, rootId);
     });
     connect(recentChannels, &ChannelQuickList::conversationAttentionReactivated,
             this, [this](const QString& channelId, Backend* owner) {

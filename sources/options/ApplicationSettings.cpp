@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "options/ConversationAliases.h"
 #include "navigation/ThreadNavigationOptions.h"
 #include "backend/ChannelHistoryMode.h"
 #include "ApplicationSettings.h"
@@ -107,6 +108,19 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
             "boolean", false, {{"objectName", "showLastReplyTime"}});
         add(SHOW_THREAD_FOLLOW_ICON, QT_TRANSLATE_NOOP("ApplicationSettings", "Show a bell on followed threads"),
             "boolean", true, {{"objectName", "showThreadFollowIcon"}});
+    }
+    if (features.desktop) {
+        section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"),
+            QT_TRANSLATE_NOOP("ApplicationSettings", "Aliases"), "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));
+        add(Aliases::enabled.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Enable aliases"), "boolean", true,
+            {{"preview", true}, {"actionTitle", QCoreApplication::translate("ApplicationSettings", "Clear all aliases")}});
+        const QVariantMap dependent{{"preview", true}, {"enabledKey", Aliases::enabled}};
+        add(Aliases::channels.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Channel list"), "boolean", true, dependent);
+        add(Aliases::activity.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"), "boolean", true, dependent);
+        add(Aliases::header.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Channel header"), "boolean", false, dependent);
+        add(Aliases::thread.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Thread header"), "boolean", true, dependent);
+        add(Aliases::tabs.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Tabs"), "boolean", true, dependent);
+        add(Aliases::distinguish.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Distinguish aliases visually"), "boolean", true, dependent);
     }
     section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"), QT_TRANSLATE_NOOP("ApplicationSettings", "Emoji"),
         "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));

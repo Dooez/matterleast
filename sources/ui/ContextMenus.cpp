@@ -70,6 +70,7 @@ constexpr Entry entries[] = {
     {Message, Id::Copy, QT_TRANSLATE_NOOP("ContextMenus", "Copy message text"), ""},
     {Message, Id::Cancel, QT_TRANSLATE_NOOP("ContextMenus", "Cancel unsent message")},
     {Message, Id::Profile, QT_TRANSLATE_NOOP("ContextMenus", "View profile")},
+    {Channel | Direct | Thread, "conversationAlias", QT_TRANSLATE_NOOP("ContextMenus", "Add/Edit alias")},
     {Channel | Direct, "threadMode", QT_TRANSLATE_NOOP("ContextMenus", "Thread display mode")},
     {Channel | Direct, "openConversationInTabAction", QT_TRANSLATE_NOOP("ContextMenus", "Open in new tab")},
     {Channel | Direct, "tabPinAction", QT_TRANSLATE_NOOP("ContextMenus", "Pin / unpin tab")},

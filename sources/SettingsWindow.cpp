@@ -17,6 +17,7 @@
  * along with Mattermost-QT. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "options/ConversationAliases.h"
 #include "ui/ContextMenus.h"
 #include "ui/WorkProfileEditor.h"
 #include "navigation/VimOptions.h"
@@ -263,6 +264,17 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
         if (id == QLatin1String("ai"))
             page->setObjectName(QStringLiteral("aiSettingsTab"));
         SettingsForm::FieldAction action;
+        if (id == QLatin1String("appearance")) {
+            action = [this](const QString& key) {
+                if (key != Aliases::enabled) return;
+                if (QMessageBox::question(this, tr("Clear all aliases"),
+                        tr("Remove all channel and thread aliases from all accounts when settings are saved?"),
+                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes) {
+                    setProperty("clearAliases", true);
+                    findChild<QPushButton*>(QStringLiteral("aliases/enabled/action"))->setEnabled(false);
+                }
+            };
+        }
         if (id == QLatin1String("sounds")) {
             if (soundPreviewAvailable()) {
                 action = [this](const QString& key) {
@@ -366,6 +378,8 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             layout->addWidget(fields, 1);
         }
         if (id == QLatin1String("appearance")) {
+            if (auto* clear = fields->findChild<QPushButton*>(QStringLiteral("aliases/enabled/action")))
+                clear->setEnabled(!Aliases::entries()->value().toMap().isEmpty());
             auto* edit = new ThemeIconButton(page);
             edit->setObjectName(QStringLiteral("editColorSchemes"));
             edit->setAutoDefault(false);
@@ -475,6 +489,7 @@ void SettingsWindow::accept()
         QMessageBox::warning(this, Shortcuts::title(Shortcuts::commands[Shortcuts::Help].title), error);
         return;
     }
+    if (property("clearAliases").toBool()) Aliases::entries()->setValue(QVariantMap{});
     QDialog::accept();
 }
 

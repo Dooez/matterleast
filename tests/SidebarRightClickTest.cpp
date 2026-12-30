@@ -310,7 +310,8 @@ private slots:
         Backend* requestedOwner = nullptr;
         QPoint requestedPosition;
         connect(&view, &ChannelQuickList::channelContextMenuRequested, &view,
-                [&](const QString& channelId, const QPoint& globalPos, Backend* owner) {
+                [&](const QString& channelId, const QPoint& globalPos, Backend* owner, const QString& rootId) {
+            QCOMPARE(rootId, QStringLiteral("same-thread"));
             ++requests;
             requestedChannel = channelId;
             requestedOwner = owner;

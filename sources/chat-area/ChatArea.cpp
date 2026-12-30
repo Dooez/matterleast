@@ -17,6 +17,7 @@
  * along with MatterLeast. if not, see https://www.gnu.org/licenses/.
  */
 
+#include "options/ConversationAliases.h"
 #include "ChatArea.h"
 #include "ui/HeaderMetrics.h"
 #include "ui/ContextMenus.h"
@@ -476,6 +477,7 @@ void ChatArea::updateHeaderTitleFont()
     else if (title.pixelSize() > 0)
         title.setPixelSize(title.pixelSize() + 3);
     ui->titleLabel->setFont(title);
+    if (isThread) refreshHeaderTitle();
 }
 
 void ChatArea::paintEvent(QPaintEvent* event)
@@ -493,6 +495,7 @@ void ChatArea::paintEvent(QPaintEvent* event)
 
 void ChatArea::setupHeaderUi()
 {
+    Aliases::observe(this, isThread ? Aliases::thread : Aliases::header, [this] { refreshHeaderTitle(); });
     ui->headerPanel->setPalette(documentHeaderPalette(palette()));
     // Topics and post bodies share the same team-scoped ~channel routing.
     ui->statusLabel->setLinkTeamName(conversationTeamName(channel, teamContextId()));
@@ -553,6 +556,10 @@ void ChatArea::setupHeaderUi()
     connect(ui->titleLabel, &QWidget::customContextMenuRequested,
             this, [this](const QPoint& pos) {
         QMenu menu(this);
+        if (chatActionsMenu) {
+            if (auto* alias = chatActionsMenu->findChild<QAction*>(QStringLiteral("conversationAlias")))
+                menu.addAction(alias);
+        }
         QAction* copyLinkAction = menu.addAction(
             IconUtils::menuIcon(QStringLiteral(":/icons/link")),
             isThread ? tr("Copy link to thread") : tr("Copy link to chat"));
@@ -828,9 +835,46 @@ void ChatArea::refreshHeaderTitle(bool hovered)
         }
     }
 #endif
+    const bool enabled = Aliases::active(isThread ? Aliases::thread : Aliases::header);
+    auto* label = ui->titleLabel;
+    label->setAlias(enabled ? Aliases::lookup(Aliases::key(account_.id(), channel.id)) : QString());
+    label->setToolTip(label->alias.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
+    if (!label->alias.isEmpty()) title = label->alias;
     if (isThread) {
+        auto* icon = ui->headerPanel->findChild<QLabel*>(QStringLiteral("threadTitleIcon"));
+        auto* name = static_cast<AliasLabel*>(ui->headerPanel->findChild<QLabel*>(QStringLiteral("threadAlias")));
+        auto* in = ui->headerPanel->findChild<QLabel*>(QStringLiteral("threadIn"));
+        if (!icon) {
+            icon = new QLabel(ui->headerPanel);
+            icon->setObjectName(QStringLiteral("threadTitleIcon"));
+            name = new AliasLabel(ui->headerPanel);
+            name->setObjectName(QStringLiteral("threadAlias"));
+            name->setTextFormat(Qt::PlainText);
+            in = new QLabel(QStringLiteral(" %1 ").arg(tr("in")), ui->headerPanel);
+            in->setObjectName(QStringLiteral("threadIn"));
+            ui->titlelLayout->insertWidget(0, icon, 0, Qt::AlignVCenter);
+            ui->titlelLayout->insertWidget(1, name, 0, Qt::AlignBaseline);
+            ui->titlelLayout->insertWidget(2, in, 0, Qt::AlignBaseline);
+            ui->titlelLayout->setAlignment(label, Qt::AlignBaseline);
+        }
+        const auto font = label->font();
+        const int extent = QFontMetrics(font).height();
+        icon->setPixmap(IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
+            headerPalette().color(QPalette::WindowText)).pixmap(extent, extent));
+        auto small = font;
+        if (small.pointSizeF() > 0) small.setPointSizeF(small.pointSizeF() * 0.9);
+        else small.setPixelSize(qRound(small.pixelSize() * 0.9));
+        small.setBold(false);
+        in->setFont(small);
+        in->setForegroundRole(QPalette::PlaceholderText);
+        name->setFont(font);
+        name->setAlias(enabled ? Aliases::lookup(Aliases::key(account_.id(), channel.id, root_id)) : QString());
+        name->setText(name->alias);
+        name->setVisible(!name->alias.isEmpty());
+        const auto* root = channel.postIdToPost.value(root_id);
+        name->setToolTip(root && !root->isDeleted ? QStringLiteral("<qt>%1</qt>").arg(root->message.toHtmlEscaped()) : tr("Thread"));
         const auto color = headerPalette().color(QPalette::Link).name();
-        const auto decoration = hovered ? QStringLiteral("underline") : QStringLiteral("none");
+        const auto decoration = hovered && label->alias.isEmpty() ? QStringLiteral("underline") : QStringLiteral("none");
         title = QStringLiteral("<a href=\"channel\" style=\"color:%1;text-decoration:%2\">%3</a>")
                     .arg(color, decoration, title.toHtmlEscaped());
     }

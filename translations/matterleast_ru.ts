@@ -1058,6 +1058,38 @@
         <source>Smooth scrolling</source>
         <translation>Плавная прокрутка</translation>
     </message>
+    <message>
+        <source>Aliases</source>
+        <translation>Псевдонимы</translation>
+    </message>
+    <message>
+        <source>Enable aliases</source>
+        <translation>Включить псевдонимы</translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Удалить все псевдонимы</translation>
+    </message>
+    <message>
+        <source>Channel list</source>
+        <translation>Список каналов</translation>
+    </message>
+    <message>
+        <source>Channel header</source>
+        <translation>Заголовок канала</translation>
+    </message>
+    <message>
+        <source>Thread header</source>
+        <translation>Заголовок обсуждения</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Вкладки</translation>
+    </message>
+    <message>
+        <source>Distinguish aliases visually</source>
+        <translation>Визуально выделять псевдонимы</translation>
+    </message>
 </context>
 <context>
     <name>AttachedBinaryFile</name>
@@ -4938,6 +4970,10 @@
         <source>Could not show this match.</source>
         <translation>Не удалось показать это совпадение.</translation>
     </message>
+    <message>
+        <source>in</source>
+        <translation>в</translation>
+    </message>
 </context>
 <context>
     <name>Mattermost::ChatLogWidget</name>
@@ -6988,6 +7024,10 @@ Channel: %3</source>
         <source>Open thread in new tab</source>
         <translation>Открыть ветку в новой вкладке</translation>
     </message>
+    <message>
+        <source>in</source>
+        <translation>в</translation>
+    </message>
 </context>
 <context>
     <name>Mattermost::NewPollDialog</name>
@@ -8655,6 +8695,14 @@ Channel: %3</source>
         <location filename="../sources/SettingsWindow.cpp" line="297"/>
         <source>Edit schemes…</source>
         <translation>Редактировать схемы…</translation>
+    </message>
+    <message>
+        <source>Clear all aliases</source>
+        <translation>Удалить все псевдонимы</translation>
+    </message>
+    <message>
+        <source>Remove all channel and thread aliases from all accounts when settings are saved?</source>
+        <translation>При сохранении настроек удалить псевдонимы каналов и обсуждений во всех учётных записях?</translation>
     </message>
 </context>
 <context>
@@ -11739,6 +11787,14 @@ Failed to change plugin state.</source>
         <source>Download index unavailable</source>
         <translation>Индекс загрузок недоступен</translation>
     </message>
+    <message>
+        <source>Add alias…</source>
+        <translation>Добавить псевдоним…</translation>
+    </message>
+    <message>
+        <source>Edit alias…</source>
+        <translation>Изменить псевдоним…</translation>
+    </message>
 </context>
 <context>
     <name>QueuePage</name>
@@ -13466,6 +13522,10 @@ Failed to change plugin state.</source>
     <message>
         <source>Use one shortcut per visible action. Menu navigation keys are reserved.</source>
         <translation>Используйте одно уникальное сочетание для каждого видимого действия. Клавиши навигации по меню зарезервированы.</translation>
+    </message>
+    <message>
+        <source>Add/Edit alias</source>
+        <translation>Добавить или изменить псевдоним</translation>
     </message>
 </context>
 <context>

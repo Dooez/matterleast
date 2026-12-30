@@ -61,6 +61,7 @@ protected:
                          const QModelIndex& index) const override;
 
 private:
+    bool showAliases_ = false;
     void updateDragGeometry(const QModelIndex& index, const DragGeometry& geometry);
     void resetEmojiHover();
     void moveEmojiHover(const QPoint& position);

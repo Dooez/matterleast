@@ -451,3 +451,19 @@ open/close transition and does not immediately resize an already open window.
 - The explicit Open thread affordance (including the reply summary) toggles only an already visible matching dock, with account/channel/root identity checked. Other semantic navigation (permalinks, history, queues, double click, and explicit tab opening) keeps its existing activation semantics. Closing reuses normal dock retirement and records the remaining central page; the existing contextual navigation test exercises repeat, reopen and switch (#507).
 
 - Header copy-link actions (including the desktop title context menu) distinguish the semantic channel from a thread root. Both frontends use the existing universal post redirect permalink for a thread, without requiring the root to be cached or a team slug to be available. Sidebar channel actions continue to copy channel links.
+
+## Local conversation aliases
+
+Desktop aliases live in the local settings map `aliases/local`, scoped by
+stable account ID, channel ID and optional thread root ID. They never replace
+server names, post bodies, search keys or navigation destinations. Disabling
+aliases globally or for a surface only changes display. The editor saves a
+trimmed name, or removes it when an empty edit is accepted. Clear all aliases
+covers every local account, including offline accounts, and takes effect only
+after confirmation and acceptance of Settings.
+
+Aliases are enabled by default everywhere except the channel header.
+A thread header keeps its parent link after
+the optional thread alias. A thread tab with an alias omits the parent name.
+Otherwise it shows the thread icon and “in” followed by the parent name or
+alias. Hover reveals the original text even when distinction is disabled.

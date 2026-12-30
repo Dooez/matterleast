@@ -38,9 +38,11 @@ void ChatArea::updateThreadWindowTitle()
         return;
     }
 
+    refreshHeaderTitle();
     ui->statusLabel->setPresenceRoutingEnabled(false);
 
     BackendPost* rootPost = channel.postIdToPost.value(root_id, nullptr);
+    ui->statusLabel->setVisible(rootPost != nullptr);
     if (rootPost) {
         ui->statusLabel->setText(rootPost->isDeleted
             ? tr("(Message deleted)") : rootPost->message);

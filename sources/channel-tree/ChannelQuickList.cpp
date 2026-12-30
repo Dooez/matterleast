@@ -102,7 +102,8 @@ ChannelQuickList::ChannelQuickList(QWidget* parent)
         const QString channelId = item->data(SidebarItem::ChannelIdRole).toString();
         if (!channelId.isEmpty()) {
             if (auto* owner = sources_.backend(item->data(SidebarItem::AccountIdRole).toString()))
-                emit channelContextMenuRequested(channelId, viewport()->mapToGlobal(pos), owner);
+                emit channelContextMenuRequested(channelId, viewport()->mapToGlobal(pos), owner,
+                    item->data(SidebarItem::ThreadIdRole).toString());
         }
     });
 }

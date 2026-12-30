@@ -15,7 +15,7 @@
 
 namespace Mattermost {
 
-void ChannelTree::showConversationContextMenu(const SidebarTreeNode& row, const QPoint& globalPos)
+void ChannelTree::showConversationContextMenu(const SidebarTreeNode& row, const QPoint& globalPos, const QString& rootId)
 {
     auto* session = backendForRow(&row);
     auto* account = session ? accountForId(accountIdForBackend(session)) : nullptr;
@@ -28,7 +28,7 @@ void ChannelTree::showConversationContextMenu(const SidebarTreeNode& row, const 
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("conversationActionsMenu"));
     ConversationActionsMenu::populate(menu, *account, channelId,
-        teamContextFor(*channel, row.data(ItemTeamIdRole).toString()), this);
+        teamContextFor(*channel, row.data(ItemTeamIdRole).toString()), this, rootId);
     menu.exec(globalPos);
 }
 
