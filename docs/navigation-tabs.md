@@ -479,3 +479,11 @@ Otherwise it shows the thread icon and “in” followed by the parent name or
 alias. Hover reveals the original text even when distinction is disabled.
 The thread icon reads selection directly from the tab bar during painting.
 Keyboard navigation can block `currentChanged` to avoid re-entering navigation.
+
+The account alias service reads a shared local store. A single edit identifies
+its account, channel and optional root. Views repaint matching visible rows
+and reuse existing tab attention state. Bulk reset and display option changes
+can refresh the entire affected view. Resolving aliases and showing tooltips
+use local data only. A thread tooltip uses the Activity first-line preview
+(up to 120 characters). When the channel is unavailable, tabs retain their
+saved server label, with the thread marker rendered once by the tab bar.

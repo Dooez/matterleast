@@ -2,7 +2,8 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include "backend/types/BackendPost.h"
-#include "options/ConversationAliases.h"
+#include "backend/ConversationAliasService.h"
+#include "channel-tree/FollowingPresentation.h"
 #include "ui/ContextMenus.h"
 #include "ConversationActionsMenu.h"
 #include "NotificationExceptions.h"
@@ -314,6 +315,16 @@ void ConversationActionsMenu::addNotifications(QMenu& menu, Account& account,
     pause(QObject::tr("Mute for 6 hours"), 360);
 }
 
+void ConversationActionsMenu::exec(QWidget* parent, const QPoint& position, Account& account,
+                                   const QString& channelId, const QString& teamId, const QString& rootId)
+{
+    if (!account.backend() || !account.storage()->getChannelById(channelId)) return;
+    QMenu menu(parent);
+    menu.setObjectName(QStringLiteral("conversationActionsMenu"));
+    populate(menu, account, channelId, teamId, parent, rootId);
+    menu.exec(position);
+}
+
 void ConversationActionsMenu::populate(
     QMenu& menu, Account& account, const QString& channelId,
     const QString& teamId, QWidget* dialogParent, const QString& rootId)
@@ -331,7 +342,7 @@ void ConversationActionsMenu::populate(
         return owner && backendPtr && owner->backend() == backendPtr.data()
             ? getChannel(*backendPtr, channelId) : nullptr;
     };
-    const auto aliasKey = Aliases::key(account.id(), channelId, rootId);
+    auto& aliases = account.aliases();
     auto* aliasAction = addAction(menu, QStringLiteral("conversationAlias"), QString(),
                                   QStringLiteral(":/icons/edit"), {});
     auto* aliasesEnabled = MLOptions::instance()->optionObject(Aliases::enabled, true);
@@ -342,36 +353,40 @@ void ConversationActionsMenu::populate(
             if (!enabled.toBool() && menu.isVisible()) menu.close();
             aliasAction->setVisible(enabled.toBool());
         });
-    const auto refreshAlias = [aliasAction, aliasKey] {
-        aliasAction->setText(Aliases::lookup(aliasKey).isEmpty()
+    const auto refreshAlias = [aliasAction, owner, channelId, rootId] {
+        if (!owner) return;
+        aliasAction->setText(owner->aliases().exact(channelId, rootId).isEmpty()
             ? QObject::tr("Add alias…") : QObject::tr("Edit alias…"));
     };
     refreshAlias();
-    QObject::connect(Aliases::entries(), &MLOptionObject::changed, aliasAction, refreshAlias);
+    QObject::connect(&aliases, &ConversationAliasService::changed, aliasAction,
+        [refreshAlias, channelId, rootId](const QString& channel, const QString& root) {
+            if (channelId == channel && rootId == root) refreshAlias();
+        });
+    QObject::connect(&Aliases::Store::instance(), &Aliases::Store::reset, aliasAction, refreshAlias);
     QObject::connect(aliasAction, &QAction::triggered, &menu,
-        [activeChannel, parentGuard, aliasKey, rootId, aliasesEnabled] {
+        [activeChannel, parentGuard, owner, channelId, rootId, aliasesEnabled] {
             if (!aliasesEnabled->value().toBool()) return;
             auto* channel = activeChannel();
             if (!channel || !parentGuard) return;
             const auto* root = channel->postIdToPost.value(rootId);
             auto* dialog = new QInputDialog(parentGuard);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
-            const auto name = Aliases::lookup(aliasKey);
+            const auto name = owner->aliases().exact(channelId, rootId);
             if (rootId.isEmpty())
                 dialog->setWindowTitle(name.isEmpty() ? QObject::tr("Add conversation alias") : QObject::tr("Edit conversation alias"));
             else
                 dialog->setWindowTitle(name.isEmpty() ? QObject::tr("Add thread alias") : QObject::tr("Edit thread alias"));
-            QString target = root && !root->isDeleted ? root->message.simplified().left(240) : QString();
-            if (target.isEmpty()) target = channel->display_name;
-            if (target.isEmpty()) target = channel->name;
+            QString target = root && !root->isDeleted ? followingMessageToolTip(root->message) : QString();
+            if (target.isEmpty()) target = owner->aliases().originalName(*channel);
             QString prompt = target + QStringLiteral("\n\n") + QObject::tr("Only you see this alias on this device.");
             if (!name.isEmpty())
                 prompt += QLatin1Char('\n') + QObject::tr("Clear the field and select OK to remove the alias.");
             dialog->setLabelText(Qt::convertFromPlainText(prompt, Qt::WhiteSpaceNormal));
             dialog->setTextValue(name);
             if (auto* input = dialog->findChild<QLineEdit*>()) input->setClearButtonEnabled(true);
-            QObject::connect(dialog, &QDialog::accepted, dialog, [dialog, aliasKey, activeChannel] {
-                if (activeChannel()) Aliases::save(aliasKey, dialog->textValue());
+            QObject::connect(dialog, &QDialog::accepted, dialog, [dialog, owner, channelId, rootId, activeChannel] {
+                if (activeChannel()) owner->aliases().save(channelId, rootId, dialog->textValue());
             });
             dialog->open();
         });

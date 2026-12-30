@@ -382,7 +382,7 @@ SettingsWindow::SettingsWindow(QWidget *parent, bool messageSoundControl, const 
             if (clearAliasesButton_) {
                 clearAliasesButton_->setAccessibleName(clearAliasesButton_->text());
                 clearAliasesButton_->setToolTip(tr("Remove all saved aliases on this device when you save settings."));
-                clearAliasesButton_->setEnabled(!Aliases::entries()->value().toMap().isEmpty());
+                clearAliasesButton_->setEnabled(!Aliases::Store::instance().snapshot().isEmpty());
             }
             auto* edit = new ThemeIconButton(page);
             edit->setObjectName(QStringLiteral("editColorSchemes"));
@@ -493,7 +493,7 @@ void SettingsWindow::accept()
         QMessageBox::warning(this, Shortcuts::title(Shortcuts::commands[Shortcuts::Help].title), error);
         return;
     }
-    if (clearAliases_) Aliases::entries()->setValue(QVariantMap{});
+    if (clearAliases_) Aliases::Store::instance().replace(QVariantMap{});
     QDialog::accept();
 }
 

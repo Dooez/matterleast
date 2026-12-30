@@ -183,7 +183,7 @@ public:
     // channel IDs are not globally unique.
     void showChannelContextMenuForAccount(const QString& channelID,
                                           const QString& accountId,
-                                          const QPoint& globalPos, const QString& rootId = {})
+                                          const QPoint& globalPos)
     {
         if (accountId.isEmpty() && _visibleAccountRootIds.size() > 1)
             return;
@@ -199,7 +199,7 @@ public:
             if (!item || item->data(ItemKindRole).toInt() != ChannelItemKind
                 || backendForRow(item) != owner)
                 continue;
-            showConversationContextMenu(*item, globalPos, rootId);
+            showConversationContextMenu(*item, globalPos);
             return;
         }
     }
@@ -255,7 +255,7 @@ private:
     friend class ::ChannelTreeAccountIdentityTest;
 	void refreshCurrentChannelReadState(SidebarTreeNode* item);
 	void showContextMenu (const QPoint& pos);
-    void showConversationContextMenu(const SidebarTreeNode& row, const QPoint& globalPos, const QString& rootId = {});
+    void showConversationContextMenu(const SidebarTreeNode& row, const QPoint& globalPos);
     void showTeamContextMenu(const SidebarTreeNode& row, const QPoint& globalPos);
     void handleChannelLeaveForAccount(const QString& accountId, const QString& channelId);
     void handleChannelUpdated(const QString& accountId, const QString& channelId);

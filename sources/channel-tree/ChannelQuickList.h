@@ -54,7 +54,7 @@ signals:
     void unreadCountChanged(uint32_t count);
     void attentionCountChanged(uint32_t count);
     void conversationAttentionReactivated(const QString& channelId, Backend* source);
-    void channelContextMenuRequested(const QString& channelId, const QPoint& globalPos, Backend* source, const QString& rootId);
+
 
 protected:
     void wheelEvent(QWheelEvent* event) override;

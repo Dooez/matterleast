@@ -226,7 +226,7 @@ private:
 	void updateHeaderTitleFont();
     void refreshThreadTitleIcon();
     void refreshHeaderAppearance();
-    void refreshHeaderTitle(bool hovered = false);
+    void refreshHeaderTitle(bool hovered = false, bool requestDirectory = true);
     void updateHeaderActionHeight();
     void rebuildHeaderActions();
     void setTeamContextId(const QString& teamId);

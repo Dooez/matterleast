@@ -110,6 +110,7 @@
 #include "Settings.h"
 #include "SettingsWindow.h"
 #include "options/ConversationAliases.h"
+#include "navigation/NavigationTabBar.h"
 #include <QInputDialog>
 #include <QTranslator>
 #include <QHelpEvent>
@@ -4024,10 +4025,10 @@ private slots:
         QVERIFY(!tabs->tabText(0).startsWith(QStringLiteral("★ ")));
         QVERIFY(tabs->tabText(1).startsWith(QStringLiteral("★ ")));
 
-        const auto saved = Aliases::entries()->value();
-        const auto restore = qScopeGuard([&] { Aliases::entries()->setValue(saved); });
-        Aliases::save(Aliases::key(account.id(), channel->id), QStringLiteral("Channel A"));
-        Aliases::save(Aliases::key(account.id(), channel->id, sibling->id), QStringLiteral("Thread B"));
+        const auto saved = Aliases::Store::instance().snapshot();
+        const auto restore = qScopeGuard([&] { Aliases::Store::instance().replace(saved); });
+        Aliases::Store::instance().save(Aliases::key(account.id(), channel->id), QStringLiteral("Channel A"));
+        Aliases::Store::instance().save(Aliases::key(account.id(), channel->id, sibling->id), QStringLiteral("Thread B"));
         QCOMPARE(tabs->tabText(0), QStringLiteral("Channel A"));
         QCOMPARE(tabs->tabText(1), QStringLiteral("★ Thread B"));
         QVERIFY(tabs->tabButton(0, QTabBar::LeftSide));
@@ -4059,21 +4060,22 @@ private slots:
 
         const auto key = Aliases::key(account.id(), channel->id, root->id);
         auto* prefix = tabs->tabButton(0, QTabBar::LeftSide);
-        Aliases::save(key, QStringLiteral("★ A & Б"));
+        Aliases::Store::instance().save(key, QStringLiteral("★ A & Б"));
         QCOMPARE(tabs->tabText(0), QStringLiteral("★ A && Б"));
-        QCOMPARE(tabs->tabData(0).toInt(), 0);
-        QCOMPARE(tabs->tabData(1).toInt(), 2);
+        const auto* bar = static_cast<NavigationTabBar*>(tabs);
+        QVERIFY(bar->decoration(0).aliased && !bar->decoration(0).marked);
+        QVERIFY(bar->decoration(1).aliased && bar->decoration(1).marked);
         QCOMPARE(tabs->tabButton(0, QTabBar::LeftSide), prefix);
         QCOMPARE(prefix->width(), prefix->height());
         auto* surface = MLOptions::instance()->optionObject(Aliases::tabs, true);
         const auto previous = surface->value();
         const auto restoreSurface = qScopeGuard([&] { surface->setValue(previous); });
         surface->setValue(false);
-        QVERIFY(!tabs->tabData(0).isValid());
+        QVERIFY(!bar->decoration(0).aliased);
         QVERIFY(prefix->width() > prefix->height());
         surface->setValue(true);
         QCOMPARE(tabs->tabText(0), QStringLiteral("★ A && Б"));
-        Aliases::save(key, {});
+        Aliases::Store::instance().save(key, {});
         QCOMPARE(tabs->tabText(0), QStringLiteral("Channel A"));
 
         // Parent activity updates must neither mark a read child nor clear
@@ -4126,7 +4128,7 @@ private slots:
             navigation.openThreadInTab(channel->id, another->id);
         }
         QCOMPARE(tabs->count(), 12);
-        Aliases::save(Aliases::key(account.id(), channel->id), QStringLiteral("Channel B"));
+        Aliases::Store::instance().save(Aliases::key(account.id(), channel->id), QStringLiteral("Channel B"));
         for (int i = 0; i < tabs->count(); ++i)
             QCOMPARE(tabs->tabText(i), i == 1 ? QStringLiteral("★ Thread B") : QStringLiteral("Channel B"));
     }
@@ -4169,17 +4171,37 @@ private slots:
                 <= clear->mapTo(&settings, QPoint()).x());
     }
 
+    void offlineThreadTabPresentation()
+    {
+        for (const auto& suffix : {QStringLiteral(" · Thread"), QStringLiteral(" · Ветка")}) {
+            const auto saved = QStringLiteral("Local") + suffix;
+            QCOMPARE(NavigationTabBar::savedName(saved, "id", true), QStringLiteral("Local"));
+            QCOMPARE(NavigationTabBar::savedName(saved, "id", false), saved);
+        }
+        NavigationTabBar bar(nullptr);
+        bar.setLayoutDirection(Qt::RightToLeft);
+        bar.addTab("A");
+        bar.addTab("B");
+        bar.present(0, "A&B", true, true, {true, true});
+        bar.moveTab(0, 1);
+        QVERIFY(bar.decoration(1).aliased && bar.decoration(1).marked);
+        QVERIFY(!bar.decoration(0).aliased);
+        QCOMPARE(bar.tabText(1), QStringLiteral("★ A&&B"));
+    }
+
     void aliasSettingsPreserveNames()
     {
-        const auto saved = Aliases::entries()->value();
-        const auto restore = qScopeGuard([&] { Aliases::entries()->setValue(saved); });
+        const auto saved = Aliases::Store::instance().snapshot();
+        const auto restore = qScopeGuard([&] { Aliases::Store::instance().replace(saved); });
         const auto id = Aliases::key("account-a", "channel-a");
-        Aliases::save(id, "  Alias A  ");
-        Aliases::save(Aliases::key("account-b", "channel-a"), "Alias B");
-        QSignalSpy changes(Aliases::entries(), &MLOptionObject::changed);
-        Aliases::save(id, "Alias A ");
-        QCOMPARE(changes.count(), 0);
-        Aliases::save(Aliases::key("account-a", "channel-a", "root-a"), "Thread A");
+        Aliases::Store::instance().save(id, "  Alias A  ");
+        Aliases::Store::instance().save(Aliases::key("account-b", "channel-a"), "Alias B");
+        int changes = 0;
+        QObject scope;
+        connect(&Aliases::Store::instance(), &Aliases::Store::changed, &scope, [&] { ++changes; });
+        Aliases::Store::instance().save(id, "Alias A ");
+        QCOMPARE(changes, 0);
+        Aliases::Store::instance().save(Aliases::key("account-a", "channel-a", "root-a"), "Thread A");
         QVERIFY(Aliases::resolve("account-a", "channel-a", "root-a").threadSpecific);
         const auto other = Aliases::resolve("account-b", "channel-a", "root-a");
         QVERIFY(!other.threadSpecific);
@@ -4231,10 +4253,10 @@ private slots:
         SettingsWindow accepted;
         confirm(accepted);
         static_cast<QDialog&>(accepted).accept();
-        QVERIFY(Aliases::entries()->value().toMap().isEmpty());
-        Aliases::save(id, "Alias A");
-        Aliases::save(Aliases::key("account-b", "channel-a"), "Alias B");
-        Aliases::save(id, " ");
+        QVERIFY(Aliases::Store::instance().snapshot().isEmpty());
+        Aliases::Store::instance().save(id, "Alias A");
+        Aliases::Store::instance().save(Aliases::key("account-b", "channel-a"), "Alias B");
+        Aliases::Store::instance().save(id, " ");
         QVERIFY(Aliases::lookup(id).isEmpty());
         QCOMPARE(Aliases::lookup(Aliases::key("account-b", "channel-a")), QStringLiteral("Alias B"));
     }
@@ -7100,8 +7122,8 @@ private slots:
         ChatArea thread(&account, *channel, id, nullptr);
         auto* title = thread.findChild<QLabel*>(QStringLiteral("titleLabel"));
         QVERIFY(title);
-        const auto saved = Aliases::entries()->value();
-        const auto restoreAliases = qScopeGuard([&] { Aliases::entries()->setValue(saved); });
+        const auto saved = Aliases::Store::instance().snapshot();
+        const auto restoreAliases = qScopeGuard([&] { Aliases::Store::instance().replace(saved); });
         const auto actions = thread.findChildren<QAction*>("conversationAlias");
         QCOMPARE(actions.size(), 1);
         auto* action = actions.first();
@@ -7156,12 +7178,26 @@ private slots:
         panel->layout()->activate();
         const auto height = panel->height();
         const auto aliasId = Aliases::key(account.id(), channel->id, id);
-        Aliases::save(aliasId, QString(500, QLatin1Char('A')));
+        Aliases::Store::instance().save(aliasId, QString(500, QLatin1Char('A')));
         panel->layout()->activate();
         QCOMPARE(panel->height(), height);
         QVERIFY(alias->geometry().right() < button->geometry().left());
         QVERIFY(panel->rect().contains(button->geometry()));
-        Aliases::save(aliasId, QStringLiteral("Thread A"));
+        Aliases::Store::instance().save(aliasId, QStringLiteral("Thread A"));
+        auto* body = channel->postIdToPost.value(id);
+        QVERIFY(body);
+        const auto previousMessage = body->message;
+        body->message = QString(500, QLatin1Char('Z')) + QStringLiteral("\nhidden");
+        emit channel->onPostEdited(*body);
+        QCOMPARE(alias->toolTip(), QStringLiteral("<qt>") + QString(119, QLatin1Char('Z'))
+                 + QStringLiteral("…</qt>"));
+        emit channel->onPostDeleted(id);
+        body->isDeleted = true;
+        QTRY_COMPARE(alias->toolTip(), QStringLiteral("Thread"));
+        QVERIFY(!thread.windowTitle().contains(QStringLiteral("ZZZ")));
+        body->isDeleted = false;
+        body->message = previousMessage;
+        emit channel->onPostEdited(*body);
         auto& navigation = account.navigation();
         QSignalSpy requests(&navigation, &AppNavigationService::channelRequested);
         QSignalSpy tabs(&navigation, &AppNavigationService::tabRequested);

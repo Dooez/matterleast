@@ -17,13 +17,13 @@
 class QEvent;
 class QSplitter;
 class QStackedWidget;
-class QTabBar;
 class QAbstractButton;
 class QTimer;
 class QWidget;
 
 namespace Mattermost {
 
+class NavigationTabBar;
 class Account;
 class Backend;
 class BackendChannel;
@@ -147,12 +147,12 @@ private:
 
     NavigationTabsModel::Entry tabEntry(const Location& location) const;
     Location tabLocation(const NavigationTabsModel::Entry& entry) const;
-    QString tabTitle(const Location& location) const;
+    QString tabTitle(const Location& location, const QString& saved = {}) const;
     int appendNavigationTab(const Location& location,
                             bool deferVisibility = false);
     void ensureInitialTab();
     void refreshTabBarVisibility(bool allowTabs = true);
-    void refreshTab(int index);
+    void refreshTab(int index, bool refreshAttention = true);
     void refreshTabUnreadVisual(const QString& accountId, const QString& channelId = {});
     void updateTab(int index, const Location& location);
     void saveActiveTabLocation();
@@ -200,7 +200,7 @@ private:
     QPointer<QSplitter> contentSplitter;
     QWidget* contentHost = nullptr;
     QStackedWidget* navigationSurfaceStack = nullptr;
-    QTabBar* navigationTabs = nullptr;
+    NavigationTabBar* navigationTabs = nullptr;
     QStackedWidget* threadStack = nullptr;
     struct PendingShrink {
         QSize expanded;

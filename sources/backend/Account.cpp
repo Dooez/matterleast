@@ -1,3 +1,4 @@
+#include "ConversationAliasService.h"
 #include "ActiveDirectory.h"
 #include "PluginCache.h"
 #include "backend/types/BackendUser.h"
@@ -303,6 +304,12 @@ PostRepository& Account::posts()
     if (!_posts)
         _posts = std::make_unique<PostRepository>(*_storage, nullptr, &conversations());
     return *_posts;
+}
+
+ConversationAliasService& Account::aliases()
+{
+    if (!_aliases) _aliases = std::make_unique<ConversationAliasService>(*this);
+    return *_aliases;
 }
 
 FollowingModel& Account::following()

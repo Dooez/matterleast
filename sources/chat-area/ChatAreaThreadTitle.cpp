@@ -38,7 +38,7 @@ void ChatArea::updateThreadWindowTitle()
         return;
     }
 
-    refreshHeaderTitle();
+    refreshHeaderTitle(false, false);
     ui->statusLabel->setPresenceRoutingEnabled(false);
 
     BackendPost* rootPost = channel.postIdToPost.value(root_id, nullptr);
@@ -83,7 +83,7 @@ void ChatArea::showEvent(QShowEvent* event)
     if (postSource && !property("threadTitleSourceConnected").toBool()) {
         setProperty("threadTitleSourceConnected", true);
         connect(postSource, &AbstractPostSource::rangeAvailable, this,
-                [this](int, int) { updateThreadWindowTitle(); });
+                [this](int first, int) { if (first == 0) updateThreadWindowTitle(); });
         connect(postSource, &AbstractPostSource::layoutChanged, this,
                 [this](int, int) { updateThreadWindowTitle(); });
         connect(postSource, &AbstractPostSource::itemCountChanged, this,

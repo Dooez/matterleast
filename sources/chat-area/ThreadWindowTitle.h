@@ -29,6 +29,7 @@ namespace Mattermost {
 
 inline QString threadRootSummary(const BackendPost& post)
 {
+    if (post.isDeleted) return {};
     QString firstLine;
     const QString message = post.message.trimmed();
     if (!message.isEmpty()) {

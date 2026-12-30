@@ -631,7 +631,6 @@ void SidebarQueueSources::reconcile(const Projection& projection)
                 item.setText(followingThreadLabel(title, entry.message));
                 item.setData(SidebarItem::ThreadTitleRole, title);
                 item.setData(SidebarItem::ThreadSnippetRole, compactFollowingMessage(entry.message));
-                item.setData(SidebarItem::ThreadMessageRole, entry.message);
                 item.setData(SidebarItem::KindRole, SidebarItem::Thread);
                 item.setData(SidebarItem::IdRole, entry.threadId);
                 item.setData(Qt::ToolTipRole, followingMessageToolTip(entry.message));

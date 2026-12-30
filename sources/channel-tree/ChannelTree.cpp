@@ -278,7 +278,7 @@ ChannelTree::ChannelTree (QWidget* parent)
 
     _channelDelegate = new ChannelItemDelegate(this);
 #ifdef MATTERLEAST_HAS_DIRECTORY
-    _channelDelegate->directoryName = [this](const QModelIndex& index) -> QString {
+    _channelDelegate->directoryName = [this](const QModelIndex& index, bool request) -> QString {
         auto* account = accountForId(index.data(ItemAccountIdRole).toString());
         if (!account) return {};
         const auto* user = account->storage()->getUserById(index.data(SidebarItem::UserIdRole).toString());
@@ -286,7 +286,7 @@ ChannelTree::ChannelTree (QWidget* parent)
         if (auto* directory = ActiveDirectory::forSession(account->backend()))
             connect(directory, &ActiveDirectory::changed, viewport(),
                     qOverload<>(&QWidget::update), Qt::UniqueConnection);
-        return account->directoryName(*user, true);
+        return account->directoryName(*user, request);
     };
 #endif
     _channelDelegate->conversationPreview = [this](const QModelIndex& index) {

@@ -95,7 +95,6 @@ enum Role {
     ThreadTitleRole,
     ThreadSnippetRole,
     UnreadMentionCountRole,
-    ThreadMessageRole,
 };
 
 } // namespace SidebarItem

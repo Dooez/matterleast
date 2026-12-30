@@ -11,7 +11,7 @@
 #include <QJsonObject>
 #include <QSignalBlocker>
 #include <QStackedWidget>
-#include <QTabBar>
+#include "NavigationTabBar.h"
 #include <QTimer>
 #include <QVariant>
 #include <utility>
@@ -375,8 +375,7 @@ void NavigationUiController::restoreBoundViewSession()
             if (!presentationLocation(tabLocation(entry), location)) continue;
             auto projected = entry;
             projected.accountId = location.accountId;
-            if (backendForAccount(location.accountId))
-                projected.title = tabTitle(location);
+            projected.title = tabTitle(location, entry.title);
             desired.append(std::move(projected));
         }
 
