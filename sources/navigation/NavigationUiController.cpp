@@ -88,16 +88,9 @@ ThemeToolButton* makeCloseButton(QWidget* parent, const QString& label)
 class ThreadTabPrefix final : public QWidget
 {
 public:
-    explicit ThreadTabPrefix(QWidget* parent) : QWidget(parent)
+    explicit ThreadTabPrefix(QTabBar* bar) : QWidget(bar), tabs(bar)
     {
         setAttribute(Qt::WA_TransparentForMouseEvents);
-    }
-
-    void refreshColors(bool selected)
-    {
-        setPalette(selected ? documentHeaderPalette(parentWidget()->palette()) : QPalette());
-        setForegroundRole(selected ? QPalette::WindowText : QPalette::PlaceholderText);
-        update();
     }
 
     bool hasChannel() const { return !in.isEmpty(); }
@@ -118,12 +111,19 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        IconUtils::tintedSymbolicIcon(QStringLiteral(":/icons/message-balloon"),
-            palette().color(foregroundRole())).paint(&painter, QRect(0, 0, height(), height()));
+        // Programmatic selection (including Vim gt/gT) blocks currentChanged.
+        const int current = tabs->currentIndex();
+        const bool selected = current >= 0 && tabs->tabButton(current, QTabBar::LeftSide) == this;
+        const auto color = selected
+            ? documentHeaderPalette(palette()).resolve(palette()).color(QPalette::WindowText)
+            : palette().color(QPalette::PlaceholderText);
+        painter.drawPixmap(0, 0, IconUtils::tintedSymbolicPixmap(QStringLiteral(":/icons/message-balloon"),
+            color, QSize(height(), height()), devicePixelRatioF()));
         painter.setPen(palette().color(QPalette::PlaceholderText));
         painter.drawText(height(), parentWidget()->fontMetrics().ascent(), in);
     }
 private:
+    QTabBar* const tabs;
     QString in;
 };
 
@@ -198,8 +198,6 @@ private:
         for (int i = 0; i < count(); ++i) {
             const auto colors = i == currentIndex() ? documentHeaderPalette(palette()) : QPalette();
             if (auto* close = tabButton(i, QTabBar::RightSide)) close->setPalette(colors);
-            if (auto* prefix = static_cast<ThreadTabPrefix*>(tabButton(i, QTabBar::LeftSide)))
-                prefix->refreshColors(i == currentIndex());
         }
     }
 
@@ -1032,7 +1030,6 @@ void NavigationUiController::refreshTab(int index)
     if (thread && !prefix) {
         prefix = new ThreadTabPrefix(navigationTabs);
         prefix->setChannelVisible(!alias.threadSpecific);
-        prefix->refreshColors(index == navigationTabs->currentIndex());
         navigationTabs->setTabButton(index, QTabBar::LeftSide, prefix);
     } else if (!thread && prefix) {
         navigationTabs->setTabButton(index, QTabBar::LeftSide, nullptr);

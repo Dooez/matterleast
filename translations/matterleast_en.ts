@@ -995,28 +995,13 @@
         <translation>Thread header</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="123"/>
-        <source>Show aliases</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="115"/>
+        <source>Enable aliases</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="124"/>
-        <source>Right-click a channel, direct chat, group chat, or thread to give it a name only you see on this device. Turning this off hides saved aliases without deleting them.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="126"/>
-        <source>Show aliases in the Channels sidebar.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="128"/>
-        <source>Show aliases in Activity. Threads without an alias use the parent chat’s alias.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="130"/>
-        <source>Show the chat’s alias in its header.</source>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="119"/>
+        <source>Aliases are local names for channels and threads that only you see on this device. Set them in the settings for each channel or thread.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -455,15 +455,15 @@ open/close transition and does not immediately resize an already open window.
 ## Local conversation aliases
 
 In **Settings → Appearance → General → Aliases**, choose where aliases appear.
-Right-click a conversation or thread and choose **Add alias…** or **Edit alias…**.
-Clear the field and select **OK** to remove one alias. Editing remains available
-while aliases are hidden. **Underline aliases** adds a dotted line that becomes
-solid on hover.
+In the channel or thread menu, choose **Add alias…** or **Edit alias…**.
+Clear the field and select **OK** to remove one alias. Turning off **Enable aliases**
+hides alias actions across all menus. Individual display options leave editing
+available. **Underline aliases** adds a dotted line that becomes solid on hover.
 
 Desktop aliases live in the local settings map `aliases/local`, scoped by
 stable account ID, channel ID and optional thread root ID. They never replace
 server names, post bodies, search keys or navigation destinations. Disabling
-aliases globally or for a surface only changes display. The editor saves a
+aliases keeps saved names intact. The editor saves a
 trimmed name, or removes it when an empty edit is accepted. Clear all aliases
 covers every local account, including offline accounts, and takes effect only
 after confirmation and acceptance of Settings.
@@ -477,3 +477,5 @@ A thread header keeps its parent link after
 the optional thread alias. A thread tab with an alias omits the parent name.
 Otherwise it shows the thread icon and “in” followed by the parent name or
 alias. Hover reveals the original text even when distinction is disabled.
+The thread icon reads selection directly from the tab bar during painting.
+Keyboard navigation can block `currentChanged` to avoid re-entering navigation.

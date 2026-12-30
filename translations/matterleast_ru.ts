@@ -1079,29 +1079,14 @@
         <translation>Заголовок обсуждения</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="123"/>
-        <source>Show aliases</source>
-        <translation>Показывать псевдонимы</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="115"/>
+        <source>Enable aliases</source>
+        <translation>Включить псевдонимы</translation>
     </message>
     <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="124"/>
-        <source>Right-click a channel, direct chat, group chat, or thread to give it a name only you see on this device. Turning this off hides saved aliases without deleting them.</source>
-        <translation>Щёлкните правой кнопкой мыши по каналу, личному или групповому чату либо обсуждению, чтобы задать имя, которое видите только вы на этом устройстве. Если отключить эту настройку, псевдонимы скроются, но сохранятся.</translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="126"/>
-        <source>Show aliases in the Channels sidebar.</source>
-        <translation>Показывать псевдонимы на боковой панели «Каналы».</translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="128"/>
-        <source>Show aliases in Activity. Threads without an alias use the parent chat’s alias.</source>
-        <translation>Показывать псевдонимы в разделе «Активность». Для обсуждений без своего псевдонима используется псевдоним исходного чата.</translation>
-    </message>
-    <message>
-        <location filename="../sources/options/ApplicationSettings.cpp" line="130"/>
-        <source>Show the chat’s alias in its header.</source>
-        <translation>Показывать псевдоним чата в его заголовке.</translation>
+        <location filename="../sources/options/ApplicationSettings.cpp" line="119"/>
+        <source>Aliases are local names for channels and threads that only you see on this device. Set them in the settings for each channel or thread.</source>
+        <translation>Псевдонимы — это локальные названия каналов и обсуждений, которые видите только вы на этом устройстве. Их можно задать в настройках канала или обсуждения.</translation>
     </message>
     <message>
         <location filename="../sources/options/ApplicationSettings.cpp" line="132"/>

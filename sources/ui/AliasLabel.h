@@ -11,7 +11,10 @@ inline void drawAliasLine(QPainter& painter, const QRect& rect, const QFontMetri
     if (!MLOptions::instance()->value(Aliases::distinguish, true) || width <= 0) return;
     painter.save();
     auto pen = painter.pen();
-    pen.setStyle(hover ? Qt::SolidLine : Qt::DotLine);
+    if (hover)
+        pen.setStyle(Qt::SolidLine);
+    else
+        pen.setDashPattern({1.0, 3.0});
     painter.setPen(pen);
     // Leave one clear pixel below the full descent, including g, p and y.
     const int y = rect.top() + (rect.height() - metrics.height()) / 2 + metrics.height() + 1;

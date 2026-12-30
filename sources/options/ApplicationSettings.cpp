@@ -112,22 +112,19 @@ QVariantList descriptors(const ApplicationSettingsFeatures& features)
     if (features.desktop) {
         section("appearance", QT_TRANSLATE_NOOP("ApplicationSettings", "Appearance"),
             QT_TRANSLATE_NOOP("ApplicationSettings", "Aliases"), "general", QT_TRANSLATE_NOOP("ApplicationSettings", "General"));
-        const auto aliasField = [&](const QString& key, const char* title, const char* description) {
-            QVariantMap options{{"preview", true}, {"description", tr(description)}};
-            if (key == Aliases::enabled)
-                options.insert("actionTitle", QCoreApplication::translate("ApplicationSettings", "Clear all aliases"));
-            else
-                options.insert("enabledKey", Aliases::enabled);
+        add(Aliases::enabled.toLatin1().constData(), QT_TRANSLATE_NOOP("ApplicationSettings", "Enable aliases"),
+            "boolean", true, {{"preview", true},
+                {"actionTitle", QCoreApplication::translate("ApplicationSettings", "Clear all aliases")},
+                {"groupDescription", QCoreApplication::translate("ApplicationSettings",
+                    "Aliases are local names for channels and threads that only you see on this device. Set them in the settings for each channel or thread.")}});
+        const auto aliasField = [&](const QString& key, const char* title, const char* description = nullptr) {
+            QVariantMap options{{"preview", true}, {"enabledKey", Aliases::enabled}};
+            if (description) options.insert("description", tr(description));
             add(key.toLatin1().constData(), title, "boolean", key != Aliases::header, options);
         };
-        aliasField(Aliases::enabled, QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases"),
-            QT_TRANSLATE_NOOP("ApplicationSettings", "Right-click a channel, direct chat, group chat, or thread to give it a name only you see on this device. Turning this off hides saved aliases without deleting them."));
-        aliasField(Aliases::channels, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel list"),
-            QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases in the Channels sidebar."));
-        aliasField(Aliases::activity, QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"),
-            QT_TRANSLATE_NOOP("ApplicationSettings", "Show aliases in Activity. Threads without an alias use the parent chat’s alias."));
-        aliasField(Aliases::header, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel header"),
-            QT_TRANSLATE_NOOP("ApplicationSettings", "Show the chat’s alias in its header."));
+        aliasField(Aliases::channels, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel list"));
+        aliasField(Aliases::activity, QT_TRANSLATE_NOOP("ApplicationSettings", "Activity"));
+        aliasField(Aliases::header, QT_TRANSLATE_NOOP("ApplicationSettings", "Channel header"));
         aliasField(Aliases::thread, QT_TRANSLATE_NOOP("ApplicationSettings", "Thread header"),
             QT_TRANSLATE_NOOP("ApplicationSettings", "Show the thread alias alongside the parent chat. Use the chat’s alias if available."));
         aliasField(Aliases::tabs, QT_TRANSLATE_NOOP("ApplicationSettings", "Conversation tabs"),

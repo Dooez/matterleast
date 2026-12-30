@@ -334,6 +334,14 @@ void ConversationActionsMenu::populate(
     const auto aliasKey = Aliases::key(account.id(), channelId, rootId);
     auto* aliasAction = addAction(menu, QStringLiteral("conversationAlias"), QString(),
                                   QStringLiteral(":/icons/edit"), {});
+    auto* aliasesEnabled = MLOptions::instance()->optionObject(Aliases::enabled, true);
+    aliasAction->setVisible(aliasesEnabled->value().toBool());
+    QObject::connect(aliasesEnabled, &MLOptionObject::changed, aliasAction,
+        [aliasAction, &menu](const QVariant& enabled) {
+            // Restore any temporary menu customization before changing availability.
+            if (!enabled.toBool() && menu.isVisible()) menu.close();
+            aliasAction->setVisible(enabled.toBool());
+        });
     const auto refreshAlias = [aliasAction, aliasKey] {
         aliasAction->setText(Aliases::lookup(aliasKey).isEmpty()
             ? QObject::tr("Add alias…") : QObject::tr("Edit alias…"));
@@ -341,7 +349,8 @@ void ConversationActionsMenu::populate(
     refreshAlias();
     QObject::connect(Aliases::entries(), &MLOptionObject::changed, aliasAction, refreshAlias);
     QObject::connect(aliasAction, &QAction::triggered, &menu,
-        [activeChannel, parentGuard, aliasKey, rootId] {
+        [activeChannel, parentGuard, aliasKey, rootId, aliasesEnabled] {
+            if (!aliasesEnabled->value().toBool()) return;
             auto* channel = activeChannel();
             if (!channel || !parentGuard) return;
             const auto* root = channel->postIdToPost.value(rootId);

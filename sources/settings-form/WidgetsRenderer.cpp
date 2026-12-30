@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 #include <QEvent>
 #include <QStyle>
+#include <QStyleOptionGroupBox>
 #include <QVector>
 #include <QSet>
 #include <QHash>
@@ -45,6 +46,63 @@ QLabel* plainLabel(const QString& text, QWidget* parent)
     label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     return label;
 }
+
+void configureHelp(QLabel* help, const QString& title, const QString& description, bool includeTitle)
+{
+    help->setTextFormat(Qt::RichText);
+    help->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    help->setOpenExternalLinks(false);
+    const QString icon = QStringLiteral("<a href=\"help\" style=\"text-decoration:none\">&#9432;</a>");
+    help->setText(includeTitle ? title.toHtmlEscaped() + QStringLiteral("&nbsp;") + icon : icon);
+    help->setAccessibleName(includeTitle ? title : QObject::tr("Help: %1").arg(title));
+    help->setAccessibleDescription(description);
+    const auto tooltip = QStringLiteral("<p>%1</p>").arg(description.toHtmlEscaped()
+        .replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+    help->setToolTip(tooltip);
+    QObject::connect(help, &QLabel::linkActivated, help, [help](const QString&) {
+        QToolTip::showText(help->mapToGlobal(QPoint(0, help->height())),
+                           help->toolTip(), help);
+    });
+}
+
+// Reserve space in the native frame title for the same help link as field labels.
+class HelpGroup final : public QGroupBox {
+public:
+    HelpGroup(const QString& title, const QString& description, const QString& key, QWidget* parent)
+        : QGroupBox(title + QStringLiteral("\u2002\u2003"), parent), help(plainLabel({}, this))
+    {
+        setAccessibleName(title);
+        help->setObjectName(key + QStringLiteral("GroupHelp"));
+        configureHelp(help, title, description, false);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QGroupBox::resizeEvent(event);
+        positionHelp();
+    }
+
+    void changeEvent(QEvent* event) override
+    {
+        QGroupBox::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange
+            || event->type() == QEvent::LayoutDirectionChange)
+            positionHelp();
+    }
+
+private:
+    void positionHelp()
+    {
+        QStyleOptionGroupBox option;
+        initStyleOption(&option);
+        const auto rect = style()->subControlRect(QStyle::CC_GroupBox, &option, QStyle::SC_GroupBoxLabel, this);
+        help->setGeometry(QStyle::alignedRect(layoutDirection(), Qt::AlignRight | Qt::AlignVCenter,
+                                             help->sizeHint(), rect));
+    }
+
+    QLabel* const help;
+};
 
 // Ordinary groups share editor columns; font-only groups use their own
 // natural label widths and stretch. Recompute widths on layout, font and
@@ -152,9 +210,14 @@ static QWidget* renderFields(Form& form, const QVariantList& fields, QWidget* pa
         if (!rows || section != group) {
             group = section;
             // A section with a single option needs no enclosing frame.
-            QWidget* container = !group.isEmpty() && groupCounts.value(group) > 1
-                ? static_cast<QWidget*>(new QGroupBox(group, panel))
-                : new QWidget(panel);
+            const auto description = descriptor.value("groupDescription").toString();
+            QWidget* container;
+            if (!group.isEmpty() && !description.isEmpty())
+                container = new HelpGroup(group, description, key, panel);
+            else if (!group.isEmpty() && groupCounts.value(group) > 1)
+                container = new QGroupBox(group, panel);
+            else
+                container = new QWidget(panel);
             rows = new QGridLayout(container);
             if (!qobject_cast<QGroupBox*>(container))
                 rows->setContentsMargins(0, 0, 0, 0);
@@ -602,20 +665,7 @@ static QWidget* renderFields(Form& form, const QVariantList& fields, QWidget* pa
             help = label ? label : plainLabel(QString(), panel);
             help->setObjectName(descriptor.value("objectName", key).toString()
                                 + QStringLiteral("Help"));
-            help->setTextFormat(Qt::RichText);
-            help->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-            help->setOpenExternalLinks(false);
-            const QString icon = QStringLiteral("<a href=\"help\" style=\"text-decoration:none\">&#9432;</a>");
-            help->setText(label ? title.toHtmlEscaped() + QStringLiteral("&nbsp;") + icon : icon);
-            help->setAccessibleName(label ? title : QObject::tr("Help: %1").arg(title));
-            help->setAccessibleDescription(description);
-            const auto tooltip = QStringLiteral("<p>%1</p>").arg(description.toHtmlEscaped()
-                .replace(QLatin1Char('\n'), QStringLiteral("<br>")));
-            help->setToolTip(tooltip);
-            QObject::connect(help, &QLabel::linkActivated, help, [help](const QString&) {
-                QToolTip::showText(help->mapToGlobal(QPoint(0, help->height())),
-                                   help->toolTip(), help);
-            });
+            configureHelp(help, title, description, label != nullptr);
             if (boolean) {
                 auto* cell = new QWidget(panel);
                 auto* line = new QHBoxLayout(cell);

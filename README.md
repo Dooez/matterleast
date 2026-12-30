@@ -66,7 +66,7 @@ MatterLeast is an alternative to the Electron-based Mattermost desktop client, w
 - File attachments, image grids and media gallery, audio/video playback and voice messages.
 - Drafts, scheduled messages, reminders and message priorities; delivery indicators and read receipts when the corresponding server extensions are available.
 - Message search, saved search queries and recent mentions.
-- Desktop aliases for channels, direct and group chats, and threads. Right-click a conversation to set a private name on this device. Choose where aliases appear under **Settings → Appearance → General → Aliases**.
+- Desktop aliases for channels, direct and group chats, and threads. Set a private name in the channel or thread settings. Enable aliases and choose where they appear under **Settings → Appearance → General → Aliases**.
 - Thread navigation with follow/unfollow, independent reading positions and desktop tabs, docked panes or separate windows.
 - Voice and video calls through Mattermost Calls on Android and on Linux with the [optional GStreamer Calls provider](plugins/calls-gstreamer/README.md). Camera availability depends on server configuration and media capabilities.
 

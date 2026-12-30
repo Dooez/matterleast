@@ -4090,6 +4090,36 @@ private slots:
         QVERIFY(!tabs->tabText(0).startsWith(QStringLiteral("★ ")));
         QVERIFY(tabs->tabText(1).startsWith(QStringLiteral("★ ")));
 
+        auto* vim = VimOptions::enabled();
+        const auto savedVim = vim->value();
+        const auto restoreVim = qScopeGuard([&] { vim->setValue(savedVim); });
+        window.show();
+        window.activateWindow();
+        vim->setValue(true);
+        QTRY_VERIFY(window.isActiveWindow());
+        auto* active = NavigationUiController::instance(window).findThread(channel->id, sibling->id);
+        QVERIFY(active);
+        active->chatLog()->setFocus();
+        QCOMPARE(tabs->currentIndex(), 1);
+        auto colors = tabs->palette();
+        colors.setColor(QPalette::PlaceholderText, QColor("#da2772"));
+        tabs->setPalette(colors);
+        const auto icon = [tabs](int index) {
+            auto* widget = tabs->tabButton(index, QTabBar::LeftSide);
+            return widget->grab(QRect(0, 0, widget->height(), widget->height())).toImage();
+        };
+        const auto inactive = icon(0);
+        const auto selected = icon(1);
+        QVERIFY(inactive != selected);
+        for (bool previous : {true, false}) {
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_G);
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_T, previous ? Qt::ShiftModifier : Qt::NoModifier);
+            const int index = previous ? 0 : 1;
+            QCOMPARE(tabs->currentIndex(), index);
+            QCOMPARE(icon(index), selected);
+            QCOMPARE(icon(1 - index), inactive);
+        }
+
         for (int i = 103; i <= 112; ++i) {
             auto* another = channel->addPost(post(i));
             QVERIFY(another);
@@ -4116,11 +4146,11 @@ private slots:
         settings.resize(640, 480);
         settings.show();
         auto* enabled = settings.findChild<QCheckBox*>(Aliases::enabled);
-        auto* help = settings.findChild<QLabel*>("aliases/enabledHelp");
+        auto* help = settings.findChild<QLabel*>("aliases/enabledGroupHelp");
         auto* clear = settings.findChild<QPushButton*>("aliases/enabled/action");
         auto* pages = settings.findChild<QStackedWidget*>("settingsPages");
         QVERIFY(enabled && help && clear && pages);
-        QCOMPARE(enabled->text(), QStringLiteral("Показывать псевдонимы"));
+        QCOMPARE(enabled->text(), QStringLiteral("Включить псевдонимы"));
         QVERIFY(help->accessibleDescription().contains(QStringLiteral("на этом устройстве")));
         QCOMPARE(clear->text(), QStringLiteral("Удалить все псевдонимы"));
         for (int i = 0; i < pages->count(); ++i) {
@@ -4160,8 +4190,13 @@ private slots:
         QVERIFY(enabled && enabled->isChecked() && clear && clear->isEnabled());
         QCOMPARE(clear->accessibleName(), clear->text());
         QVERIFY(!clear->toolTip().isEmpty());
-        for (const auto& key : {Aliases::enabled, Aliases::channels, Aliases::activity,
-                                Aliases::header, Aliases::thread, Aliases::tabs, Aliases::distinguish}) {
+        QCOMPARE(enabled->text(), QStringLiteral("Enable aliases"));
+        auto* groupHelp = settings.findChild<QLabel*>("aliases/enabledGroupHelp");
+        QVERIFY(groupHelp && groupHelp->accessibleDescription().contains(QStringLiteral("on this device")));
+        QVERIFY(groupHelp->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard));
+        for (const auto& key : {Aliases::enabled, Aliases::channels, Aliases::activity, Aliases::header})
+            QVERIFY(!settings.findChild<QLabel*>(key + QStringLiteral("Help")));
+        for (const auto& key : {Aliases::thread, Aliases::tabs, Aliases::distinguish}) {
             auto* help = settings.findChild<QLabel*>(key + QStringLiteral("Help"));
             QVERIFY(help && !help->accessibleDescription().isEmpty());
             QVERIFY(!help->toolTip().isEmpty());
@@ -7071,6 +7106,27 @@ private slots:
         QCOMPARE(actions.size(), 1);
         auto* action = actions.first();
         QCOMPARE(action->text(), QStringLiteral("Add alias…"));
+        {
+            SettingsWindow settings;
+            auto* enabled = settings.findChild<QCheckBox*>(Aliases::enabled);
+            auto* header = settings.findChild<QCheckBox*>(Aliases::thread);
+            QVERIFY(enabled && header);
+            header->click();
+            QVERIFY(action->isVisible());
+            enabled->click();
+            QVERIFY(!action->isVisible());
+            action->trigger();
+            QVERIFY(!thread.findChild<QInputDialog*>());
+            QMenu channelMenu;
+            ConversationActionsMenu::populate(channelMenu, account, channel->id, {}, &thread);
+            auto* channelAlias = channelMenu.findChild<QAction*>("conversationAlias");
+            QVERIFY(channelAlias && !channelAlias->isVisible());
+            enabled->click();
+            QVERIFY(action->isVisible() && channelAlias->isVisible());
+            enabled->click();
+            static_cast<QDialog&>(settings).reject();
+            QVERIFY(action->isVisible() && channelAlias->isVisible());
+        }
         action->trigger();
         auto* editor = thread.findChild<QInputDialog*>();
         QVERIFY(editor);
@@ -7607,6 +7663,14 @@ private slots:
         }
         QVERIFY(appearanceScroll);
         QTRY_COMPARE(appearanceScroll->horizontalScrollBar()->maximum(), 0);
+        auto* groupHelp = appearanceScroll->findChild<QLabel*>("aliases/enabledGroupHelp");
+        auto* aliasToggle = appearanceScroll->findChild<QCheckBox*>(Aliases::enabled);
+        auto* clearAliases = appearanceScroll->findChild<QPushButton*>("aliases/enabled/action");
+        QVERIFY(groupHelp && aliasToggle && clearAliases);
+        QVERIFY(groupHelp->isVisible() && clearAliases->isVisible());
+        auto* group = groupHelp->parentWidget();
+        QVERIFY(group->rect().contains(groupHelp->geometry()));
+        QVERIFY(groupHelp->geometry().bottom() < aliasToggle->mapTo(group, QPoint()).y());
         settings.resize(1000, 780);
         QTRY_COMPARE(sections->height(), pages->height());
         auto* selector = settings.findChild<QComboBox*>(
